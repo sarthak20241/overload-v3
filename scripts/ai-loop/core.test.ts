@@ -178,3 +178,7 @@ Deno.test("reads: a paged read with no order is refused before it is sent", asyn
   await rows("meals?select=id").catch((e) => (said = e.message));
   assert(said.includes("needs an order"));
 });
+Deno.test("command line: a switch before a name does not swallow it, an option keeps its value", () => {
+  assertEquals(C.plainWords(["--show", "before-I3", "--issue", "I3", "--dry"]), ["before-I3"]);
+  assertEquals(C.plainWords(["truth", "--min", "15"]), ["truth"]);
+});

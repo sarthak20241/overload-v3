@@ -445,3 +445,12 @@ export function turnOf(job: Stage, open: Stage | null): "run" | "wait" | "nothin
   if (open === job) return "run";
   return order.indexOf(open) < order.indexOf(job) ? "wait" : "nothing";
 }
+
+// ── The command line ────────────────────────────────────────────────────────
+
+/** Options that stand alone. Every other --option takes the word after it. */
+export const SWITCHES = new Set(["dry", "show"]);
+/** The words that are neither an option nor the value of one. */
+export function plainWords(args: string[]): string[] {
+  return args.filter((a, i) => !a.startsWith("--") && !(args[i - 1]?.startsWith("--") && !SWITCHES.has(args[i - 1].slice(2))));
+}

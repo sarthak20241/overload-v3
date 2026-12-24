@@ -25,6 +25,12 @@ Each is a new session that does only its own step. `job` waits for the step befo
 A round starts at 15 new messages. A job that stops half way is picked up by its next run.
 The cause job gets `PIPELINE.md` (the map, `briefs/pipeline.md`: keep it true when the food agent changes) and the complete caches in `data/`.
 
+## Private data
+
+The packs are **not anonymous**. Account ids become P1, P2, but the messages are the person's own words: a name, a place or a health detail that they typed stays in.
+Agents read that text. So keep the packs on this machine, never put them in a PR, an issue or a chat, and send only food names, brands and amounts to web search.
+The loop uses the service key from `.env.local` (`LOOP_ENV` names another file). It can read every account, so `store.ts` allows reads and two searches only.
+
 ## What makes it learn
 
 All in `~/.config/overload/loops/food` (outside the repo: it holds real messages; `LOOP_HOME` moves it).

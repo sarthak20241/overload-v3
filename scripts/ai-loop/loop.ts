@@ -8,7 +8,7 @@ import { HOME, load, type Memory, pool, readJson, REPO, type Round, roundDir, ro
 const [cmd = "next", ...args] = Deno.args;
 const flag = (n: string) => { const i = args.indexOf(`--${n}`); return i < 0 ? null : args[i + 1] ?? ""; };
 const has = (n: string) => args.includes(`--${n}`);
-const words = args.filter((a, i) => !a.startsWith("--") && !(args[i - 1]?.startsWith("--") && !["--dry"].includes(args[i - 1])));
+const words = C.plainWords(args);
 const say = (s = "") => console.log(s);
 const enc = encodeURIComponent;
 const HOUR = 3_600_000;
@@ -52,9 +52,13 @@ function askAgents(r: Round, stage: string, missing: number[], who: string): voi
   for (const i of missing) say(`  Read ${roundDir(r.id)}/${stage}/BRIEF.md and do that job for pack_${i}.json in the same folder. Write out_${i}.json there.`);
   say("Then run `next` again.");
 }
+let deployed: C.Deploy[] | null = null;
 function deploys(): C.Deploy[] {
+  if (deployed) return deployed;
+  // The commits of the deploys must be here, or each one looks like a new version.
+  new Deno.Command("git", { cwd: REPO, args: ["fetch", "--quiet", "origin", "main"] }).outputSync();
   const r = new Deno.Command("gh", { cwd: REPO, args: ["run", "list", "--workflow", "deploy-functions.yml", "--limit", "200", "--json", "updatedAt,headSha,conclusion"] }).outputSync();
-  if (!r.success) throw new Error("gh could not list the deploys: " + new TextDecoder().decode(r.stderr));
+  if (!r.success) throw new Error("gh could not list the deploys (is `gh auth status` fine?): " + new TextDecoder().decode(r.stderr));
   const all = (JSON.parse(new TextDecoder().decode(r.stdout)) as { updatedAt: string; headSha: string; conclusion: string }[]).filter((x) => x.conclusion === "success").reverse();
   // Only a deploy that changed the server code of the coach is a new version.
   const out: C.Deploy[] = [];
@@ -63,7 +67,7 @@ function deploys(): C.Deploy[] {
     const same = last && new Deno.Command("git", { cwd: REPO, args: ["diff", "--quiet", last, d.headSha, "--", "supabase/functions/ai-coach", "supabase/functions/_shared"] }).outputSync().code === 0;
     if (!same) { out.push({ sha: d.headSha.slice(0, 8), live_at: d.updatedAt }); last = d.headSha; }
   }
-  return out;
+  return deployed = out;
 }
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -189,8 +193,6 @@ async function takeMarks(r: Round): Promise<void> {
 async function causePacks(r: Round, j: C.Judged, bad: string[]): Promise<unknown[]> {
   const truth = readJson<C.TrueTalk[]>(`${roundDir(r.id)}/truth.json`);
   const list = traces(r.id);
-  // The newest code, also when this folder is behind. Offline: what we have.
-  new Deno.Command("git", { cwd: REPO, args: ["fetch", "--quiet", "origin", "main"] }).outputSync();
   const live = deploys();
   const [precise, alias] = await Promise.all([
     rows<Record<string, unknown>>("precise_cache?select=id,cache_key,display_name,brand,base_unit,kcal,protein_g,carb_g,fat_g,servings,evidence,verified,source_note,created_at,last_verified_at&order=id"),
@@ -445,8 +447,9 @@ switch (cmd) {
   }
   case "fixed": {
     const i = issueOf(words[0]);
-    const live = deploys().at(-1)!;
-    i.state = "watching"; i.fixed_by = words[1] ?? null; i.fixed_at = flag("at") ?? live.live_at; i.clean_since_fix = 0;
+    const at = flag("at") ?? deploys().at(-1)?.live_at;
+    if (!at) throw new Error("no finished deploy found, so the fix is not live. Give the time yourself: --at 2026-12-24T10:00:00Z");
+    i.state = "watching"; i.fixed_by = words[1] ?? null; i.fixed_at = at; i.clean_since_fix = 0;
     save(m);
     say(`${i.id} is watched from ${i.fixed_at}. If it shows again it is marked "came back". It closes after ${C.CLEAN_TO_CLOSE} clean messages.`);
     break;
