@@ -1,6 +1,6 @@
 // Turns one real message into a replay case: the words, the card on screen, and
 // the person's saved foods and diary as they were at that second.
-import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, type ReplayCase, sameFood, type ServedItem, type TraceRow, type TrueTalk, zoneAt } from "./core.ts";
+import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, readsHome, type ReplayCase, sameFood, type ServedItem, type TraceRow, type TrueTalk, zoneAt } from "./core.ts";
 import { rows, rpc } from "./store.ts";
 import { mealForHour } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -41,7 +41,8 @@ export function cannotReplay(r: TraceRow, truth: TrueTalk | undefined, lines: Ju
   if (r.status !== "ok") return "the app gave no answer (a limit or an error)";
   if ("photo" in (r.request ?? {}) || /^From my photo:/i.test(r.input_text)) return "it has a photo";
   // A diary line keeps no history, so we cannot prove what it said then.
-  if ((r.steps ?? []).some((s) => s.tool === "list_logged_meals" || s.tool === "copy_lines")) return "it read the diary, which can be changed since";
+  const home = readsHome(r);
+  if (home) return home;
   if (truth?.needs_history) return "it needs an older day that we do not hold";
   const said = (truth?.foods ?? []).filter((f) => f.mid === midOf(r.id));
   if (said.some((f) => !f.in_final)) return "a later message changed its foods, so its own true answer is not known";

@@ -18,6 +18,7 @@ export interface TraceRow {
   served: { items?: ServedItem[] } | null;
   request: Record<string, unknown> | null;
   steps: { src?: string; tool: string; input?: unknown; result?: unknown }[] | null;
+  steps_dropped?: number | null;
 }
 export interface ServedItem {
   food_name: string; grams?: number; quantity?: number; serving_label?: string; kcal: number;
@@ -43,6 +44,16 @@ export interface Judged { lines: JudgedLine[]; messages: JudgedMessage[] }
 export const midOf = (id: string) => id.slice(0, 8);
 
 // ── Names ───────────────────────────────────────────────────────────────────
+
+/** Did the answer read something of the person that keeps no history? A tool is
+ *  a step of its own, or a name inside a "turn_1" step of the agent. */
+export function readsHome(r: Pick<TraceRow, "steps" | "steps_dropped">): string | null {
+  if (r.steps_dropped) return "a part of its steps was not kept";
+  const used = (r.steps ?? []).flatMap((s) => [s.tool, ...(/^turn_\d+$/.test(s.tool) && Array.isArray(s.input) ? s.input.map((x) => String(x?.name)) : [])]).map((t) => t.replace(/^coach_/, ""));
+  if (used.some((t) => t === "list_logged_meals" || t === "copy_lines")) return "it read the diary, which can be changed since";
+  if (used.includes("list_saved_meals")) return "it read the saved meals, which we do not hold";
+  return null;
+}
 
 const FILLER = new Set(["with", "and", "the", "of", "a", "an", "in", "cooked", "raw", "plain", "homemade", "style", "piece", "slice", "cup", "serving"]);
 /** One key for one food, whatever the order of its words. */
@@ -301,6 +312,9 @@ export function readDeployLog(log: string): Deploy | null {
   const time = live?.match(/\d{4}-\d\d-\d\dT[\d:]+/)?.[0];
   return sha && time ? { sha, live_at: `${time}Z` } : null;
 }
+/** A finished deploy always names what it deployed. When the words of the log
+ *  change, say so: a version that is lost in silence gets its score elsewhere. */
+export const deployUnclear = (log: string): boolean => !readDeployLog(log) && (!/Deployed Functions on project/.test(log) || /Deployed Functions on project.*\bai-coach\b/.test(log));
 export function versionAt(deploys: Deploy[], at: string): string {
   let v = "before";
   for (const d of [...deploys].sort((a, b) => a.live_at.localeCompare(b.live_at))) if (Date.parse(d.live_at) <= Date.parse(at)) v = d.sha;
@@ -344,8 +358,8 @@ export interface Issue {
   clean_round?: string;
 }
 export interface CauseRow { mid: string; food: string | null; issue: string; where: string; cause: string; proof: string; fix_idea: string; title?: string; sure: "high" | "medium" | "low" }
-export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, atOf: Map<string, string>): { fresh: string[]; again: string[]; came_back: string[]; refused: string[]; truth_wrong: CauseRow[] } {
-  const out = { truth_wrong: [] as CauseRow[], fresh: [] as string[], again: [] as string[], came_back: [] as string[], refused: [] as string[] };
+export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, atOf: Map<string, string>): { fresh: string[]; again: string[]; came_back: string[]; refused: string[]; truth_wrong: CauseRow[]; kept: CauseRow[] } {
+  const out = { truth_wrong: [] as CauseRow[], kept: [] as CauseRow[], fresh: [] as string[], again: [] as string[], came_back: [] as string[], refused: [] as string[] };
   // "new:abc" names one new issue shared by several rows of a round.
   const minted = new Map<string, Issue>();
   for (const r of rows) {
@@ -362,6 +376,7 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
       i = { id: `I${n}`, born, title: r.title ?? r.cause.slice(0, 80), where: r.where, cause: r.cause, fix_idea: r.fix_idea, state: "open", first_seen: at, last_seen: at, seen: [], fixed_at: null, fixed_by: null, tries: [], clean_since_fix: 0 };
       issues.push(i); minted.set(r.issue, i); out.fresh.push(i.id);
     }
+    out.kept.push(r);
     if (i.seen.some((s) => s.mid === r.mid && s.food === r.food)) continue;
     i.seen.push({ mid: r.mid, round, at, food: r.food, proof: r.proof, sure: r.sure });
     if (at > i.last_seen) i.last_seen = at;
@@ -374,13 +389,13 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
   return out;
 }
 /** Our true value was wrong: that mark must not count against the app. The
- *  message goes out of the score too, unless it has a fault of another kind. */
-export function doubtTruth(j: Judged, causes: CauseRow[]): void {
-  const wrong = causes.filter((x) => x.where === "truth_wrong" && x.proof?.trim());
+ *  message goes out of the score too, unless it has a fault of another kind.
+ *  Give it the rows that mergeIssues took: a refused cause proves nothing. */
+export function doubtTruth(j: Judged, wrong: CauseRow[], other: CauseRow[]): void {
   for (const x of wrong) for (const l of j.lines) if (l.mid === x.mid && (!x.food || l.food === x.food)) { l.verdict = "unsure"; l.truth_doubt ??= x.cause; }
   for (const m of j.messages) {
     if (m.done === "yes" || !wrong.some((x) => x.mid === m.mid)) continue;
-    if (!causes.some((x) => x.mid === m.mid && x.where !== "truth_wrong") && !j.lines.some((l) => l.mid === m.mid && l.verdict === "wrong")) m.doubt = true;
+    if (!other.some((x) => x.mid === m.mid) && !j.lines.some((l) => l.mid === m.mid && l.verdict === "wrong")) m.doubt = true;
   }
 }
 /** A fixed issue never closes before this many judged messages without it. */

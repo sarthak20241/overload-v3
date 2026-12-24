@@ -171,11 +171,38 @@ Deno.test("a true value that was wrong takes its message out of the score, but n
   const j = (): C.Judged => ({ lines: [line({ verdict: "wrong" }), line({ food: "Egg", verdict: "right" })], messages: [{ sid: "S001", mid: "m1", done: "no", user_signal: "", why: "calories" }] });
   const doubt = cause({ where: "truth_wrong", issue: "" });
   const at = new Map([["m1", "2026-12-20T10:00:00Z"]]);
-  const a = j(); C.doubtTruth(a, [doubt]);
+  const a = j(); C.doubtTruth(a, [doubt], []);
   assertEquals([a.lines[0].verdict, a.lines[1].verdict, a.messages[0].doubt], ["unsure", "right", true]);
   assertEquals(C.scoreByVersion(a, at, []).map((s) => [s.messages, s.bad, s.lines, s.unsure]), [[0, 0, 2, 1]]);
-  const b = j(); C.doubtTruth(b, [doubt, cause({ food: null, where: "prompt" })]);
+  const b = j(); C.doubtTruth(b, [doubt], [cause({ food: null, where: "prompt" })]);
   assertEquals(b.messages[0].doubt, undefined);
+  // A cause that was refused (no proof, no such issue) is not a fault of another kind.
+  for (const no of [cause({ food: null, proof: "" }), cause({ food: null, issue: "I99" })]) {
+    const g = C.mergeIssues([], [doubt, no], "r1", at), c = j();
+    C.doubtTruth(c, g.truth_wrong, g.kept);
+    assertEquals([g.refused.length, c.messages[0].doubt], [1, true]);
+  }
+  const g = C.mergeIssues([], [doubt, cause({ food: null })], "r1", at), d = j();
+  C.doubtTruth(d, g.truth_wrong, g.kept);
+  assertEquals(d.messages[0].doubt, undefined);
+});
+Deno.test("cases: an answer that read the diary or the saved meals is seen in both kinds of trace", () => {
+  const step = (tool: string, input?: unknown) => ({ steps: [{ tool: "one_context" }, { tool, input }] });
+  for (const t of ["coach_list_logged_meals", "list_logged_meals", "copy_lines"]) {
+    assert(C.readsHome(step(t))?.includes("diary"), t);
+    assert(C.readsHome(step("turn_2", [{ name: "lookup_food", input: {} }, { name: t, input: {} }]))?.includes("diary"), t);
+  }
+  assert(C.readsHome(step("turn_1", [{ name: "coach_list_saved_meals" }]))?.includes("saved meals"));
+  assert(C.readsHome({ steps: [], steps_dropped: 2 }));
+  assertEquals(C.readsHome(step("turn_1", [{ name: "log_meal", input: { text: "copy_lines" } }])), null);
+});
+Deno.test("deploys: a log whose words changed is not skipped in silence", () => {
+  const sha = "a".repeat(40), at = "2026-12-20T10:00:00.1Z ";
+  const good = `${at}git log -1 --format=%H\n${at}${sha}\n${at}Deployed Functions on project ***: ai-coach`;
+  assertEquals([C.readDeployLog(good)?.sha, C.deployUnclear(good)], [sha, false]);
+  assertEquals(C.deployUnclear(`${at}Deployed Functions on project ***: mcp`), false);
+  assertEquals(C.deployUnclear(`${at}Deployed Functions on project ***: ai-coach`), true);
+  assertEquals(C.deployUnclear(`${at}Functions are live: ai-coach`), true);
 });
 Deno.test("issues: a round that is finished twice does not make its new issue twice", () => {
   const list: C.Issue[] = [], at = new Map([["m1", "2026-12-20T10:00:00Z"]]);
