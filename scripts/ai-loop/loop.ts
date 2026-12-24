@@ -73,7 +73,8 @@ async function deploys(): Promise<C.Deploy[]> {
       if (x.databaseId in kept) return kept[x.databaseId];
       const log = await run("gh", "run", "view", String(x.databaseId), "--log");
       if (log.code) throw new Error(`gh could not read the log of deploy ${x.databaseId}. The logs read so far are kept: run the same command again. ${log.err}`);
-      if (C.deployUnclear(log.out)) say(`WARNING: the log of deploy ${x.databaseId} cannot be read. If it deployed ai-coach, scores sit on the version before it. Look at readDeployLog in core.ts.`);
+      // Not kept: once readDeployLog knows the new words, the next run reads it again.
+      if (C.deployUnclear(log.out)) { say(`WARNING: the log of deploy ${x.databaseId} cannot be read. If it deployed ai-coach, scores sit on the version before it. Look at readDeployLog in core.ts.`); return null; }
       kept[x.databaseId] = C.readDeployLog(log.out);
       writeJson(`${HOME}/deploys.json`, kept);
       return kept[x.databaseId];
