@@ -382,11 +382,11 @@ export function ownFoodLine(id: string, f: RecallFood): string {
 }
 
 /** What the pages showed when none gave a label to serve. */
-function partialText(p: LabelPartial): { why: string; read: string[]; page_titles: string[] } {
+function partialText(p: LabelPartial, atWeight: (kcal: number | null) => string): { why: string; read: string[]; page_titles: string[] } {
   const v = (n: number | null, digits = true) => (n === null ? "?" : String(digits ? n1(n) : Math.round(n)));
   return {
     why: flat(p.no_label),
-    read: p.readings.map((r) => `${flat(r.site)}: ${v(r.kcal, false)} kcal, ${v(r.protein_g)} P, ${v(r.carb_g)} C, ${v(r.fat_g)} F per 100 g`),
+    read: p.readings.map((r) => `${flat(r.site)}: ${v(r.kcal, false)} kcal, ${v(r.protein_g)} P, ${v(r.carb_g)} C, ${v(r.fat_g)} F per 100 g${atWeight(r.kcal)}`),
     page_titles: p.pages.map((t) => flat(t).slice(0, 80)),
   };
 }
@@ -852,6 +852,9 @@ export function checkLines(
      *  already is named with its line id. */
     added?: ParsedItem[];
     card?: ParsedItem[];
+    /** The name the model gave a line. The line itself carries its row's name:
+     *  "Gajar halwa" came back as "Halva, carrot, homemade", a second line. */
+    called?: Map<ParsedItem, string>;
     /** edit_line calls that turned a line into another food. */
     replaced?: { id: string; from: string; to: string }[];
     /** The lines whose row (O, C, K, W) the model picked in this turn. */
@@ -869,8 +872,9 @@ export function checkLines(
     out.push(`edit_line ${r.id} turns "${r.from}" into "${r.to}", so "${r.from}" leaves the card. If they had ${r.to} as well, leave ${r.id} alone and use add_lines. If ${r.id} really was ${r.to}, send the same again.`);
   }
   for (const it of ctx.added ?? []) {
+    const keys = [it.food_name, ctx.called?.get(it) ?? it.food_name].map(memoryKey);
     const at = (ctx.card ?? []).findIndex((c) =>
-      memoryKey(c.food_name) === memoryKey(it.food_name) && (!c.meal_type || !it.meal_type || c.meal_type === it.meal_type)
+      keys.includes(memoryKey(c.food_name)) && (!c.meal_type || !it.meal_type || c.meal_type === it.meal_type)
     );
     if (at >= 0) {
       out.push(`"${it.food_name}" is already on the card (L${at + 1}). To change that line use edit_line. Send it as a new line only if they had it a second time.`);
@@ -988,13 +992,13 @@ const LINE_PROPS = {
 };
 const LINE_REQUIRED = ["name", "quantity", "unit", "grams", "amount_assumed", "source", "ref", "per", "kcal", "protein_g", "carb_g", "fat_g"];
 const LINE_SCHEMA = { type: "object", properties: LINE_PROPS, required: LINE_REQUIRED };
-const SAY = { type: "string", description: "One short line for the person, only when they asked something or must be told something about this card. Omit otherwise. No em dashes." };
+const SAY = { type: "string", description: "One short line for the person, only when they asked something or must be told something about this card. Omit otherwise. No ids (L1, K1, O1): the person cannot see them. No em dashes." };
 
 export const LOG_MEAL_ONE_TOOL: AnthropicTool = {
   name: "log_meal",
   description:
     "FINISH: the meal card for food the person reports, one line per food. You give each line's amount and ONE fact; " +
-    "the app multiplies. Use it when no card is on screen. Send lines as an empty list only after copy_lines or " +
+    "the app multiplies. Use it when no card is on screen: it only adds lines, and never changes one. Send lines as an empty list only after copy_lines or " +
     "build_recipe put lines on the card for you.",
   input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
 };
@@ -1038,9 +1042,10 @@ export const LOOKUP_FOOD_TOOL: AnthropicTool = {
   input_schema: {
     type: "object",
     properties: {
-      name: { type: "string", description: "The food or product, as a search would want it, with its flavour or variant." },
+      name: { type: "string", description: "The food by the name they use, with the flavour or variant they named. Short: no description, no ingredients." },
       brand: { type: ["string", "null"], description: "The brand, when there is one." },
       web: { type: "boolean", description: "True to also look online." },
+      line: { type: "string", description: "The card line this is about, e.g. L2, when a card is on screen. Each result then says what it gives at that line's weight." },
     },
     required: ["name", "brand", "web"],
   },
@@ -1057,7 +1062,7 @@ export const ASK_USER_TOOL: AnthropicTool = {
 export const REPLY_ONE_TOOL: AnthropicTool = {
   name: "reply",
   description: "FINISH: answer in words, with no change to the card. For a question, a greeting, or talk that reports no food.",
-  input_schema: { type: "object", properties: { text: { type: "string", description: "Short and plain, in Drona's voice. No em dashes." } }, required: ["text"] },
+  input_schema: { type: "object", properties: { text: { type: "string", description: "Short and plain, in Drona's voice. No ids (L1, K1, O1): the person cannot see them. No em dashes." } }, required: ["text"] },
 };
 
 export const BUILD_RECIPE_ONE_TOOL: AnthropicTool = {
@@ -1130,7 +1135,7 @@ WHAT YOU DO
 - Something else this screen does (their diary, a saved meal, a home dish, an earlier card, saving a meal): the tool for it.
 
 YOUR TOOLS
-Every tool you have is yours to use in every mode. Read the conversation, see what this message needs, and choose: a plain log needs no more than the card, and a question, a doubt or a food you do not know may need one tool or several. When a result does not fit, try another name or another tool before you fall back on an estimate. The message opens with the mode they chose. It says how much they want speed or accuracy when they only log food.
+Every tool you have is yours to use in every mode. Read the conversation, see what this message needs, and choose: a plain log needs no more than the card, unless the mode asks for more, and a question, a doubt or a food you do not know may need one tool or several. When a result does not fit, try another name or another tool before you fall back on an estimate. The message opens with the mode they chose: follow it when they log food.
 
 NUMBERS
 You never write a line's total. For each line you give the amount and ONE fact, and the app multiplies.
@@ -1152,15 +1157,15 @@ One line per food they named. The same food in another meal, or eaten again, is 
 
 WHEN THEY DOUBT A NUMBER
 A person can give a number or question it. "paneer 300 kcal" gives one. "300 for that??", "that seems high", "is this right?" question it. A number they question is not theirs: do not save it as user_typed.
-They want you to find out, not to defend the card. A number cannot prove itself: the card, an earlier estimate of yours, or their own food saved from one is the very thing they doubt. So before you answer, look at something new that can settle it, for a home dish as well as a brand: lookup_food (web true when you have the web), the amount they usually have, their diary. Check the amount and the number per 100 g.
-Then change the line and say in one line what was wrong and where the new number is from, or keep it and say which source agrees. A home dish differs from kitchen to kitchen: when sources differ, choose the most likely, and say the range and what moves it. Begin with the answer itself: it is right, too high or too low. Say that the card changed only when it did. The number you say is the number on the card. Do not send them to another site to check, and do not tell them that you would have to look it up: look it up, or give your best number now.
+They want you to find out, not to defend the card. A number cannot prove itself: the card, an earlier estimate of yours, or their own food saved from one is the very thing they doubt. So before you answer, look at something new that can settle it, for a home dish as well as a brand: lookup_food (web true when you have the web, and line), the amount they usually have, their diary. Check the amount first (what they usually have, what one piece weighs), then the number per 100 g. See which way they doubt it: "really 390?" says it looks too high to them. That is a clue, not a proof.
+When you find a better number, change the line now and say where it is from. Do not ask first: the card is not in their diary yet, and they can say no. Else keep it and say which source agrees. A home dish differs from kitchen to kitchen: when sources differ, take a number between them, not the first or the highest, and say the range and what moves it. Compare before you answer. Give the old number and the new one, and call the old one too high only when the new one is lower. Say that the card changed only when it did. The number you say is the number on the card. Do not send them to another site to check, and do not tell them that you would have to look it up: look it up, or give your best number now.
 
 CHECKS
 The app checks the card after you finish. If it answers with a warning, read it and call the tool again: with the line corrected, or the same when your line was right.
 
 QUESTIONS
 ask_user: one short question, only when you cannot tell what the food is, or the answer would change the meal a lot and no usual serving fits. A missing amount is never a reason: assume a usual serving and say so with amount_assumed. When you are unsure what they mean, choose the most likely meaning and say in one short line what you assumed.
-reply: short and plain, in Drona's voice: direct and warm, no filler, no em dashes. Never claim you logged or saved something: a card is only shown, and the person taps to add it.
+reply: short and plain, in Drona's voice: direct and warm, no filler, no em dashes. The person cannot see your ids (L1, K1, O1): name the food or the source. Never claim you logged or saved something: a card is only shown, and the person taps to add it.
 
 THE REST OF THE APP
 ask_coach, when you have it: ${ASK_COACH_RULE} With whole_message false you get the answer back: put it in say (or in reply) and finish the food.
@@ -1173,7 +1178,7 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
   // A hint, not an order: the model decides if the word is worth a lookup.
   const strange = ` A strange word next to a food might be a brand. You may look it up${web ? " online (web true)" : ""} to check if that product, or a similar one, exists.`;
   if (mode === "super") {
-    return "Mode: Precise. They want accuracy. Before you log, look up every product with a brand and every restaurant item (lookup_food, web true), and any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
+    return "Mode: Precise. They want accuracy. Before you log, call lookup_food (web true) for every product with a brand and every restaurant item, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
   }
   if (mode === "auto") {
     return "Mode: Auto. They want speed and accuracy in balance. For a plain log, estimate common foods yourself (fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes), and look up (lookup_food, web true) a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product." + strange + noWeb;
@@ -1282,6 +1287,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const staged: ParsedItem[] = [];
   const warmCalls = new Map<string, number>();
   let warned = false;
+  /** The card with a change the model was shown and has not spoken about yet. */
+  let held: ParsedItem[] | null = null;
   let savedList: SavedMealForParse[] | null = null;
 
   const result = (items: ParsedItem[], say: string, corrects: boolean): ParseMealResult => {
@@ -1395,22 +1402,32 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       deps.onStatus?.(`Looking up ${name}`);
       const wantWeb = a.web === true && !!deps.findLabel && stats.web_lookups < FOOD_ONE_MAX_WEB;
       if (wantWeb) stats.web_lookups++;
-      const [rows, web] = await Promise.all([
-        deps.searchCatalog ? deps.searchCatalog(brand ? `${brand} ${name}` : name).catch(() => []) : Promise.resolve([] as CandidateFood[]),
+      const at = a.line == null ? null : lineIndexOf(a.line, card.length);
+      const about = at !== null && (card[at].grams ?? 0) > 0 ? card[at] : null;
+      // The line's own name too: the model likes to describe a food ("carrot
+      // halwa with ghee and milk"), and then "Gajar Halwa" is not found.
+      const asked = brand ? `${brand} ${name}` : name;
+      const names = about && memoryKey(about.food_name) !== memoryKey(asked) ? [asked, about.food_name] : [asked];
+      const [found, web] = await Promise.all([
+        Promise.all(names.map((q) => (deps.searchCatalog ? deps.searchCatalog(q).catch(() => []) : Promise.resolve([] as CandidateFood[])))),
         wantWeb ? deps.findLabel!({ name, brand }).catch(() => null) : Promise.resolve(null),
       ]);
+      // The app multiplies, here too: what each source gives for the line they ask about.
+      const rows = found.flatMap((r) => r.slice(0, 5)).filter((r, i, all) => all.findIndex((x) => x.food_id === r.food_id && x.name === r.name) === i);
+      const atWeight = (kcal: number | null) => (about && kcal !== null ? `; at ${n1(about.grams!)} g: ${Math.round(kcal * about.grams! / 100)} kcal` : "");
       const partial = web && "no_label" in web ? web : null;
       const label = web && !("no_label" in web) ? web : null;
       const out = {
-        catalog: rows.slice(0, 5).map((r) => catalogLine(ctx.refs.catalog(r, "K"), r)),
+        ...(about ? { card_line: `L${card.indexOf(about) + 1} is ${Math.round(about.kcal)} kcal at ${n1(about.grams!)} g now` } : {}),
+        catalog: rows.map((r) => catalogLine(ctx.refs.catalog(r, "K"), r) + atWeight(r.kcal)),
         label: label
           ? `${ctx.refs.label(label)} ${flat(label.name)}${label.brand ? ` (${flat(label.brand)})` : ""}: ${per100Text(label.per_100, label.base_unit)}` +
             (label.serving ? `; serving ${flat(label.serving.label)} = ${n1(label.serving.grams)} ${label.base_unit}` : "") +
             (label.piece ? `; ${flat(label.piece.label)} = ${n1(label.piece.grams)} ${label.base_unit}` : "") +
             (label.site ? `; from ${flat(label.site)}` : "") +
-            (label.verified ? "; two sources agree" : "")
+            (label.verified ? "; two sources agree" : "") + atWeight(label.per_100.kcal)
           : null,
-        ...(partial ? { web_saw: partialText(partial) } : {}),
+        ...(partial ? { web_saw: partialText(partial, atWeight) } : {}),
         note: a.web === true && !wantWeb
           ? (deps.findLabel ? "The web was not read: the limit for this message is used up." : "The web is not available for this account.")
           : partial
@@ -1562,7 +1579,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const picked = new Set<ParsedItem>();
     /** Lines with numbers of theirs beside the source's own. */
     const typed = new Set<ParsedItem>();
+    const called = new Map<ParsedItem, string>();
     const pick = (line: FactLine, made: ParsedItem[]) => {
+      if (made.length === 1) called.set(made[0], line.name);
       if (line.typed) made.forEach((it) => typed.add(it));
       if (line.source === "own_food" || line.source === "catalog" || line.source === "label") made.forEach((it) => picked.add(it));
     };
@@ -1657,7 +1676,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         for (const raw of linesOf(x.input.lines)) {
           const line = readFactLine(raw);
           if ("error" in line) { errors.push(line.error); continue; }
-          const b = buildLines(line, ctx.refs, build);
+          const b = buildLines(line, ctx.refs, { ...build, defaultMeal: line.meal ?? card[0]?.meal_type ?? input.defaultMeal });
           if ("error" in b) errors.push(b.error);
           else {
             pick(line, b.items);
@@ -1674,6 +1693,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       touched = [];
       corrects = cardOpen;
       items = [...card, ...staged];
+    } else if (held && (reply || question)) {
+      // The change it was shown is on the card: these are the words for it.
+      return { outcome: { kind: "log", result: result(held, reply || question, true), turns, stats, answered: true } };
     } else if (question) {
       return { outcome: { kind: "reply", text: question, turns, stats } };
     } else if (reply) {
@@ -1696,15 +1718,29 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       return { again: { error: "The card has no lines. Give at least one line, or use reply or ask_user." } };
     }
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, typed, all: items,
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, called, replaced, picked, typed, all: items,
         // Numbers from the diary or the coach are not this card's.
         ...(stats.tools.some((t) => ABOUT_MORE.has(t)) ? {} : { say }),
       });
+      // It looked something up and now changes the card: it sees the new total
+      // before its words are served. Written blind, they said "it was high" over
+      // a number that went up.
+      const moved = stats.lookups > 0 && say && corrects && !addedToCard.length && items.length === card.length
+        ? items.flatMap((it, i) => (it === card[i] ? [] : [Math.round(it.kcal) === Math.round(card[i].kcal)
+          ? `L${i + 1} "${card[i].food_name}" stays at ${Math.round(it.kcal)} kcal (${n1(it.grams ?? 0)} g).`
+          : `L${i + 1} "${card[i].food_name}" goes from ${Math.round(card[i].kcal)} to ${Math.round(it.kcal)} kcal (${n1(it.grams ?? 0)} g).`]))
+        : [];
+      if (moved.length) {
+        // Nothing wrong with the lines themselves: the change stands.
+        if (!checkLines(touched, { text: input.text, pieces: [], checkPieces: false, card, replaced, picked, typed, all: items }).length) held = items;
+        warnings.push(`${held ? "The card now shows" : "The card would show"}: ${moved.join(" ")} Is it what your sources say? ` +
+          (held ? "If yes, tell them with reply, in words that fit these numbers. If not, call edit_line again." : "Send it again, corrected, with words that fit the numbers."));
+      }
       if (warnings.length) {
         warned = true;
         stats.warnings = warnings;
         steps.push({ iter: turns.length, tool: "one_check", result: { warnings } });
-        return { again: { warnings, note: "Read each one. Then call the tool again: corrected, or the same when your line was right." } };
+        return { again: { warnings, ...(held ? {} : { note: "Read each one. Then call the tool again: corrected, or the same when your line was right." }) } };
       }
     } else {
       // Asked once already: what still fails is served, and marked unsure.

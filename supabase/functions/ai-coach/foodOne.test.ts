@@ -494,7 +494,7 @@ Deno.test("the mode is a wish for speed or accuracy, never a ban on a tool", () 
   assertStringIncludes(FOOD_ONE_SYSTEM, "Every tool you have is yours to use in every mode");
   // A plain log stays one call: that is what the modes are about.
   assertStringIncludes(modeLine("fast", true), "in one call");
-  assertStringIncludes(modeLine("super", true), "Before you log, look up");
+  assertStringIncludes(modeLine("super", true), "Before you log, call lookup_food");
   assertStringIncludes(modeLine("auto", false), "not available");
 });
 
@@ -1355,6 +1355,7 @@ Deno.test("a doubt is a wish to find out, for any food, and an old guess is no p
   const doubt = FOOD_ONE_SYSTEM.slice(FOOD_ONE_SYSTEM.indexOf("WHEN THEY DOUBT"), FOOD_ONE_SYSTEM.indexOf("\nCHECKS\n"));
   assertMatch(doubt, /cannot prove itself/);
   assertMatch(doubt, /home dish/);
+  assertMatch(doubt, /which way/);
   assertFalse(/has a brand or is from a restaurant/.test(doubt));
 });
 
@@ -1382,6 +1383,73 @@ Deno.test("a doubt about a home dish: the model can go online in Quick, and sees
   assertEquals(asked, "gajar halwa");
   assertStringIncludes(openingOf(m.bodies[0]), "an earlier estimate of yours");
   assertEquals(logged(out)[0].kcal, 211.9);
+});
+
+Deno.test("a lookup for a line of the card: the app says what each row gives at that line's weight", async () => {
+  const card = [cardItem({ food_name: "Roti" }), cardItem({ food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 6, carb_g: 52, fat_g: 17 })];
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "gajar halwa", brand: null, web: true, line: "L2" } }],
+    [{ name: "reply", input: { text: "It is on the high side." } }],
+  ]);
+  await runFoodOne(withCard(card, { text: "is gajar halwa really 390?" }), deps(m, {
+    searchCatalog: () => Promise.resolve([row({ food_id: "f-h", name: "Gajar Halwa", kcal: 163, protein_g: 2.5, carb_g: 20.6, fat_g: 8 })]),
+    findLabel: () => Promise.resolve({ no_label: "x", readings: [{ site: "shop.example", kcal: 290, protein_g: null, carb_g: null, fat_g: null }], pages: [] }),
+  }));
+  const told = JSON.stringify(m.bodies[1].messages);
+  assertStringIncludes(told, "L2 is 390 kcal at 130 g now");
+  assertMatch(told, /K1 Gajar Halwa[^"]*; at 130 g: 212 kcal/);
+  assertMatch(told, /shop.example[^"]*; at 130 g: 377 kcal/);
+});
+
+const DAL_CARD = () => [cardItem({ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 210, protein_g: 12, carb_g: 30, fat_g: 5 })];
+const dalEdit = (say: string, kcal = 125) => ({ name: "edit_line", input: { line: "L1", source: "estimate", per: "100g", kcal, protein_g: 6, carb_g: 17, fat_g: kcal === 125 ? 3.7 : 1, say } });
+
+Deno.test("after a lookup, the model sees what its change does to the card before its words are served", async () => {
+  const look = { name: "lookup_food", input: { name: "dal", brand: null, web: false, line: "L1" } };
+  const m = scripted([[look], [dalEdit("You're right, it was high.")], [dalEdit("It was a bit low: 210 to 250 kcal.")]]);
+  const out = await runFoodOne(withCard(DAL_CARD(), { text: "that dal seems too high no?" }), deps(m, { searchCatalog: () => Promise.resolve([]) }));
+  assertStringIncludes(JSON.stringify(m.bodies[2].messages), "goes from 210 to 250 kcal");
+  assertEquals(logged(out)[0].kcal, 250);
+  assertEquals(m.calls(), 3);
+  // Words alone after that: the change is on the card, and the words go with it.
+  const talk = scripted([[look], [dalEdit("You're right.")], [{ name: "reply", input: { text: "It was a bit low. The card now shows 250 kcal." } }]]);
+  const said = await runFoodOne(withCard(DAL_CARD(), { text: "that dal seems too high no?" }), deps(talk, { searchCatalog: () => Promise.resolve([]) }));
+  assertEquals(logged(said)[0].kcal, 250);
+  assertEquals(said.kind === "log" && said.result.parsed?.drona_line, "It was a bit low. The card now shows 250 kcal.");
+  // A plain correction, with nothing looked up, stays one call.
+  const plain = scripted([[dalEdit("Done.")]]);
+  await runFoodOne(withCard(DAL_CARD(), { text: "it was a richer dal" }), deps(plain));
+  assertEquals(plain.calls(), 1);
+});
+
+Deno.test("a lookup for a card line also searches the catalog by that line's own name", async () => {
+  const asked: string[] = [];
+  const card = [cardItem({ food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 6, carb_g: 52, fat_g: 17 })];
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "carrot halwa with ghee", brand: null, web: false, line: "L1" } }],
+    [{ name: "reply", input: { text: "It is on the high side." } }],
+  ]);
+  await runFoodOne(withCard(card, { text: "is it really 390?" }), deps(m, {
+    searchCatalog: (n) => { asked.push(n); return Promise.resolve(n === "Gajar halwa" ? [row({ food_id: "f-h", name: "Gajar Halwa", kcal: 163, protein_g: 2.5, carb_g: 20.6, fat_g: 8 })] : [row({ food_id: "f-c", name: "Halva, carrot" })]); },
+  }));
+  assertEquals(asked.sort(), ["Gajar halwa", "carrot halwa with ghee"]);
+  const told = JSON.stringify(m.bodies[1].messages);
+  assertStringIncludes(told, "Gajar Halwa: 163");
+  assertStringIncludes(told, "Halva, carrot:");
+});
+
+Deno.test("a second line for the food on the card is caught by the name the model gave, whatever the row is called", async () => {
+  const card = [cardItem({ food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 6, carb_g: 52, fat_g: 17 })];
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "carrot halwa", brand: null, web: false } }],
+    [{ name: "log_meal", input: { lines: [est({ name: "Gajar halwa", quantity: 130, grams: 130, source: "catalog", ref: "K1", per: null, kcal: null })] } }],
+    [{ name: "edit_line", input: { line: "L1", source: "catalog", ref: "K1" } }],
+  ]);
+  const out = await runFoodOne(withCard(card, { text: "is gajar halwa really 390?" }), deps(m, {
+    searchCatalog: () => Promise.resolve([row({ food_id: "f-c", name: "Halva, carrot, homemade", kcal: 354, protein_g: 4.8, carb_g: 44, fat_g: 16.6 })]),
+  }));
+  assertMatch(out.stats.warnings[0], /already on the card \(L1\)/);
+  assertEquals(logged(out).length, 1);
 });
 
 Deno.test("no full label: the model still sees what the pages said, and which products they were", async () => {

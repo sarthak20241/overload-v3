@@ -288,7 +288,7 @@ const CASES: Case[] = [
   { id: "doubt-home-guess", text: "is gajar halwa really 390?", card: HALWA, own: [HALWA_GUESS], why: "an old estimate is no proof: something new is looked at, in Quick too",
     check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 391)] : s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
   { id: "doubt-check-it", text: "check correct val for gajar halwa", card: HALWA, own: [HALWA_GUESS], why: "a plain ask to check is a lookup",
-    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 465)] : s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
   { id: "flavour-word", text: "1 ritebite millet wafer bar coffee", mode: "auto", why: "coffee is the flavour of the bar, and not a drink",
     check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("kcal", total(s.items), 150, 230)] },
   { id: "new-number", text: "make the dal 300 cal", card: CARD, why: "a number they give is still theirs",
@@ -361,7 +361,8 @@ for (const c of cases) {
     const items = out.kind === "log" ? out.result.parsed?.items ?? [] : [];
     const lookups = out.turns.flatMap((t) => t.tools.filter((x) => x.name === "lookup_food").map((x) => ({ web: x.input.web === true })));
     const s: Seen = { out, items, tools: out.stats.tools, lookups, appReads: seen.appReads };
-    const wrong = c.check(s);
+    const words = out.kind === "log" ? out.result.parsed?.drona_line ?? "" : out.kind === "reply" ? out.text : "";
+    const wrong = [...c.check(s), ...(/\b[LOKWC]\d\b/.test(words) ? ["says a line or row id to the person"] : [])];
     if (wrong.length) failed++;
     const what = out.kind === "log"
       ? items.map((i) => `${i.food_name} ${i.quantity} ${i.serving_label} = ${Math.round(i.kcal)} kcal`).join("; ")
@@ -372,6 +373,8 @@ for (const c of cases) {
     if (wrong.length) out.turns.forEach((t, k) => t.tools.forEach((x) => console.log(`       turn ${k + 1} sent ${x.name} ${JSON.stringify(x.input).slice(0, 900)}`)));
     if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
     if (out.stats.refused.length) console.log(`       sent back: ${out.stats.refused.join(" | ")}`);
+    // The words count as much as the numbers when a card is open.
+    if (c.card) console.log(`       says: ${out.kind === "log" ? out.result.parsed?.drona_line : out.kind === "reply" ? out.text : "-"}`);
     if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);
   }
 }
