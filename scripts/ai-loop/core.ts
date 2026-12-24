@@ -197,6 +197,11 @@ export function verdictOf(kcal: number | null, low: number | null, high: number 
   const off = kcal < low ? low - kcal : kcal - high;
   return off <= 15 || off <= 0.15 * (kcal < low ? low : high) ? "close" : "wrong";
 }
+/** Marks for messages that are in the round. An agent can write a wrong id. */
+export function knownMarks(j: Judged, mids: Set<string>): { judged: Judged; unknown: string[] } {
+  const unknown = [...new Set([...j.messages, ...j.lines].map((x) => x.mid).filter((x) => !mids.has(x)))];
+  return { judged: { messages: j.messages.filter((x) => mids.has(x.mid)), lines: j.lines.filter((x) => mids.has(x.mid)) }, unknown };
+}
 const NOT_ARITHMETIC = new Set(["identity", "missing", "extra"]);
 /** Puts the arithmetic verdict in place of the judge's where only numbers
  *  decide. Returns how often the judge slipped. */
@@ -259,7 +264,8 @@ export function dropPlants(j: Judged, plants: Plant[]): Judged {
   const s = new Set(plants.map((p) => p.sid));
   return { lines: j.lines.filter((l) => !s.has(l.sid)), messages: j.messages.filter((m) => !s.has(m.sid)) };
 }
-/** Below this share of found plants the round's marks do not count. */
+/** Below this share of found plants the round's marks do not count.
+ *  With four planted faults, the judge may miss one. */
 export const JUDGE_FLOOR = 0.75;
 
 // ── Score per code version ──────────────────────────────────────────────────
@@ -308,6 +314,8 @@ export interface Issue {
   tries: { at: string; what: string; result: string; kept: boolean }[];
   /** Messages judged since the fix went live. */
   clean_since_fix: number;
+  /** The round counted last, so a round that is finished twice counts once. */
+  clean_round?: string;
 }
 export interface CauseRow { mid: string; food: string | null; issue: string; where: string; cause: string; proof: string; fix_idea: string; title?: string; sure: "high" | "medium" | "low" }
 export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, atOf: Map<string, string>): { fresh: string[]; again: string[]; came_back: string[]; refused: string[]; truth_wrong: CauseRow[] } {
@@ -338,12 +346,14 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
   }
   return out;
 }
-/** A fixed issue closes after this many judged messages without it. */
+/** A fixed issue closes after this many judged messages without it. A fault
+ *  that hits 3 in 100 messages has a 5% chance to stay away that long. */
 export const CLEAN_TO_CLOSE = 100;
-export function watchFixed(issues: Issue[], messageTimes: string[]): string[] {
+export function watchFixed(issues: Issue[], messageTimes: string[], round: string): string[] {
   const closed: string[] = [];
   for (const i of issues) {
-    if (i.state !== "watching" || !i.fixed_at) continue;
+    if (i.state !== "watching" || !i.fixed_at || i.clean_round === round) continue;
+    i.clean_round = round;
     i.clean_since_fix += messageTimes.filter((t) => Date.parse(t) > Date.parse(i.fixed_at!)).length;
     if (i.clean_since_fix >= CLEAN_TO_CLOSE) { i.state = "closed"; closed.push(i.id); }
   }
@@ -382,7 +392,8 @@ export function gradeCase(c: { want: Pick<ReplayCase["want"], "kind" | "foods" |
   for (const f of c.want.foods) {
     // The best fitting line, not the first one that shares a word.
     const score = left.map((i) => Math.max(...f.names.flatMap((n) => [nameFit(n, i.food_name), i.said_name ? nameFit(n, i.said_name) : 0])));
-    const at = score.indexOf(Math.max(0.51, ...score));
+    const best = Math.max(0, ...score);
+    const at = best > 0.5 ? score.indexOf(best) : -1;
     if (at < 0) { bad.push(`no line for ${f.names[0]}`); continue; }
     const [i] = left.splice(at, 1);
     if (f.not && nameKey(f.not) === nameKey(i.food_name)) { bad.push(`${f.names[0]}: still the wrong food, ${i.food_name}`); continue; }

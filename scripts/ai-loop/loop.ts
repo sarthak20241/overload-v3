@@ -19,7 +19,11 @@ type Trace = C.TraceRow & { card_lines?: number };
 const m: Memory = load();
 const open = () => m.state.rounds.find((r) => r.stage !== "done") ?? null;
 const traces = (id: string) => readJson<Trace[]>(`${roundDir(id)}/traces.json`);
-const realId = (p: string) => Object.entries(m.people).find(([, v]) => v === p)?.[0] ?? null;
+function realId(p: string): string {
+  const id = Object.entries(m.people).find(([, v]) => v === p)?.[0];
+  if (!id) throw new Error(`${p} is not in ${HOME}/people.json, so this person's data cannot be read`);
+  return id;
+}
 
 function hidePeople<T>(v: T): T {
   let s = JSON.stringify(v);
@@ -63,8 +67,11 @@ function deploys(): C.Deploy[] {
   // Only a deploy that changed the server code of the coach is a new version.
   const out: C.Deploy[] = [];
   let last = "";
+  const git = (...args: string[]) => new Deno.Command("git", { cwd: REPO, args }).outputSync().code;
   for (const d of all) {
-    const same = last && new Deno.Command("git", { cwd: REPO, args: ["diff", "--quiet", last, d.headSha, "--", "supabase/functions/ai-coach", "supabase/functions/_shared"] }).outputSync().code === 0;
+    // A deploy by hand can come from a branch that is not here. Unknown code counts as a new version.
+    if (git("cat-file", "-e", d.headSha) !== 0 && git("fetch", "--quiet", "origin", d.headSha) !== 0) say(`(deploy ${d.headSha.slice(0, 8)} is not on GitHub any more: counted as a version of its own)`);
+    const same = last && git("diff", "--quiet", last, d.headSha, "--", "supabase/functions/ai-coach", "supabase/functions/_shared") === 0;
     if (!same) { out.push({ sha: d.headSha.slice(0, 8), live_at: d.updatedAt }); last = d.headSha; }
   }
   return deployed = out;
@@ -162,9 +169,10 @@ async function takeMarks(r: Round): Promise<void> {
   const dir = roundDir(r.id);
   const { got, missing } = outs<C.Judged>(`${dir}/judge`, r.packs);
   if (missing.length) return askAgents(r, "judge", missing, "JUDGE agents");
-  const j: C.Judged = { lines: got.flatMap((x) => x.lines), messages: got.flatMap((x) => x.messages) };
   const list = traces(r.id);
   const plants = readJson<C.Plant[]>(`${dir}/plants.json`);
+  const { judged: j, unknown } = C.knownMarks({ lines: got.flatMap((x) => x.lines), messages: got.flatMap((x) => x.messages) }, new Set([...list.map((x) => C.midOf(x.id)), ...plants.map((p) => p.mid)]));
+  if (unknown.length) say(`The judge marked ${unknown.length} ids that are not in this round. Not counted: ${unknown.join(", ")}`);
   const lost = [...list.map((x) => C.midOf(x.id)), ...plants.map((p) => p.mid)].filter((x) => !j.messages.some((q) => q.mid === x));
   if (lost.length) { say(`The judge left out ${lost.length} messages: ${lost.join(", ")}. Send it back, then run \`next\`.`); return; }
   const s = C.scorePlants(j, plants);
@@ -196,14 +204,14 @@ async function causePacks(r: Round, j: C.Judged, bad: string[]): Promise<unknown
   const live = deploys();
   const [precise, alias] = await Promise.all([
     rows<Record<string, unknown>>("precise_cache?select=id,cache_key,display_name,brand,base_unit,kcal,protein_g,carb_g,fat_g,servings,evidence,verified,source_note,created_at,last_verified_at&order=id"),
-    rows<Record<string, unknown>>("precise_alias?select=*&order=id"),
+    rows<Record<string, unknown>>("precise_alias?select=id,alias_key,row_id,source,confidence,created_at,user_id&order=id"),
   ]);
   const { cannotReplay, freeze } = await import("./freeze.ts");
   const { dryCase } = await import("./replay.ts");
   const saved = new Map<string, Record<string, unknown>[]>(), diary = new Map<string, Record<string, unknown>[]>();
   const cut = (v: unknown) => { const s = JSON.stringify(v ?? null); return s.length > 5000 ? `${s.slice(0, 5000)}... (cut)` : v; };
   const now = new TextDecoder().decode(new Deno.Command("git", { cwd: REPO, args: ["rev-parse", "--short=8", "origin/main"] }).outputSync().stdout).trim();
-  await pool([...new Set(bad.map((mid) => realId(list.find((x) => C.midOf(x.id) === mid)!.user_id)!))], async (user) => {
+  await pool([...new Set(bad.map((mid) => realId(list.find((x) => C.midOf(x.id) === mid)!.user_id)))], async (user) => {
       saved.set(user, await rows(`user_food_cache?select=food_name,brand,kcal,protein_g,carb_g,fat_g,serving_label,serving_grams,source,origin,aliases,confirmed_at,last_logged_at&user_id=eq.${enc(user)}&order=id`));
       diary.set(user, await rows(`meal_entries?select=food_name,kcal,grams_logged,quantity,serving_unit,source,origin,copied_from,logged_via,created_at,meals!inner(user_id)&meals.user_id=eq.${enc(user)}&order=created_at,id`));
   });
@@ -214,18 +222,18 @@ async function causePacks(r: Round, j: C.Judged, bad: string[]): Promise<unknown
   writeJson(`${data}/user_cache.json`, hidePeople(Object.fromEntries(people.map((u) => [m.people[u], saved.get(u)]))));
   writeJson(`${data}/diary.json`, hidePeople(Object.fromEntries(people.map((u) => [m.people[u], diary.get(u)!.map((e) => ({ ...e, meals: undefined }))]))));
   writeJson(`${data}/precise_cache.json`, precise);
-  writeJson(`${data}/precise_alias.json`, hidePeople(alias.map((a) => ({ ...a, embedding: undefined }))));
+  writeJson(`${data}/precise_alias.json`, hidePeople(alias));
   writeText(`${roundDir(r.id)}/cause/PIPELINE.md`, Deno.readTextFileSync(`${REPO}scripts/ai-loop/briefs/pipeline.md`));
   /** The text the model read, built again as a replay does. */
   const modelSaw = async (t: Trace, mark: C.JudgedMessage, lines: C.JudgedLine[]): Promise<unknown> => {
     const before = C.cardBefore(list, t);
     if (!before || "photo" in (t.request ?? {}) || cannotReplay(t, undefined, [], before)?.includes("no answer")) return null;
-    const c = await freeze(t, realId(t.user_id)!, t.user_id, undefined, lines, before, mark, { role: "fault", issues: [] });
+    const c = await freeze(t, realId(t.user_id), t.user_id, undefined, lines, before, mark, { role: "fault", issues: [] });
     return c ? JSON.parse((await dryCase(c)).user || "null") : null;
   };
   const items = await pool(bad, async (mid) => {
     const t = list.find((x) => C.midOf(x.id) === mid)!;
-    const user = realId(t.user_id)!;
+    const user = realId(t.user_id);
     const lines = j.lines.filter((l) => l.mid === mid);
     const names = [...new Set([...lines.flatMap((l) => [l.food, l.app_name]), ...truth.flatMap((x) => x.foods).filter((f) => f.mid === mid).flatMap((f) => [f.food, f.said])].filter((x): x is string => !!x))].slice(0, 10);
     const like = (n: unknown) => names.some((x) => C.sameFood(x, String(n)));
@@ -263,7 +271,7 @@ async function finish(r: Round): Promise<void> {
   const merged = C.mergeIssues(m.issues, found, r.id, at);
   // Our true value was wrong: that mark must not count against the app.
   for (const x of merged.truth_wrong) for (const l of j.lines) if (l.mid === x.mid && (!x.food || l.food === x.food)) { l.verdict = "unsure"; l.truth_doubt ??= x.cause; }
-  const closed = C.watchFixed(m.issues, [...at.values()]);
+  const closed = C.watchFixed(m.issues, [...at.values()], r.id);
   r.scores = C.scoreByVersion(j, at, deploys());
   const frozen = await makeCases(r, j);
   writeJson(`${dir}/judged.json`, j);
@@ -296,7 +304,7 @@ async function makeCases(r: Round, j: C.Judged): Promise<{ faults: number; contr
   const want = Math.max(8, out.faults);
   const step = Math.max(1, Math.floor(good.length / (want * 1.5)));
   for (let i = 0; i < good.length && out.controls < want; i += step) if (add(good[i], "control")) out.controls++;
-  const made = await pool(jobs, (x) => freeze(x.t, realId(x.t.user_id)!, x.t.user_id, truth.get(x.mark.sid), x.lines, x.before, x.mark, { role: x.role, issues: m.issues.filter((i) => i.seen.some((s) => s.mid === x.mark.mid)).map((i) => i.id) }));
+  const made = await pool(jobs, (x) => freeze(x.t, realId(x.t.user_id), x.t.user_id, truth.get(x.mark.sid), x.lines, x.before, x.mark, { role: x.role, issues: m.issues.filter((i) => i.seen.some((s) => s.mid === x.mark.mid)).map((i) => i.id) }));
   m.cases.push(...made.filter((x) => x !== null));
   out.controls = made.filter((x) => x?.role === "control").length;
   return out;

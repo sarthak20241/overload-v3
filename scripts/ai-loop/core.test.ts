@@ -97,9 +97,11 @@ Deno.test("issues: a fix closes only after enough clean messages", () => {
   const list: C.Issue[] = [];
   C.mergeIssues(list, [cause({})], "r1", new Map([["m1", "2026-12-20T10:00:00Z"]]));
   list[0].state = "watching"; list[0].fixed_at = "2026-12-21T00:00:00Z";
-  assertEquals(C.watchFixed(list, Array(99).fill("2026-12-22T00:00:00Z")), []);
-  assertEquals(C.watchFixed(list, ["2026-12-20T00:00:00Z"]), []);
-  assertEquals(C.watchFixed(list, ["2026-12-22T00:00:00Z"]), ["I1"]);
+  assertEquals(C.watchFixed(list, Array(99).fill("2026-12-22T00:00:00Z"), "r2"), []);
+  // The same round again (a run that stopped while it saved) does not count twice.
+  assertEquals(C.watchFixed(list, Array(99).fill("2026-12-22T00:00:00Z"), "r2"), []);
+  assertEquals(C.watchFixed(list, ["2026-12-20T00:00:00Z"], "r3"), []);
+  assertEquals(C.watchFixed(list, ["2026-12-22T00:00:00Z"], "r4"), ["I1"]);
 });
 Deno.test("replay grade: right food and number, a lost line, a question", () => {
   const want = { kind: "log" as const, foods: [{ names: ["Rice"], low: 120, high: 135 }], total: null };
@@ -197,4 +199,9 @@ Deno.test("saved label: found by the food's name, never for another food", () =>
   const labels = [{ asked: "Amul cheese slices" }];
   assertEquals(C.labelFor(labels, "amul cheese slice")?.asked, "Amul cheese slices");
   assertEquals([C.labelFor(labels, "Maggi noodles"), C.labelFor([], "Maggi noodles")], [null, null]);
+});
+Deno.test("judge: a mark for a message that is not in the round is dropped and named", () => {
+  const j = { lines: [line({ mid: "m1" }), line({ mid: "zz" })], messages: [] };
+  const k = C.knownMarks(j, new Set(["m1"]));
+  assertEquals([k.judged.lines.length, k.unknown], [1, ["zz"]]);
 });

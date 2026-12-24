@@ -28,7 +28,7 @@ The cause job gets `PIPELINE.md` (the map, `briefs/pipeline.md`: keep it true wh
 ## Private data
 
 The packs are **not anonymous**. Account ids become P1, P2, but the messages are the person's own words: a name, a place or a health detail that they typed stays in.
-Agents read that text. So keep the packs on this machine, never put them in a PR, an issue or a chat, and send only food names, brands and amounts to web search.
+Agents read that text. The cause step also holds the complete saved foods and diaries of those people (`cause/data/`). So never copy any of it into the repo, keep it on this machine, and never put it in a PR, an issue or a chat, and send only food names, brands and amounts to web search.
 The loop uses the service key from `.env.local` (`LOOP_ENV` names another file). It can read every account, so `store.ts` allows reads and two searches only.
 
 ## What makes it learn
@@ -43,7 +43,9 @@ All in `~/.config/overload/loops/food` (outside the repo: it holds real messages
 
 ## Checks on the loop itself
 
-- Each judge pack holds old good answers with a fault we put in. A judge that finds under 75% is refused.
+- Each judge pack holds old good answers with a fault we put in. A judge that finds under 75% is refused: of four faults it may miss one.
+- A fixed issue closes after 100 clean messages. A fault that hits 3 in 100 messages has only a 5% chance to stay away that long.
+- "Close" is within 15 kcal or 15% of the true range. For a very small food, 15 kcal is wide on purpose: it does not change a day.
 - Code does the arithmetic of each mark again.
 - A cause with no proof is refused. A cause "our true value was wrong" is not an issue.
 - A score has a range. Few messages give a wide range, so a lucky day is not a better app.
