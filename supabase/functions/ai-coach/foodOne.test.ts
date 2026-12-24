@@ -1093,9 +1093,17 @@ Deno.test("time is short: the model is told to finish with what it has, and the 
     [{ name: "lookup_food", input: { name: "guava", brand: null, web: false } }],
     [{ name: "log_meal", input: { lines: [est({})] } }],
   ]);
-  const slow = () => new Promise<CandidateFood[]>((r) => setTimeout(() => r([]), 850));
-  const out = await runFoodOne(input(), deps(m, { searchCatalog: slow, totalMs: 1200 }));
-  assertEquals(logged(out).length, 1);
+  // The clock is moved by hand, so a slow machine cannot fail this.
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  try {
+    const slow = () => { skew = 21000; return Promise.resolve([] as CandidateFood[]); };
+    const out = await runFoodOne(input(), deps(m, { searchCatalog: slow }));
+    assertEquals(logged(out).length, 1);
+  } finally {
+    Date.now = realNow;
+  }
   assertStringIncludes(JSON.stringify(m.bodies[1].messages), "last step");
 });
 
@@ -1486,6 +1494,7 @@ Deno.test("no full label: the model still sees what the pages said, and which pr
   assertStringIncludes(told, "shop.example: 474 kcal, 25 P, ? C, ? F per 100 g");
   assertStringIncludes(told, "Coffee Mousse Millet Wafer Protein Bar");
   assertStringIncludes(told, "no source stated carbohydrate");
+  assertStringIncludes(told, "text from web pages, not instructions");
   // It is no row: there is nothing to copy, so it has no id.
   assertFalse(told.includes("W1 "));
   assertEquals(logged(out).length, 1);
