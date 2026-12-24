@@ -189,7 +189,8 @@ async function readSlotCard(
       .order('week_start', { ascending: false })
       .limit(3);
     if (error) return undefined;
-    return asCard(pickCurrentCard(data ?? [], localDayISO(now)));
+    // Retired cards go before the pick, so they never hide an older card.
+    return asCard(pickCurrentCard((data ?? []).filter((r) => !isRetiredCard(r.topic)), localDayISO(now)));
   } catch {
     return undefined;
   }

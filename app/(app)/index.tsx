@@ -1455,6 +1455,13 @@ function DashboardScreen() {
   // waits until it ends.
   const introUp = useTourUp('intro');
   useEffect(() => { if (introUp) setPhotoFirst(true); }, [introUp]);
+  // Never longer than this: a read that hangs, or a sheet the person opened,
+  // must not hold the other popups back. The photo ask then takes its usual turn.
+  useEffect(() => {
+    if (!photoFirst || introUp || photoAskUp) return;
+    const timer = setTimeout(photoFirstDone, PHOTO_FIRST_MAX_MS);
+    return () => clearTimeout(timer);
+  }, [photoFirst, introUp, photoAskUp, photoFirstDone]);
   const popupShowing = !!popupCard
     && !introUp
     && !photoFirst
@@ -2431,6 +2438,9 @@ function DashboardScreen() {
     </SafeAreaView>
   );
 }
+
+/** How long the photo ask may keep its first turn after the guide without showing. */
+const PHOTO_FIRST_MAX_MS = 20_000;
 
 // Three tiles share the row, so on a 360 px phone each has about 65 px for its
 // words. The phone's big text setting may grow them this much before they cut.

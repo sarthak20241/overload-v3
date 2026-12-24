@@ -54,8 +54,9 @@ export function PhotoAsk({ program, ready, focused, first, onFirstDone, popup, c
   // Bumped to look again when something covered the dashboard on the first turn.
   const [tries, setTries] = useState(0);
   useEffect(() => {
-    // No list to read, or already asked in this app run: do not hold the others back.
-    if (first && !up && (!userId || failed || askedFor.current === userId)) { onFirstDone(); return; }
+    // The list cannot be read, or already asked in this app run: do not hold the
+    // others back. No account yet is only a wait (the dashboard caps it).
+    if (first && !up && userId && (failed || askedFor.current === userId)) { onFirstDone(); return; }
     if (!ready || !userId || !read || failed || up || askedFor.current === userId) return;
     let gone = false;
     const timer = setTimeout(async () => {
