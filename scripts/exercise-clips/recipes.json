@@ -4276,5 +4276,113 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "a3e3cc91-0546-4d97-afb5-07fbf7f4d4a6": {
+  "name": "Alternating Kettlebell Row",
+  "style": "gen",
+  "src": "gen/pairs/p-gorilla-row_cable-hip-flexion.mp4",
+  "side": "L",
+  "env": {
+   "T0": "56",
+   "T1": "122",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e1be2d0f-d342-4131-8e57-a8f43773fae3": {
+  "name": "Ring Dips",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-hyper_ring-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "bac383f9-a108-4446-ba9c-720478b68047": {
+  "name": "Leverage Iso Row",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-swing_iso-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "91",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b539ec6d-9233-4314-a740-d3df41f684c3": {
+  "name": "One-Arm Kettlebell Swings",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-swing2_cable-deadlift.mp4",
+  "side": "L",
+  "env": {
+   "T0": "37",
+   "T1": "83",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "629c9f58-94c9-492a-ac12-7b4dcc7afcd2": {
+  "name": "Cable Deadlifts",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-swing2_cable-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "37",
+   "T1": "88",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ce39b46d-3062-43ba-935c-03544f063adf": {
+  "name": "Dumbbell Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-dumbbell-clean_body-tricep-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "115",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "025beb25-a430-4782-8ac3-deb27460108f": {
+  "name": "Body Tricep Press",
+  "style": "gen",
+  "src": "gen/pairs/p-dumbbell-clean_body-tricep-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "161",
+   "T1": "211",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f29f5872-db91-4b5b-9571-fdd2dcb460b4": {
+  "name": "Power Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-power-snatch_kb-windmill.mp4",
+  "side": "L",
+  "env": {
+   "T0": "5",
+   "T1": "166",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4c317d68-736e-4bcc-a358-91caffd3ac14": {
+  "name": "Kettlebell Windmill",
+  "style": "gen",
+  "src": "gen/pairs/p-power-snatch_kb-windmill.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "155",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
