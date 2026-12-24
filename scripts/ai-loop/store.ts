@@ -48,7 +48,9 @@ export const roundDir = (id: string) => `${HOME}/rounds/${id}`;
 function env(): Record<string, string> {
   const git = new Deno.Command("git", { args: ["-C", REPO, "rev-parse", "--path-format=absolute", "--git-common-dir"] }).outputSync();
   const main = new TextDecoder().decode(git.stdout).trim().replace(/\/\.git$/, "");
-  const text = Deno.readTextFileSync(`${main}/.env.local`);
+  const file = Deno.env.get("LOOP_ENV") ?? `${main}/.env.local`;
+  let text: string;
+  try { text = Deno.readTextFileSync(file); } catch { throw new Error(`cannot read ${file}. Set LOOP_ENV to the file with EXPO_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.`); }
   return Object.fromEntries(text.split("\n").map((l) => l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/)).filter((x) => !!x).map((x) => [x![1], x![2].replace(/^["']|["']$/g, "")]));
 }
 export async function again(f: () => Promise<Response>, waitMs = 1000): Promise<Response> {
@@ -68,6 +70,8 @@ async function call(path: string, init: RequestInit = {}): Promise<unknown> {
 }
 /** Every row of a read, 500 at a time. GET only. */
 export async function rows<T = Record<string, unknown>>(path: string): Promise<T[]> {
+  // Without an order the database may give a row twice, or never, between pages.
+  if (!/[?&]order=/.test(path)) throw new Error(`a paged read needs an order: ${path.split("?")[0]}`);
   const out: T[] = [];
   for (let at = 0;; at += 500) {
     const page = await call(path, { headers: { range: `${at}-${at + 499}`, "range-unit": "items" } }) as T[];

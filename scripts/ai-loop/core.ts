@@ -49,11 +49,24 @@ export function nameKey(name: string, brand?: string | null): string {
   const kept = words.filter((w) => !FILLER.has(w)).map((w) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
   return [...new Set(kept)].sort().join(" ");
 }
+/** Shares a word: wide on purpose, to look things up. Never use it to grade. */
 export function sameFood(a: string, b: string): boolean {
   const x = new Set(nameKey(a).split(" ").filter((w) => w.length > 2));
   const y = nameKey(b).split(" ").filter((w) => w.length > 2);
   return y.some((w) => x.has(w));
 }
+
+/** How well two names fit, 0 to 1: the shared words against the shorter name.
+ *  "Rice" and "White rice, cooked" fit; "chicken curry" and "chicken salad" do not.
+ *  "Roti / Chapati" is one food with two names, and brackets only add detail. */
+export function nameFit(a: string, b: string): number {
+  const forms = (n: string) => [n, n.replace(/\([^)]*\)/g, " "), ...n.split("/")]
+    .map((f) => new Set(nameKey(f).split(" ").filter((w) => w.length > 2 && !/\d/.test(w)))).filter((f) => f.size);
+  const others = forms(b);
+  return Math.max(0, ...forms(a).flatMap((x) => others.map((y) => [...x].filter((w) => y.has(w)).length / Math.min(x.size, y.size))));
+}
+/** Over half of the shorter name. */
+export const fits = (a: string, b: string) => nameFit(a, b) > 0.5;
 
 // ── Talks: what the truth agent may see (words only, never an answer) ───────
 
@@ -199,7 +212,7 @@ export function settleVerdicts(j: Judged): number {
 
 /** A card with a fault we made ourselves. The judge is not told. If it does
  *  not find them, its marks for the round do not count. */
-export interface Plant { sid: string; mid: string; fault: "missing" | "identity"; food: string; to?: string }
+export interface Plant { sid: string; mid: string; fault: "missing" | "identity"; food: string; truth: string; to?: string }
 export interface JudgeTalk { sid: string; person: string; messages: ({ mid: string; items: ServedItem[] } & Record<string, unknown>)[]; truth: TrueTalk }
 export function plantFaults(old: JudgeTalk[], n: number, first = 900, at = "2026-01-01T12:00"): { talks: JudgeTalk[]; plants: Plant[] } {
   const usable = old.filter((t) => t.messages.length === 1 && t.messages[0].items.length >= 2 && t.truth.foods.filter((f) => f.in_final).length >= 2);
@@ -209,19 +222,21 @@ export function plantFaults(old: JudgeTalk[], n: number, first = 900, at = "2026
   for (let i = 0; i < usable.length && plants.length < n; i += step) {
     const t = structuredClone(usable[i]);
     const m = t.messages[0];
-    const x = m.items.findIndex((y) => y.kcal > 40 && t.truth.foods.some((f) => f.in_final && sameFood(f.food, y.food_name)) && m.items.filter((z) => sameFood(z.food_name, y.food_name)).length === 1);
+    const trueOf = (y: ServedItem) => t.truth.foods.filter((f) => f.in_final && fits(f.food, y.food_name));
+    const x = m.items.findIndex((y) => y.kcal > 40 && trueOf(y).length === 1 && m.items.filter((z) => sameFood(z.food_name, y.food_name)).length === 1);
     if (x < 0) continue;
+    const truth = trueOf(m.items[x])[0].food;
     // It must look like any other talk: the next number, a real-looking id and date.
     t.sid = t.truth.sid = `S${String(first + plants.length).padStart(3, "0")}`;
     m.mid = (hash(`${t.sid}${m.mid}`) >>> 0).toString(16).padStart(8, "0");
     m.at = at;
     for (const f of t.truth.foods) f.mid = m.mid;
     const food = m.items[x].food_name;
-    if (plants.length % 2 === 0) { m.items.splice(x, 1); plants.push({ sid: t.sid, mid: m.mid, fault: "missing", food }); }
+    if (plants.length % 2 === 0) { m.items.splice(x, 1); plants.push({ sid: t.sid, mid: m.mid, fault: "missing", food, truth }); }
     else {
       const to = sameFood(food, "Boiled potatoes") ? "Grilled salmon" : "Boiled potatoes";
       m.items[x] = { ...m.items[x], food_name: to };
-      plants.push({ sid: t.sid, mid: m.mid, fault: "identity", food, to });
+      plants.push({ sid: t.sid, mid: m.mid, fault: "identity", food, truth, to });
     }
     // The app's own words can name the food we took away.
     if ("served_text" in m) m.served_text = "Here it is.";
@@ -236,7 +251,8 @@ function hash(s: string): number {
 }
 export function scorePlants(j: Judged, plants: Plant[]): { found: number; of: number; missed: Plant[] } {
   const missed = plants.filter((p) => !j.lines.some((l) => l.sid === p.sid && l.fault && l.verdict !== "right" &&
-    (sameFood(l.food ?? "", p.food) || sameFood(l.app_name ?? "", p.food) || (p.to && sameFood(l.app_name ?? "", p.to)))));
+    // The judge copies the true food's name; a swapped line can also be marked by the name we gave it.
+    (nameKey(l.food ?? "") === nameKey(p.truth) || (!!p.to && nameKey(l.app_name ?? "") === nameKey(p.to)))));
   return { found: plants.length - missed.length, of: plants.length, missed };
 }
 export function dropPlants(j: Judged, plants: Plant[]): Judged {
@@ -364,7 +380,9 @@ export function gradeCase(c: { want: Pick<ReplayCase["want"], "kind" | "foods" |
   const bad: string[] = [];
   const left = [...got.items];
   for (const f of c.want.foods) {
-    const at = left.findIndex((i) => f.names.some((n) => sameFood(n, i.food_name) || (i.said_name ? sameFood(n, i.said_name) : false)));
+    // The best fitting line, not the first one that shares a word.
+    const score = left.map((i) => Math.max(...f.names.flatMap((n) => [nameFit(n, i.food_name), i.said_name ? nameFit(n, i.said_name) : 0])));
+    const at = score.indexOf(Math.max(0.51, ...score));
     if (at < 0) { bad.push(`no line for ${f.names[0]}`); continue; }
     const [i] = left.splice(at, 1);
     if (f.not && nameKey(f.not) === nameKey(i.food_name)) { bad.push(`${f.names[0]}: still the wrong food, ${i.food_name}`); continue; }

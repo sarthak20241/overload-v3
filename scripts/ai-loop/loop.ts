@@ -29,7 +29,7 @@ function hidePeople<T>(v: T): T {
 async function namePeople(ids: string[]): Promise<void> {
   const fresh = [...new Set(ids)].filter((u) => u && !m.people[u]);
   if (!fresh.length) return;
-  const admins = new Set((await rows<{ clerk_user_id: string }>("admin_users?select=clerk_user_id")).map((r) => r.clerk_user_id));
+  const admins = new Set((await rows<{ clerk_user_id: string }>("admin_users?select=clerk_user_id&order=clerk_user_id")).map((r) => r.clerk_user_id));
   let n = Math.max(0, ...Object.values(m.people).map((p) => parseInt(p.slice(1)) || 0));
   for (const u of fresh) m.people[u] = `P${++n}${admins.has(u) ? "-owner" : ""}`;
 }
@@ -502,7 +502,7 @@ switch (cmd) {
     if (!from || m.state.rounds.length) throw new Error("import <folder of round 1>, into an empty loop only");
     const list = readJson<Trace[]>(`${from}/traces.json`);
     const real = new Map<string, string>();
-    for (let i = 0; i < list.length; i += 50) for (const x of await rows<{ id: string; user_id: string }>(`food_bar_traces?select=id,user_id&id=in.(${list.slice(i, i + 50).map((t) => t.id).join(",")})`)) real.set(x.id, x.user_id);
+    for (let i = 0; i < list.length; i += 50) for (const x of await rows<{ id: string; user_id: string }>(`food_bar_traces?select=id,user_id&id=in.(${list.slice(i, i + 50).map((t) => t.id).join(",")})&order=id`)) real.set(x.id, x.user_id);
     for (const t of list) if (real.has(t.id)) m.people[real.get(t.id)!] = t.user_id;
     const truth = [1, 2, 3, 4, 5].flatMap((i) => readJson<C.TrueTalk[]>(`${from}/truth/part${i}.json`));
     const j = readJson<C.Judged>(`${from}/judged.json`);

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import * as C from "./core.ts";
-import { again } from "./store.ts";
+import { again, rows } from "./store.ts";
 
 const row = (id: string, user: string, at: string, text: string, open = false): C.TraceRow => ({ id: id.padEnd(8, "0") + "-x", user_id: user, created_at: at, input_text: text, card_open: open, answered_by: null, speed: "auto", status: "ok", meal_hint: null, served_text: "SECRET", served: { items: [{ food_name: "SECRET", kcal: 999 }] }, request: { local_date: "2026-12-20" }, steps: [] });
 const food = (o: Partial<C.TrueFood>): C.TrueFood => ({ mid: "a", said: "x", food: "Rice", brand: null, in_final: true, kind: "table", grams: { low: 100, best: 100, high: 100 }, per100: { kcal: 130 }, kcal: { low: 120, best: 130, high: 135 }, sources: [{ url: "u", says: "s" }], sure: "high", ...o });
@@ -130,6 +130,17 @@ Deno.test("reads: unread answers stop the gate; a reader's no is a miss; a left-
   assertEquals([after.results[0].passed, after.results[0].to_read, after.results[0].bad.length], [1, 0, 1]);
   assertEquals(C.gate(before, after, "I1").keep, true);
 });
+Deno.test("replay grade: one shared word is not the same food, and the best line is taken", () => {
+  const want = { kind: "log" as const, foods: [{ names: ["Chicken curry"], low: 100, high: 200 }], total: null };
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Chicken salad", kcal: 150 }] }).length, 1);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Chicken salad", kcal: 900 }, { food_name: "Curry, chicken", kcal: 150 }] }), []);
+  for (const [a, b] of [["White rice, cooked", "Rice"], ["Dried figs (anjeer)", "2 anjeer"], ["Roti (whole wheat)", "Roti / Chapati"]]) assert(C.fits(a, b), `${a} / ${b}`);
+});
+Deno.test("plants: a fault on another food with a shared word does not count as found", () => {
+  const p: C.Plant = { sid: "S9", mid: "m", fault: "missing", food: "chicken curry", truth: "Chicken curry" };
+  const at = (food: string) => C.scorePlants({ messages: [], lines: [line({ sid: "S9", food, app_name: null, fault: "missing", verdict: "wrong" })] }, [p]).found;
+  assertEquals([at("Chicken salad"), at("Chicken curry")], [0, 1]);
+});
 Deno.test("held back: one food is always on the same side", () => {
   assertEquals(C.setFor(["Rice, cooked"], "a"), C.setFor(["cooked rice"], "b"));
   const all = Array.from({ length: 300 }, (_, i) => C.setFor([`food${i}`], ""));
@@ -161,4 +172,9 @@ Deno.test("reads: a lost connection or a busy server is tried again, a real no i
   n = 0;
   assertEquals((await again(() => { n++; return Promise.resolve(new Response("", { status: 401 })); }, 1)).status, 401);
   assertEquals(n, 1);
+});
+Deno.test("reads: a paged read with no order is refused before it is sent", async () => {
+  let said = "";
+  await rows("meals?select=id").catch((e) => (said = e.message));
+  assert(said.includes("needs an order"));
 });
