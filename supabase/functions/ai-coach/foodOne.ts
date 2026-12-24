@@ -948,10 +948,9 @@ const LINE_PROPS = {
   protein_g: { type: ["number", "null"] },
   carb_g: { type: ["number", "null"], description: "Your own best number when they gave the calories and not this. null only for a row source." },
   fat_g: { type: ["number", "null"], description: "The same as carb_g." },
-  fiber_g: { type: ["number", "null"], description: "Only when they gave the fiber. Else leave it out." },
   typed: {
     type: "object",
-    description: "Only when they gave SOME numbers for a food and the rest comes from a row or your estimate: the numbers they gave, as the WHOLE line's totals. They replace the line's own.",
+    description: "Leave out, except: they gave the fiber, or they gave SOME numbers for a food and the rest comes from a row or your estimate. Then the numbers they gave, as the WHOLE line's totals. They replace the line's own.",
     properties: { kcal: { type: "number" }, protein_g: { type: "number" }, carb_g: { type: "number" }, fat_g: { type: "number" }, fiber_g: { type: "number" } },
   },
   piece_grams: { type: ["number", "null"], description: "With per piece: the weight of one piece in g." },
@@ -1068,7 +1067,7 @@ const SEARCH_THREADS_ONE = searchThreadsTool(true);
 const FINISH = new Set(["log_meal", "add_lines", "edit_line", "remove_lines", "ask_user", "reply", SAVE_CARD_AS_MEAL_TOOL_LATER.name, CREATE_CUSTOM_MEAL_TOOL.name, CREATE_CUSTOM_FOOD_TOOL.name, RESTORE_CARD_TOOL.name]);
 const CARD_CHANGE = new Set(["add_lines", "edit_line", "remove_lines"]);
 /** Reads whose numbers may be in the words beside a card. */
-const ABOUT_MORE = new Set([ASK_COACH, LOAD_APP_DATA, LIST_LOGGED_MEALS_TOOL.name, LIST_SAVED_MEALS_TOOL.name, RECALL_FOOD_TOOL.name, READ_THREAD_TOOL.name, searchThreadsTool(true).name]);
+const ABOUT_MORE = new Set([ASK_COACH, LOAD_APP_DATA, LIST_LOGGED_MEALS_TOOL.name, LIST_SAVED_MEALS_TOOL.name, RECALL_FOOD_TOOL.name, READ_THREAD_TOOL.name, SEARCH_THREADS_ONE.name]);
 const WARM = new Set([RECALL_FOOD_TOOL.name, READ_THREAD_TOOL.name, SEARCH_THREADS_ONE.name]);
 
 /** The tools of one run. The same list for every message with the same
@@ -1114,7 +1113,7 @@ You never write a line's total. For each line you give the amount and ONE fact, 
   They give the calories: source "user_typed", per "line" with their totals for that line, or per "100g" or "piece" when that is what they gave. The macros they left out are yours to fill in.
   They give other numbers but no calories: the row that is the food, or your own estimate with its full fact, and their numbers in typed.
   A fact always has kcal, protein, carbs and fat, never null or 0 for one they left out. Fill those in from what you know of the food, so that 4 x protein + 4 x carbs + 9 x fat is close to the calories.
-- When sources differ: what they give now, then their own food (O), then a label or a catalog row, then your estimate.
+- When sources differ: what they give now, then their own food (O), then a label, then a catalog row, then your estimate.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
 One line per food they named. The same food in another meal, or eaten again, is a new line. A new spelling or a correction of a line on the card is a change to that line. A dish they named as one thing stays one line. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name. A strange word next to a food might be a brand you do not know, and not a typo.
@@ -1153,7 +1152,7 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
   if (mode === "auto") {
     return "Mode: Auto. Estimate common foods yourself: fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes. Call lookup_food (web true) ONLY for a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product, or when they doubt its number." + strange + noWeb;
   }
-  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read ONLY when they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"). A doubt about the number of a branded or restaurant food on the card is such an ask: call lookup_food (web true) first, then correct the line." + noWeb;
+  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card. For such a doubt, call lookup_food (web true) first, then correct the line." + noWeb;
 }
 
 /** The opening user message: day, mode, card, lists, then their words. */

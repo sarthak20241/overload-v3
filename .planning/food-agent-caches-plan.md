@@ -299,18 +299,24 @@ other code made, so it is gone.
 (40 of 40 counts the weights. "1 scoop whey, 30 g protein" needed a second call for
 the protein 2 times in 5; since then the eval fails a second call here too.)
 
-**Two misses that part 1 brought** (live code 10 of 10 and 6 of 6). Neither puts
-a wrong number on the card:
+**Two misses that part 1 brought, both gone in the test.** Neither put a wrong
+number on the card. The first try to fix them (the "When sources differ" line taken
+out, the `fiber_g` box taken out) was undone: the Starbucks doubt was then looked up
+only 4 of 13 times. Second try, three small changes to the text the model reads:
 
-| Case | Part 1 | Seen |
-|---|---|---|
-| Precise skips the lookup for "2 slices britannia brown bread" | 5 of 10 looked up | it uses the exact catalog row. Without the line "When sources differ" it looked up in 32 of 35 runs (one of the three misses: an API error) |
-| "protein bar 250 kcal 20g protein" needs a second call | 4 of 9 in one call | the empty `fiber_g` box. Without it: 13 of 13 in one call |
+| Change | Case | Before | After |
+|---|---|---|---|
+| "then a label, then a catalog row" (was "a label or a catalog row") | Precise looks up "2 slices britannia brown bread" | 5 of 10 | 16 of 16 |
+| No `fiber_g` box on a line; fiber they gave goes in `typed` | "protein bar 250 kcal 20g protein" in one call | 4 of 9 | 16 of 16 |
+| Quick says its two lookup cases in one sentence | "i think the Starbucks coffee is too off" is looked up | 10 of 10 | 16 of 16 |
 
-**Both fixes were tried and taken out again.** Without the "When sources differ"
-line, "i think the Starbucks coffee is too off" was looked up only 4 of 13 times
-(one an API error); with it, 3 of 3. That miss leaves 985 kcal on the card, so it
-is worse. Likely cause: the Quick line says "ONLY when they ask" and then "a doubt is
-such an ask", and the model quotes the first half ("in Quick mode I only look
-things up when you ask"). Not tested. Next: say it once, then try both fixes
-again, each case at least 10 times. Three runs hide a miss like these.
+- The old Quick line also gave 10 of 10 today, so nothing shows that the new one is
+  better. It is kept because it says one thing, and it did no harm.
+- After: 10 runs of each change apart, and 6 with all three together.
+- Price of the second change: "protein bar 50 g, 20 g protein and 11 g fiber" needed
+  a second call 6 of 6 times. The numbers were right. Fiber in words is rare.
+- All 34 messages once, all three changes in: 33 passed. The miss: "1 cup spirite"
+  came out at 69.6 kcal, just under the range of 70 to 125. It is plain Sprite, with
+  a low sugar guess.
+- The pretend web of the eval has no bread. Whether the real web gives the weight of
+  a slice is not tested.

@@ -479,7 +479,8 @@ Deno.test("the same food twice is a warning", () => {
 // ── The mode is one sentence; the tools do not change ────────────────────────
 
 Deno.test("mode: Quick looks up only when asked, Auto only unknown brands, Precise before it logs", () => {
-  assertStringIncludes(modeLine("fast", true), "ONLY when they ask for it in words");
+  assertStringIncludes(modeLine("fast", true), "in two cases only: they ask for it in words");
+  assertStringIncludes(modeLine("fast", true), "or they doubt the number of a branded or restaurant food");
   assertStringIncludes(modeLine("auto", true), "Estimate common foods yourself");
   assertStringIncludes(modeLine("auto", true), "ONLY for a product with a brand");
   assertStringIncludes(modeLine("super", true), "Before you log, call lookup_food");
