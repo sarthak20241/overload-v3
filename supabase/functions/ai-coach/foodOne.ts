@@ -385,8 +385,8 @@ export function ownFoodLine(id: string, f: RecallFood): string {
 function partialText(p: LabelPartial, atWeight: (kcal: number | null) => string): { why: string; read: string[]; page_titles: string[] } {
   const v = (n: number | null, digits = true) => (n === null ? "?" : String(digits ? n1(n) : Math.round(n)));
   return {
-    why: flat(p.no_label),
-    read: p.readings.map((r) => `${flat(r.site)}: ${v(r.kcal, false)} kcal, ${v(r.protein_g)} P, ${v(r.carb_g)} C, ${v(r.fat_g)} F per 100 g${atWeight(r.kcal)}`),
+    why: flat(p.no_label).slice(0, 200),
+    read: p.readings.map((r) => `${flat(r.site).slice(0, 80)}: ${v(r.kcal, false)} kcal, ${v(r.protein_g)} P, ${v(r.carb_g)} C, ${v(r.fat_g)} F per 100 g${atWeight(r.kcal)}`),
     page_titles: p.pages.map((t) => flat(t).slice(0, 80)),
   };
 }
@@ -1256,15 +1256,16 @@ export async function runFoodOne(input: FoodOneInput, deps: FoodOneDeps): Promis
   const usage = usageZero();
   const stats: FoodOneStats = { calls: 0, context_ms: 0, own_foods: 0, hint_pieces: 0, hint_rows: 0, hints_late: 0, lookups: 0, web_lookups: 0, warnings: [], refused: [], tools: [], usage };
   const turns: AgentTurn[] = [];
+  const onThrow: { end?: (reason: string) => FoodOneOutcome } = {};
   try {
-    return await runFoodOneBody(input, deps, stats, turns);
+    return await runFoodOneBody(input, deps, stats, turns, onThrow);
   } catch (e) {
     deps.log?.(`[food_one] threw: ${String(e).slice(0, 160)}`);
-    return { kind: "failed", reason: "threw", turns, stats };
+    return onThrow.end?.("threw") ?? { kind: "failed", reason: "threw", turns, stats };
   }
 }
 
-async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: FoodOneStats, turns: AgentTurn[]): Promise<FoodOneOutcome> {
+async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: FoodOneStats, turns: AgentTurn[], onThrow: { end?: (reason: string) => FoodOneOutcome }): Promise<FoodOneOutcome> {
   const started = Date.now();
   const usage = stats.usage;
   const steps: ParseStep[] = [];
@@ -1272,6 +1273,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const cardOpen = !!input.card?.length && !!input.cardItems?.length && input.cardItems.length === input.card.length;
   /** The card as the model was last told it stands. */
   let card: ParsedItem[] = cardOpen ? input.cardItems!.map((it) => ({ ...it, meal_type: it.meal_type ?? input.defaultMeal })) : [];
+  /** `card` holds a change the model was shown: words alone now serve it. */
+  let held = false;
+  let heldSay = "";
   // A checked change the model was shown is not lost when the run ends early.
   // The words are the app's: the model's own were written before the total.
   const failed = (reason: string): FoodOneOutcome => {
@@ -1279,6 +1283,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     steps.push({ iter: turns.length, tool: "one_held", result: { served: true, reason } });
     return { kind: "log", result: result(card, heldSay, true), turns, stats, answered: true };
   };
+  onThrow.end = failed;
 
   const ctx = await buildContext(input, deps, deps.hintMs ?? FOOD_ONE_CONTEXT_MS);
   stats.context_ms = ctx.ms;
@@ -1294,9 +1299,6 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const staged: ParsedItem[] = [];
   const warmCalls = new Map<string, number>();
   let warned = false;
-  /** `card` holds a change the model was shown: words alone now serve it. */
-  let held = false;
-  let heldSay = "";
   let savedList: SavedMealForParse[] | null = null;
 
   /** The lines as the person gets them: the app settles a weight here. */
@@ -1728,24 +1730,33 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       }
       return { again: { error: "The card has no lines. Give at least one line, or use reply or ask_user." } };
     }
+    // From here on, the lines as the person gets them: a check on the numbers
+    // before that step spoke of 450 kcal over a card of 225.
+    const built = items;
+    items = settled(built);
+    const final = new Map(built.map((it, i) => [it, items[i]]));
+    const now = (l: Iterable<ParsedItem>) => [...l].map((it) => final.get(it) ?? it);
+    touched = now(touched);
+    addedToCard = now(addedToCard);
+    const facts = { card, replaced, picked: new Set(now(picked)), typed: new Set(now(typed)), all: items };
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, called, replaced, picked, typed, all: items,
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, called: new Map([...called].map(([it, name]) => [final.get(it) ?? it, name])), ...facts,
         // Numbers from the diary or the coach are not this card's.
         ...(stats.tools.some((t) => ABOUT_MORE.has(t)) ? {} : { say }),
       });
       // It looked something up and now changes the card: it sees the new total
       // before its words are served. Written blind, they said "it was high" over
       // a number that went up.
-      const shown = stats.lookups > 0 && !held && say && corrects && !addedToCard.length && !staged.length && items.length === card.length ? settled(items) : [];
+      const shown = stats.lookups > 0 && !held && say && corrects && !addedToCard.length && !staged.length && items.length === card.length ? items : [];
       const moved = shown.flatMap((it, i) => {
-        if (items[i] === card[i]) return [];
+        if (built[i] === card[i]) return [];
         const [was, now] = [card[i].kcal, it.kcal].map(Math.round);
         return [{ id: `L${i + 1}`, text: `${card[i].food_name} ${was === now ? `stays at ${now}` : `goes from ${was} to ${now}`} kcal (${n1(it.grams ?? 0)} g).` }];
       });
       const real = warnings.length > 0;
       if (moved.length) {
         // Nothing wrong with the lines themselves: the change stands.
-        if (!checkLines(touched, { text: input.text, pieces: [], checkPieces: false, card, replaced, picked, typed, all: items }).length) {
+        if (!checkLines(touched, { text: input.text, pieces: [], checkPieces: false, ...facts }).length) {
           card = shown;
           held = true;
           heldSay = moved.map((m) => m.text).join(" ");

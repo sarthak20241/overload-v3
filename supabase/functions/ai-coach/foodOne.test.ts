@@ -1484,6 +1484,38 @@ Deno.test("copy_lines looks for doubles on the card with the shown change, not o
   assertEquals(logged(out).map((x) => x.kcal), [68]);
 });
 
+Deno.test("a checked change is served also when the next step throws", async () => {
+  const text = "that dal seems too high no?";
+  const m = scripted([[DAL_LOOK], [dalEdit("It was high.")]]);
+  const d = deps(m, noRows);
+  const real = d.callModel;
+  let n = 0;
+  d.callModel = (body) => ++n === 3 ? Promise.reject(new Error("socket closed")) : real(body);
+  const out = await runFoodOne(withCard(DAL_CARD(), { text }), d);
+  assertEquals(logged(out)[0].kcal, 250);
+  assertEquals(out.kind === "log" && out.result.parsed?.drona_line, "Dal goes from 210 to 250 kcal (200 g).");
+  // Nothing was shown yet: a throw is still a failed run.
+  const d2 = deps(scripted([]), noRows);
+  d2.callModel = () => Promise.reject(new Error("socket closed"));
+  const none = await runFoodOne(withCard(DAL_CARD(), { text }), d2);
+  assertEquals(none.kind === "failed" && none.reason, "threw");
+});
+
+Deno.test("the checks read the lines as the card will have them", async () => {
+  // 3 slices of 25 g sent as 150 g at 300 per 100 g: the app settles 75 g, 225 kcal.
+  const card = [cardItem({ food_name: "Bread", quantity: 2, serving_label: "slice (25 g)", grams: 50, kcal: 100, protein_g: 4, carb_g: 18, fat_g: 1.3 })];
+  const edit = (say: string) => ({ name: "edit_line", input: { line: "L1", quantity: 3, unit: "slice (25 g)", source: "estimate", per: "100g", grams: 150, kcal: 300, protein_g: 10, carb_g: 55, fat_g: 4, say } });
+  // Words that fit the final card get no warning, and one call is enough.
+  const right = scripted([[edit("It is 225 kcal now.")]]);
+  const out = await runFoodOne(withCard(card, { text: "it was 3 slices" }), deps(right, noRows));
+  assertEquals(logged(out)[0].kcal, 225);
+  assertEquals(right.bodies.length, 1);
+  // Words that fit only the number before that step are sent back.
+  const wrong = scripted([[edit("It is 450 kcal now.")], [edit("It is 225 kcal now.")]]);
+  await runFoodOne(withCard(card, { text: "it was 3 slices" }), deps(wrong, noRows));
+  assertStringIncludes(JSON.stringify(wrong.bodies[1].messages), "the card shows 225 kcal");
+});
+
 Deno.test("the shown total is no warning: the next change is still checked against the card", async () => {
   const add = [{ name: "add_lines", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 200, kcal: 125, protein_g: 6, carb_g: 17, fat_g: 3.7 })] } }];
   const m = scripted([[DAL_LOOK], [dalEdit("It was low.")], add, [{ name: "reply", input: { text: "It is 250 kcal now." } }]]);

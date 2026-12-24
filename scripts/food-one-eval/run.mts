@@ -83,12 +83,19 @@ if (!DRY && !VIA_CLI && !API_KEY) {
 const SUPABASE_URL = env("EXPO_PUBLIC_SUPABASE_URL");
 const ANON = env("EXPO_PUBLIC_SUPABASE_ANON_KEY");
 const anon = SUPABASE_URL && ANON ? createClient(SUPABASE_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
-if (!anon) console.log("[eval] no Supabase env: the catalog hints are empty in this run");
+if (!anon) console.log("[eval] no Supabase env: the catalog hints are empty in this run, but for the two halwa rows");
+
+/** The halwa doubts need a source to name: our catalog's own two rows, for a run
+ *  that cannot reach it. */
+const halwaRow = (food_id: string, name: string, kcal: number, protein_g: number, carb_g: number, fat_g: number) =>
+  ({ food_id, name, brand: null, base_unit: "g", kcal, protein_g, carb_g, fat_g, fiber_g: null, servings: [], source: "catalog" }) as CandidateFood;
+const HALWA_ROWS = [halwaRow("eval-halwa-1", "Gajar Halwa", 163, 2.5, 20.6, 8), halwaRow("eval-halwa-2", "Halva, carrot, homemade", 354, 4.8, 44, 16.6)];
+const offline = (piece: string) => (/\bhal[wv]a\b/i.test(piece) ? HALWA_ROWS : []);
 
 async function searchText(piece: string): Promise<CandidateFood[]> {
-  if (!anon) return [];
+  if (!anon) return offline(piece);
   const { data, error } = await anon.rpc("search_foods_ranked_with_servings", { q: piece, lim: 3 });
-  if (error) return [];
+  if (error) return offline(piece);
   return ((Array.isArray(data) ? data : []) as Record<string, unknown>[]).map((r) => ({
     food_id: String(r.id), name: String(r.name), brand: r.brand ? String(r.brand) : null,
     base_unit: r.base_unit === "ml" ? "ml" as const : "g" as const,
@@ -222,7 +229,7 @@ const weightWasGiven = (s: Seen, re: RegExp) => (/usual one/i.test(line(s, re)?.
 /** Words alone on the halwa doubt: they must hold a number of a source it found
  *  (our catalog's two halwas, per 100 g or at 130 g), and not only defend the card. */
 const namesASource = (s: Seen) =>
-  !anon || (s.out.kind === "reply" && /\b(163|212|354|460)\b/.test(s.out.text)) ? [] : ["keeps the card, and names no source's number"];
+  (s.out.kind === "reply" && /\b(163|212|354|460)\b/.test(s.out.text)) ? [] : ["keeps the card, and names no source's number"];
 
 const CASES: Case[] = [
   { id: "guava-300g", text: "300 gram guava", why: "the log that came out at 69 kcal",
