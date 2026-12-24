@@ -1,189 +1,172 @@
 /**
- * Daily calorie bars, each against its own goal range (lib/calorieBars.ts).
- * The range is a faint column behind the bar, so a fuel day's higher goal
- * shows as a taller band. Tap a bar for its day and numbers. The y axis starts
- * at zero, so bar height is the real amount eaten.
+ * One bar a day (or a week) against its own goal (lib/calorieBars.ts), for
+ * calories or one macro.
+ *
+ *   - the goal is one dashed line with its number at the right end; it steps
+ *     where the goal changed (a fuel day, a new phase);
+ *   - one colour: full on a day that landed, faded on a day under. The part of
+ *     a day that went over stands on top of the goal line in the text colour;
+ *   - today, or this week, is an open bar: it is still going;
+ *   - the y axis starts at zero, so a bar's height is the real amount.
+ * The picked day is shown by the card, in its big number, not in a tooltip here.
  */
-import { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, type GestureResponderEvent } from 'react-native';
-import Svg, { G, Rect, Line } from 'react-native-svg';
+import { View, Text, StyleSheet } from 'react-native';
+import Svg, { G, Rect, Path } from 'react-native-svg';
 import { FontWeight } from '@/constants/theme';
+import { ChartTouch } from '@/components/ui/ChartParts';
 import { labelEvery, type CalorieBar } from '@/lib/calorieBars';
 
-const LABEL_H = 14;
-const LABEL_W = 24;
-/** The day labels and the tooltip live in fixed rows (LABEL_H, TOP_PAD), so
- *  system text scaling may grow them only this far before they would clip. */
+const LABEL_H = 20;
+const LABEL_W = 28;
+/** A week's label is a date with its month ("Sep 28"). */
+const WEEK_LABEL_W = 48;
+/** Fixed rows, so big system text may grow only this far before it would clip. */
 const MAX_FONT_SCALE = 1.3;
-const TOP_PAD = 22;
+const TOP_PAD = 10;
+/** Room on the right for the goal's number. */
+const GUTTER = 40;
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export interface CalorieBarColors {
-  inRange: string;
-  over: string;
+  /** The metric's own colour. */
+  bar: string;
+  /** The same colour, faded: a day under its goal. */
   under: string;
-  band: string;
+  over: string;
+  line: string;
+  base: string;
   label: string;
-  labelToday: string;
-  tooltipBg: string;
-  tooltipText: string;
+  labelStrong: string;
 }
 
-function dayParts(iso: string) {
-  const [y, m, d] = iso.split('-').map(Number);
-  return { date: new Date(y, m - 1, d), day: d, month: m - 1 };
+const dateOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+
+/** A bar with round top corners and a flat foot. */
+function barPath(x: number, y: number, w: number, h: number): string {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 }
 
-const fmt = (n: number) => Math.round(n).toLocaleString();
-
-export function CalorieBarChart({ bars, width, height, colors, rangeLabel }: {
+export function CalorieBarChart({ bars, weekly, width, height, colors, label, active, onActive, valueText }: {
   bars: CalorieBar[];
-  /** The period in words ("the last 14 days", "26 Aug to 24 Sep"), for screen readers. */
-  rangeLabel: string;
+  /** Each bar is a week: the labels are months, at the first week that starts in one. */
+  weekly?: boolean;
   width: number;
   height: number;
   colors: CalorieBarColors;
+  /** What the chart is, for screen readers. */
+  label: string;
+  active?: number | null;
+  /** Leave out for a drawing that takes no touch (the example). */
+  onActive?: (index: number | null) => void;
+  valueText?: string;
 }) {
-  const [active, setActive] = useState<number | null>(null);
-  // A different set of days (fewer of them, or the same count shifted at
-  // midnight): an old selection would point at another day's bar.
-  const span = `${bars[0]?.dayIso ?? ''}:${bars.length}`;
-  useEffect(() => { setActive(null); }, [span]);
   if (bars.length === 0) return null;
-
+  const plotW = width - GUTTER;
   const plotH = height - LABEL_H - TOP_PAD;
-  const top = Math.max(...bars.map((b) => Math.max(b.kcal, b.hi)), 1) * 1.08;
-  const yFor = (v: number) => TOP_PAD + plotH - (v / top) * plotH;
-  const colW = width / bars.length;
+  const foot = TOP_PAD + plotH;
+  const top = Math.max(...bars.map((b) => Math.max(b.kcal, b.goal)), 1) * 1.05;
+  const yFor = (v: number) => foot - (v / top) * plotH;
+  const colW = plotW / bars.length;
   const barW = Math.max(4, Math.min(22, colW * 0.62));
 
-  // One band per run of days sharing a goal, drawn across their whole columns:
-  // it reads as a range, and steps only where the goal changed (a fuel day, a
-  // new phase). Days with nothing logged keep the band, so the range never
-  // breaks into scattered pills.
-  const runs: Array<{ start: number; end: number; lo: number; hi: number; goal: number }> = [];
+  // The goal as one stepped line. Days with nothing logged keep it whole.
+  let goalPath = '';
+  let prev: number | null = null;
   bars.forEach((b, i) => {
-    if (b.hi <= 0) return;
-    const last = runs[runs.length - 1];
-    if (last && last.end === i - 1 && last.lo === b.lo && last.hi === b.hi) last.end = i;
-    else runs.push({ start: i, end: i, lo: b.lo, hi: b.hi, goal: b.goal });
+    if (b.goal <= 0) { prev = null; return; }
+    const y = yFor(b.goal);
+    goalPath += prev == null ? `M${colW * i},${y}` : prev !== y ? ` V${y}` : '';
+    goalPath += ` H${colW * (i + 1)}`;
+    prev = y;
   });
-
-  // Today is still going: under its range is not "under" yet, so it stays the
-  // in-range colour, drawn lighter. Already over is worth showing as over.
-  const colorFor = (b: CalorieBar) =>
-    b.status === 'over' ? colors.over : b.status === 'under' && !b.today ? colors.under : colors.inRange;
-
-  // locationX is relative to the pressed view. The press layer has no
-  // children and spans the whole chart, so it is the chart's own x.
-  const onPress = (e: GestureResponderEvent) => {
-    const i = Math.min(bars.length - 1, Math.max(0, Math.floor(e.nativeEvent.locationX / colW)));
-    setActive(active === i ? null : i);
+  const goalNow = [...bars].reverse().find((b) => b.goal > 0)?.goal ?? 0;
+  const every = labelEvery(bars.length);
+  const picked = active != null ? active : null;
+  const labelW = weekly ? WEEK_LABEL_W : LABEL_W;
+  const isLabelled = (i: number) => {
+    if (picked != null) return i === picked;
+    // The month's first Monday is always one of its first seven days.
+    return weekly ? dateOf(bars[i].dayIso).getDate() <= 7 : (bars.length - 1 - i) % every === 0;
   };
-
-  const sel = active !== null ? bars[active] : null;
-  const selText = sel
-    ? (() => {
-      const { date, day, month } = dayParts(sel.dayIso);
-      const when = `${WEEKDAY[date.getDay()]} ${day} ${MONTH[month]}`;
-      if (sel.status === 'none') return `${when}: nothing logged`;
-      const goal = sel.goal > 0 ? ` of ${fmt(sel.goal)}` : '';
-      return `${when}: ${fmt(sel.kcal)}${goal} kcal${sel.today ? ' so far' : ''}`;
-    })()
-    : null;
+  const labelOf = (b: CalorieBar, i: number) => {
+    const d = dateOf(b.dayIso);
+    if (weekly) return i === picked ? `${MONTH[d.getMonth()]} ${d.getDate()}` : MONTH[d.getMonth()];
+    return bars.length <= 7 ? WEEKDAY[d.getDay()] : String(d.getDate());
+  };
 
   return (
     <View style={{ width, height }}>
       <Svg width={width} height={height} pointerEvents="none">
-        {runs.map((r) => (
-          <G key={`run-${r.start}`}>
-            {/* Runs touch edge to edge, so a goal change is a step in one
-                ribbon rather than a gap between separate pills. */}
-            <Rect
-              x={colW * r.start}
-              y={yFor(r.hi)}
-              width={colW * (r.end - r.start + 1)}
-              height={Math.max(1, yFor(r.lo) - yFor(r.hi))}
-              fill={colors.band}
-            />
-            <Line
-              x1={colW * r.start}
-              x2={colW * (r.end + 1)}
-              y1={yFor(r.goal)}
-              y2={yFor(r.goal)}
-              stroke={colors.label}
-              strokeWidth={1}
-              strokeDasharray="3,3"
-              opacity={0.45}
-            />
-          </G>
-        ))}
+        <Rect x={0} y={foot} width={plotW} height={1} fill={colors.base} />
         {bars.map((b, i) => {
-          const cx = colW * i + colW / 2;
-          const x = cx - barW / 2;
+          if (b.status === 'none') return null;
+          const x = colW * i + (colW - barW) / 2;
+          const y = yFor(b.kcal);
+          const h = Math.max(3, foot - y);
+          const over = b.status === 'over' && b.goal > 0;
+          const goalY = yFor(b.goal);
           return (
-            <G key={b.dayIso}>
-              {active === i && (
-                <Rect x={colW * i + 1} y={TOP_PAD - 4} width={colW - 2} height={plotH + 4} rx={4} fill={colors.band} opacity={0.6} />
-              )}
-              {b.status !== 'none' && (
-                <Rect
-                  x={x}
-                  y={yFor(b.kcal)}
-                  width={barW}
-                  height={Math.max(2, TOP_PAD + plotH - yFor(b.kcal))}
-                  rx={Math.min(5, barW / 2)}
-                  fill={colorFor(b)}
-                  opacity={b.today ? 0.45 : 1}
+            <G key={b.dayIso} opacity={picked == null || picked === i ? 1 : 0.35}>
+              {b.today && !over ? (
+                <Path
+                  d={barPath(x + 0.75, foot - h + 0.75, barW - 1.5, h - 0.75)}
+                  fill={colors.under}
+                  fillOpacity={0.5}
+                  stroke={colors.bar}
+                  strokeWidth={1.5}
                 />
+              ) : over ? (
+                <>
+                  <Rect x={x} y={goalY + 1} width={barW} height={foot - goalY - 1} fill={colors.bar} />
+                  <Path d={barPath(x, y, barW, Math.max(2, goalY - 1 - y))} fill={colors.over} />
+                </>
+              ) : (
+                <Path d={barPath(x, foot - h, barW, h)} fill={b.status === 'under' ? colors.under : colors.bar} />
               )}
             </G>
           );
         })}
+        {!!goalPath && <Path d={goalPath} fill="none" stroke={colors.line} strokeWidth={1.5} strokeDasharray="5,4" />}
       </Svg>
-      <View style={[s.labels, { top: height - LABEL_H }]} pointerEvents="none">
-        {/* About seven labels whatever the period, the newest always labelled.
-            Each is centred on its bar in a box wider than the column: on 30
-            days a column is ~10 pt and a two-digit date wrapped inside it. */}
-        {bars.map((b, i) => (bars.length - 1 - i) % labelEvery(bars.length) === 0 && (
+
+      {goalNow > 0 && (
+        <View pointerEvents="none" style={[s.goal, { left: plotW + 6, top: yFor(goalNow) - 14 }]}>
+          <Text style={[s.goalText, { color: colors.label }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>Goal</Text>
+          <Text style={[s.goalText, { color: colors.labelStrong }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{goalNow.toLocaleString('en-US')}</Text>
+        </View>
+      )}
+
+      <View style={[s.labels, { top: foot + 5 }]} pointerEvents="none">
+        {/* Seven days read by weekday, 14 or 30 by date, weeks by month. About
+            seven labels at most, the newest day always labelled, each centred
+            on its bar in a box wider than its column. */}
+        {bars.map((b, i) => isLabelled(i) && (
           <Text
             key={b.dayIso}
             numberOfLines={1}
             maxFontSizeMultiplier={MAX_FONT_SCALE}
             style={[
               s.label,
-              {
-                left: Math.max(0, Math.min(width - LABEL_W, colW * i + colW / 2 - LABEL_W / 2)),
-                color: b.today ? colors.labelToday : colors.label,
-              },
-              b.today && { fontWeight: FontWeight.bold },
+              { width: labelW, left: Math.max(weekly ? -12 : -4, colW * i + colW / 2 - labelW / 2), color: (b.today && !weekly) || i === picked ? colors.labelStrong : colors.label },
+              ((b.today && !weekly) || i === picked) && { fontWeight: FontWeight.semibold },
             ]}
           >
-            {String(dayParts(b.dayIso).day)}
+            {labelOf(b, i)}
           </Text>
         ))}
       </View>
-      {/* A clear layer ON TOP of the drawing takes the tap. Wrapped around
-          the Svg instead, the native svg view swallowed every touch on iOS. */}
-      <Pressable
-        onPress={onPress}
-        style={StyleSheet.absoluteFill}
-        accessible
-        accessibilityLabel={`Calories per day for ${rangeLabel}, each against its goal range`}
-        // The tapped day, read out: the tooltip itself takes no focus.
-        accessibilityValue={selText ? { text: selText } : undefined}
-      />
-      {sel && selText && (
-        <View pointerEvents="none" style={s.tipRow}>
-          <Text
-            style={[s.tipText, { color: colors.tooltipText, backgroundColor: colors.tooltipBg }]}
-            numberOfLines={1}
-            maxFontSizeMultiplier={MAX_FONT_SCALE}
-          >
-            {selText}
-          </Text>
-        </View>
+
+      {onActive && (
+        <ChartTouch
+          indexAt={(x) => Math.min(bars.length - 1, Math.max(0, Math.floor(x / colW)))}
+          active={picked}
+          onChange={onActive}
+          count={bars.length}
+          label={label}
+          valueText={valueText}
+        />
       )}
     </View>
   );
@@ -191,10 +174,7 @@ export function CalorieBarChart({ bars, width, height, colors, rangeLabel }: {
 
 const s = StyleSheet.create({
   labels: { position: 'absolute', left: 0, right: 0, height: LABEL_H },
-  label: { position: 'absolute', top: 0, width: LABEL_W, fontSize: 9, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  tipRow: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
-  tipText: {
-    fontSize: 11, fontWeight: FontWeight.semibold, fontVariant: ['tabular-nums'],
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8, overflow: 'hidden',
-  },
+  label: { position: 'absolute', top: 0, fontSize: 10, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  goal: { position: 'absolute' },
+  goalText: { fontSize: 10, lineHeight: 14, fontWeight: FontWeight.medium, fontVariant: ['tabular-nums'] },
 });

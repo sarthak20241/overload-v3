@@ -218,7 +218,7 @@ deno test --allow-all lib/foodReads.test.ts     # meals with entries, saved meal
 deno test --allow-all --unstable-sloppy-imports lib/profileReads.test.ts # one shared user_profiles / goal history / day-goal read; every write clears it
 deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map.json lib/dashboardCards.test.ts # dashboard Drona cards + bell count from one read
 deno test --allow-all lib/chartScale.test.ts   # Goal screen chart: readings width, goal ring at the program end
-deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts  # Analytics weight card: one reading a day on its real date, 7-day average, weekly pace (last 4 weeks), pace color follows the goal, 1M-All period counted back from today
+deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts  # Analytics weight card: one reading a day on its real date, 7-day average, weekly pace (last 4 weeks), pace color follows the goal, 1M-All period counted back from today, the date the goal is reached at this pace, round scale values and dates under the chart
 deno test --allow-all lib/phasePick.test.ts    # the active phase by seq, never by list index
 deno test --allow-all lib/fitnessGoals.test.ts
 deno test --allow-all --unstable-sloppy-imports lib/goalIntake.test.ts # new goal: the question screens, what Drona is sent, ask before build
@@ -256,7 +256,7 @@ deno test --allow-all lib/mealCleanup.test.ts   # empty meal rows go in one safe
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
 deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
-deno test --allow-all lib/calorieBars.test.ts  # Analytics calorie bars: each day against its own goal ±10%
+deno test --allow-all lib/calorieBars.test.ts  # Analytics nutrition card: each day against its own goal ±10% (protein is a minimum, carbs and fat are not judged), the average against the goal over the same days; 3 months is one bar a week, from Monday
 deno test --allow-all lib/foodOutbox.test.ts # logged food is in the diary at the tap (one normal row, no "saving" look); the write runs behind it with ids made on the phone, is tried again after no internet or a closed app, and never logs twice; a change of a logged line works the same way
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day; the search box asks for the meal
 deno test --allow-all lib/foodBarCard.test.ts   # food box: a save card sits beside the meal card, never replaces it

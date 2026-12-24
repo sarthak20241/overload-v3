@@ -1,6 +1,6 @@
 /**
  * A small saved choice between two or more views of the same data (History:
- * grid or calendar; the Analytics nutrition card: bars or grid). The pick is
+ * grid or calendar; the Analytics nutrition card: days or weeks). The pick is
  * kept on the phone, so a screen opens in the view the person chose last.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
