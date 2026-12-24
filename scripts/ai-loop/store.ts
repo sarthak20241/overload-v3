@@ -47,7 +47,8 @@ export const roundDir = (id: string) => `${HOME}/rounds/${id}`;
 
 function env(): Record<string, string> {
   const git = new Deno.Command("git", { args: ["-C", REPO, "rev-parse", "--path-format=absolute", "--git-common-dir"] }).outputSync();
-  const main = new TextDecoder().decode(git.stdout).trim().replace(/\/\.git$/, "");
+  // Not a git folder: look beside this copy.
+  const main = git.success ? new TextDecoder().decode(git.stdout).trim().replace(/\/\.git$/, "") : REPO.replace(/\/$/, "");
   const file = Deno.env.get("LOOP_ENV") ?? `${main}/.env.local`;
   let text: string;
   try { text = Deno.readTextFileSync(file); } catch { throw new Error(`cannot read ${file}. Set LOOP_ENV to the file with EXPO_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.`); }

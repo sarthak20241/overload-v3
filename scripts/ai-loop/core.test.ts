@@ -182,3 +182,19 @@ Deno.test("command line: a switch before a name does not swallow it, an option k
   assertEquals(C.plainWords(["--show", "before-I3", "--issue", "I3", "--dry"]), ["before-I3"]);
   assertEquals(C.plainWords(["truth", "--min", "15"]), ["truth"]);
 });
+Deno.test("time zone: half hours, far zones, and a person who travelled", () => {
+  const india = "Asia/Kolkata";
+  // 18:40 UTC is 00:10 the next day in India. With 5 whole hours it was still the day before.
+  assertEquals(C.zoneAt("2026-12-23T18:40:00Z", india, 0, "2026-12-24"), india);
+  assertEquals(C.dayIn("2026-12-23T18:40:00Z", india), "2026-12-24");
+  // The profile says India, the phone's clock said New York.
+  assertEquals(C.zoneAt("2026-12-23T18:40:00Z", india, 13, "2026-12-23"), "Etc/GMT+5");
+  // 13 hours ahead is the next day, not 11 hours behind.
+  assertEquals(C.dayIn("2026-12-23T18:40:00Z", C.zoneAt("2026-12-23T18:40:00Z", null, 7, "2026-12-24")), "2026-12-24");
+  assertEquals([C.zoneAt("2026-12-23T18:40:00Z", "nonsense", 18, null), C.zoneAt("2026-12-23T18:40:00Z", null, null, null)], ["UTC", "UTC"]);
+});
+Deno.test("saved label: found by the food's name, never for another food", () => {
+  const labels = [{ asked: "Amul cheese slices" }];
+  assertEquals(C.labelFor(labels, "amul cheese slice")?.asked, "Amul cheese slices");
+  assertEquals([C.labelFor(labels, "Maggi noodles"), C.labelFor([], "Maggi noodles")], [null, null]);
+});

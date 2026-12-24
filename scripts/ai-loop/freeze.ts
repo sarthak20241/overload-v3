@@ -1,6 +1,6 @@
 // Turns one real message into a replay case: the words, the card on screen, and
 // the person's saved foods and diary as they were at that second.
-import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, type ReplayCase, sameFood, type ServedItem, setFor, type TraceRow, type TrueTalk } from "./core.ts";
+import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, type ReplayCase, sameFood, type ServedItem, setFor, type TraceRow, type TrueTalk, zoneAt } from "./core.ts";
 import { rows, rpc } from "./store.ts";
 import { mealForHour } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -47,6 +47,13 @@ export function cannotReplay(r: TraceRow, truth: TrueTalk | undefined, lines: Ju
   return null;
 }
 
+const zones = new Map<string, Promise<string | null>>();
+/** One read per person, also when many cases are made at once. */
+function savedZone(user: string): Promise<string | null> {
+  if (!zones.has(user)) zones.set(user, rows<{ timezone: string | null }>(`user_profiles?select=timezone&clerk_user_id=eq.${encodeURIComponent(user)}&order=clerk_user_id`).then((r) => r[0]?.timezone ?? null));
+  return zones.get(user)!;
+}
+
 export async function freeze(r: TraceRow, realUser: string, person: string, truth: TrueTalk | undefined, lines: JudgedLine[], before: ServedItem[], mark: JudgedMessage, o: { role: "fault" | "control"; issues: string[] }): Promise<ReplayCase | null> {
   const mid = midOf(r.id);
   const q = r.request ?? {};
@@ -61,8 +68,8 @@ export async function freeze(r: TraceRow, realUser: string, person: string, trut
     if (i?.name) labels.push({ asked: i.name, row: hit ? { ...hit, kcal: res!.kcal } : null });
   }
   const hour = typeof q.local_hour === "number" ? q.local_hour : null;
-  const utc = new Date(r.created_at).getUTCHours();
-  const offset = hour === null ? 0 : ((hour - utc + 36) % 24) - 12;
+  const date = typeof q.local_date === "string" ? q.local_date : null;
+  const zone = zoneAt(r.created_at, await savedZone(realUser), hour, date);
   const foods = lines.filter((l) => l.fault !== "extra" && l.true_low !== null && l.true_high !== null).map((l) => {
     const t = truth?.foods.find((f) => f.mid === l.mid && f.food === l.food);
     // The app's own name is a good second name, but not when it was the wrong food.
@@ -83,7 +90,7 @@ export async function freeze(r: TraceRow, realUser: string, person: string, trut
   return {
     id: `C-${mid}`, mid, person, at: r.created_at, role: o.role, issues: o.issues, set: setFor(foods.map((f) => f.names[0]), r.input_text),
     input: {
-      text: r.input_text, mode: r.speed === "fast" || r.speed === "super" ? r.speed : "auto", meal: r.meal_hint ?? mealForHour(hour), local_date: (q.local_date as string) ?? null, utc_offset_h: offset,
+      text: r.input_text, mode: r.speed === "fast" || r.speed === "super" ? r.speed : "auto", meal: r.meal_hint ?? mealForHour(hour), local_date: (q.local_date as string) ?? null, time_zone: zone,
       recent_turns: (q.recent_turns as { role: "user" | "drona"; text: string }[]) ?? [],
       // The trace keeps a card's calories, not its macros. Take them from the
       // diary where the food is there, else a common split that fits the calories.

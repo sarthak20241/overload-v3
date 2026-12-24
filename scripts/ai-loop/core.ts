@@ -359,7 +359,7 @@ export const rankIssues = (issues: Issue[]) =>
 export type CaseSet = "train" | "held";
 export interface ReplayCase {
   id: string; mid: string; person: string; at: string; set: CaseSet; role: "fault" | "control"; issues: string[];
-  input: { text: string; mode: "fast" | "auto" | "super"; meal: string; local_date: string | null; utc_offset_h: number; recent_turns: { role: "user" | "drona"; text: string }[]; card: ServedItem[] };
+  input: { text: string; mode: "fast" | "auto" | "super"; meal: string; local_date: string | null; time_zone: string; recent_turns: { role: "user" | "drona"; text: string }[]; card: ServedItem[] };
   /** The person's saved foods and diary as they were at that moment. */
   memory: Record<string, unknown>[];
   labels: Record<string, unknown>[];
@@ -453,4 +453,30 @@ export const SWITCHES = new Set(["dry", "show"]);
 /** The words that are neither an option nor the value of one. */
 export function plainWords(args: string[]): string[] {
   return args.filter((a, i) => !a.startsWith("--") && !(args[i - 1]?.startsWith("--") && !SWITCHES.has(args[i - 1].slice(2))));
+}
+
+// ── The person's own day ────────────────────────────────────────────────────
+
+const clock = (at: string | number, zone: string) => new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));
+const part = (at: string | number, zone: string, type: string) => clock(at, zone).find((x) => x.type === type)!.value;
+export const dayIn = (at: string | number, zone: string) => ["year", "month", "day"].map((x) => part(at, zone, x)).join("-");
+/** The zone the message was sent in: the profile's, when its clock agrees with
+ *  the phone's date and hour of that moment. Else (the person travelled, or no
+ *  zone is saved) a whole-hour zone that does agree: up to an hour off. */
+export function zoneAt(at: string, saved: string | null, hour: number | null, date: string | null): string {
+  const agrees = (z: string) => (hour === null || Number(part(at, z, "hour")) === hour) && (!date || dayIn(at, z) === date);
+  try { if (saved && agrees(saved)) return saved; } catch { /* not a zone */ }
+  if (hour === null) return "UTC";
+  // Etc/GMT-5 is five hours AHEAD of UTC. Closest to UTC first.
+  for (let n = 0; n <= 14; n++) for (const h of n && n <= 12 ? [n, -n] : [n]) {
+    const z = h ? `Etc/GMT${h > 0 ? "-" : "+"}${Math.abs(h)}` : "UTC";
+    if (agrees(z)) return z;
+  }
+  return "UTC";
+}
+/** The saved label for a name the agent asks for, or none: a label of another
+ *  food would let a case pass on a wrong search. */
+export function labelFor<T extends { asked: string }>(labels: T[], name: string): T | null {
+  const best = labels.map((l) => ({ l, fit: nameKey(l.asked) === nameKey(name) ? 2 : nameFit(l.asked, name) })).sort((a, b) => b.fit - a.fit)[0];
+  return best && best.fit > 0.5 ? best.l : null;
 }

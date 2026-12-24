@@ -1,6 +1,6 @@
 // Runs today's food agent (foodOne.ts) on the loop's own cases. No API credit:
 // the model is the Claude CLI, on the owner's plan, so it needs LOOP_SPEND=plan.
-import { gradeCase, type ReplayCase, type ReplayRun, type ToRead } from "./core.ts";
+import { dayIn, gradeCase, labelFor, type ReplayCase, type ReplayRun, type ToRead } from "./core.ts";
 import { REPO, rpc } from "./store.ts";
 import { type FoodOneDeps, ownFoodsFrom, runFoodOne } from "../../supabase/functions/ai-coach/foodOne.ts";
 import { todayLabel } from "../../supabase/functions/ai-coach/foodBar.ts";
@@ -21,7 +21,7 @@ const search = async (q: string): Promise<any[]> => (await rpc("search_foods_ran
 
 /** The diary read, from the frozen rows, in the person's own days. */
 function diary(c: ReplayCase, input: Record<string, unknown>): unknown {
-  const day = (t: number) => new Date(t + c.input.utc_offset_h * 3_600_000).toISOString().slice(0, 10);
+  const day = (t: number) => dayIn(t, c.input.time_zone);
   const back = Number(input.days_ago ?? 0) || 0;
   const date = typeof input.date === "string" ? input.date : day(Date.parse(c.at) - back * 86_400_000);
   const mine = c.memory.filter((e) => !e.persistent && day(Date.parse(String(e.logged_at))) === date && (!input.meal_type || e.meal_type === input.meal_type));
@@ -32,7 +32,6 @@ function diary(c: ReplayCase, input: Record<string, unknown>): unknown {
 }
 
 export function depsFor(c: ReplayCase, callModel: FoodOneDeps["callModel"]): FoodOneDeps {
-  const labelOf = (name: string) => c.labels.find((l) => String(l.asked).toLowerCase() === name.toLowerCase()) ?? (c.labels.length === 1 ? c.labels[0] : null);
   return {
     model: MODEL, callModel,
     // The app waits 400 ms beside its database; from here a search needs longer.
@@ -46,7 +45,7 @@ export function depsFor(c: ReplayCase, callModel: FoodOneDeps["callModel"]): Foo
       ...(await rpc("precise_cache_candidates", { p_query: name, p_embedding: null, lim: 2 })).map((r) => cacheRowToCandidate(r as any)),
     ],
     findLabel: (p) => {
-      const r = labelOf(p.name)?.row as Row | null | undefined;
+      const r = labelFor(c.labels as { asked: string; row?: unknown }[], p.name)?.row as Row | null | undefined;
       return Promise.resolve(r ? {
         name: String(r.display_name), brand: r.brand ? String(r.brand) : null, base_unit: r.base_unit === "ml" ? "ml" as const : "g" as const,
         per_100: { kcal: Number(r.kcal), protein_g: Number(r.protein_g), carb_g: Number(r.carb_g), fat_g: Number(r.fat_g), fiber_g: null },
