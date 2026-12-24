@@ -87,6 +87,11 @@ EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts   # ON_DEMAND=1: chat tha
 # always exits 0. ADAPTER=live (below) is the run that measures today's code.
 npx tsx scripts/food-box-eval/run.mts            # TAG=correction  ONLY=id  WRITE_BASELINE=1
 # Thread usage per user, last 7 days (copy_lines, restore_card, index size): scripts/food-box-eval/thread-usage.sql
+# The learning loop: real food box messages -> true values -> judge -> cause -> issues + replay cases. `next` says
+# what to do now (code steps by itself, agent steps from scripts/ai-loop/briefs). Reads the live data only; what it
+# learned is outside the repo (~/.config/overload/loops/food). How it works and how to fix one issue: scripts/ai-loop/README.md
+deno run -A --node-modules-dir=none scripts/ai-loop/loop.ts next   # status, issues, issue I4, check, replay --dry
+deno test --allow-all --node-modules-dir=none scripts/ai-loop/core.test.ts # its rules: no talk cut in two, the judge tested with planted faults, a fixed issue that comes back, held-back cases, the gate
 # Today's food box code on each case, with the case's saved meals, memory and
 # diary. Reads the live catalog, writes nothing. Same CLI rule as above.
 EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts   # EVAL_CONCURRENCY=6  DEBUG_STEPS=1
