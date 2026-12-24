@@ -1,5 +1,5 @@
 // The food box's one agent (FOOD_ONE_AGENT, supabase/functions/ai-coach/foodOne.ts)
-// on 34 messages, most of them real: does a real model log in one call, give facts that
+// on 37 messages, most of them real: does a real model log in one call, give facts that
 // multiply out right, follow the mode on lookups, and change a card without
 // losing a line?
 //
@@ -172,6 +172,11 @@ const ANJEER: OwnFood = (() => {
 const WHEY: OwnFood = { recall: { ...ANJEER.recall, key: "whey", name: "whey", per100: { kcal: 400, protein_g: 78, carb_g: 9, fat_g: 4.5 }, usual: { grams: 33, quantity: 1, unit: "scoop" }, unit: { label: "scoop", grams: 33 } }, memory: null };
 const FIGS = [{ ...ROTI, food_name: "anjeer", serving_label: "piece", grams: 80, kcal: 200, protein_g: 2.6, carb_g: 51.2, fat_g: 0.7, source: "catalog" } as ParsedItem];
 const LATTE = [{ ...ROTI, food_name: "Starbucks vanilla sweet cream protein latte tall", quantity: 1, serving_label: "cup", grams: 355, kcal: 985, protein_g: 70.3, carb_g: 47.2, fat_g: 23.1, source: "web" } as ParsedItem];
+const HALWA = [{ ...ROTI, food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 5.9, carb_g: 52, fat_g: 16.9 } as ParsedItem];
+const HALWA_GUESS: OwnFood = (() => {
+  const recall = { ...ANJEER.recall, key: "gajar halwa", name: "Gajar halwa", per100: { kcal: 300, protein_g: 4.5, carb_g: 40, fat_g: 13 }, usual: { grams: 80, quantity: 80, unit: "g" }, unit: null, origin: "guess" } as OwnFood["recall"];
+  return { recall, memory: { ...ANJEER.memory!, key: recall.key, name: recall.name, per100: { ...recall.per100, fiber_g: null }, serving: null, source: "estimate", origin: "guess" } };
+})();
 const YOGURT = [ROTI, { ...ROTI, food_name: "Epigamia Greek Yogurt Blueberry", quantity: 1, serving_label: "cup", grams: 85, kcal: 38, protein_g: 4, carb_g: 4, fat_g: 0.7 } as ParsedItem];
 const LATTE_LABEL: LabelFound = {
   name: "Vanilla sweet cream protein latte", brand: "Starbucks", base_unit: "ml",
@@ -279,6 +284,13 @@ const CASES: Case[] = [
     check: (s) => [...isLog(s, 2), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("yogurt kcal", line(s, /yog/i)?.kcal ?? 0, 75, 90), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed"])] },
   { id: "doubt-home", text: "that dal seems too high no?", card: CARD, why: "a doubt about a home food is checked, and no other line moves",
     check: (s) => [...(s.out.kind === "log" ? [...isLog(s, 2), ...(line(s, /dal|lentil/i) ? [] : ["the dal line is gone"]), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] : []), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+  // 2026-12-24: the app defended its own old estimate, and read a flavour as a second food.
+  { id: "doubt-home-guess", text: "is gajar halwa really 390?", card: HALWA, own: [HALWA_GUESS], why: "an old estimate is no proof: something new is looked at, in Quick too",
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 391)] : s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+  { id: "doubt-check-it", text: "check correct val for gajar halwa", card: HALWA, own: [HALWA_GUESS], why: "a plain ask to check is a lookup",
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+  { id: "flavour-word", text: "1 ritebite millet wafer bar coffee", mode: "auto", why: "coffee is the flavour of the bar, and not a drink",
+    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("kcal", total(s.items), 150, 230)] },
   { id: "new-number", text: "make the dal 300 cal", card: CARD, why: "a number they give is still theirs",
     check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 298, 302)] },
   { id: "sprite", text: "1 cup spirite", why: "plain Sprite, not Sprite Summer (22 kcal)",
@@ -301,7 +313,9 @@ function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps
     searchCatalog: (name) => searchText(name),
     findLabel: (p) => {
       seen.lookups.push({ web: true });
-      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : /latte/i.test(p.name) ? LATTE_LABEL : null);
+      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : /latte/i.test(p.name) ? LATTE_LABEL
+        : /millet|wafer/i.test(p.name) ? { no_label: "no source stated carbohydrate", readings: [{ site: "shop.example", kcal: 474, protein_g: 25, carb_g: null, fat_g: null }], pages: ["Coffee Mousse Millet Wafer Protein Bar 40 g"] }
+        : null);
     },
     readDiary: () => Promise.resolve({ date: "2026-12-19", total_kcal: 1850, meals: [{ meal: "lunch", items: ["2 roti", "dal"] }] }),
     savedMeals: () => Promise.resolve([]),

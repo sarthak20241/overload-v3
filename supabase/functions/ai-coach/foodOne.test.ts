@@ -9,8 +9,8 @@
 //   - the model gives a fact, code multiplies (the "300 gram guava" log)
 //   - a row from a list is copied by code; an unknown ref is refused
 //   - a failed check goes back to the model once, and no number is changed
-//   - the mode is one sentence; the tools are the same in every mode
-//   - lookup_food: the catalog, the web only when asked for and allowed, with caps
+//   - the mode is one sentence about speed; no mode takes a tool away
+//   - lookup_food: the catalog, and the web when the model asks for it, with a stop against a runaway
 //   - a card on screen: one line changes, no other line moves, none is lost
 //   - the other food tools, ask_user, reply, and the rest of the app on demand
 
@@ -29,6 +29,7 @@ import {
   type FactLine,
   type FoodOneInput,
   LOAD_APP_DATA,
+  LOOKUP_FOOD_TOOL,
   modeLine,
   type OwnFood,
   ownFoodLine,
@@ -200,6 +201,11 @@ Deno.test("context: a slow or failed read is left out, and the run still starts"
   assertEquals(ctx.blocks, []);
   assertEquals(ctx.pieces, [{ piece: "guava", found: false }]);
 });
+
+const halwa = (origin: string) => ({
+  key: "gajar halwa", name: "Gajar halwa", brand: null, per100: { kcal: 300, protein_g: 4.5, carb_g: 40, fat_g: 13 },
+  usual: { grams: 80, quantity: 80, unit: "g" }, unit: null, times: 2, last_logged_at: "2026-12-21T12:00:00Z", origin, recipe: null, aliases: [],
+}) as OwnFood["recall"];
 
 Deno.test("own foods: the ones the message names come first, then the most logged", () => {
   const foods = [own("Protein shake", { times: 40 }), own("Masala oats", { times: 2 }), own("Curd", { times: 9 })];
@@ -478,26 +484,27 @@ Deno.test("the same food twice is a warning", () => {
 
 // ── The mode is one sentence; the tools do not change ────────────────────────
 
-Deno.test("mode: Quick looks up only when asked, Auto only unknown brands, Precise before it logs", () => {
-  assertStringIncludes(modeLine("fast", true), "in two cases only: they ask for it in words");
-  assertStringIncludes(modeLine("fast", true), "or they doubt the number of a branded or restaurant food");
-  assertStringIncludes(modeLine("auto", true), "Estimate common foods yourself");
-  assertStringIncludes(modeLine("auto", true), "ONLY for a product with a brand");
-  assertStringIncludes(modeLine("super", true), "Before you log, call lookup_food");
+Deno.test("the mode is a wish for speed or accuracy, never a ban on a tool", () => {
+  for (const mode of ["fast", "auto", "super"] as const) {
+    const m = modeLine(mode, true);
+    assertFalse(/\bONLY\b|cases only|\bnever\b|do not call/i.test(m), `${mode}: ${m}`);
+  }
+  assertFalse(/Follow the mode on when to call it/.test(JSON.stringify(LOOKUP_FOOD_TOOL)));
+  assertFalse(/: for a branded or restaurant product/.test(JSON.stringify(LOOKUP_FOOD_TOOL)));
+  assertStringIncludes(FOOD_ONE_SYSTEM, "Every tool you have is yours to use in every mode");
+  // A plain log stays one call: that is what the modes are about.
+  assertStringIncludes(modeLine("fast", true), "in one call");
+  assertStringIncludes(modeLine("super", true), "Before you log, look up");
   assertStringIncludes(modeLine("auto", false), "not available");
 });
 
-Deno.test("a strange word beside a food: a hint that it might be a brand, and a lookup the model may make", () => {
+Deno.test("a strange word beside a food: a hint that it might be a brand", () => {
   assertStringIncludes(FOOD_ONE_SYSTEM, "might be a brand you do not know");
   for (const mode of ["auto", "super"] as const) {
     assertStringIncludes(modeLine(mode, true), "might be a brand");
-    assertStringIncludes(modeLine(mode, true), "You may look it up online");
     // No promise of the web to an account that has none.
-    assertStringIncludes(modeLine(mode, false), "You may look it up");
     assert(!modeLine(mode, false).includes("online"));
   }
-  // Quick looks up only when they ask, so it gets no such hint.
-  assert(!modeLine("fast", true).includes("might be a brand"));
 });
 
 Deno.test("the mode line is in the message, never in the system prompt, and the tools are the same in all modes", async () => {
@@ -591,7 +598,7 @@ Deno.test("lookup_food: caps on the web and on the count, and the model is told"
   let cat = 0;
   const look = (n: number): Use => ({ name: "lookup_food", input: { name: `bar ${n}`, brand: "X", web: true } });
   const m = scripted([
-    [look(1), look(2), look(3), look(4), look(5)],
+    Array.from({ length: FOOD_ONE_MAX_LOOKUPS + 1 }, (_, i) => look(i + 1)),
     [{ name: "log_meal", input: { lines: [est({})] } }],
   ]);
   const out = await runFoodOne(input({ mode: "super" }), deps(m, {
@@ -1081,6 +1088,17 @@ Deno.test("a failed model call is a failed run, so the caller can use today's pa
   assertEquals(out.kind === "failed" && out.reason, "model_599");
 });
 
+Deno.test("time is short: the model is told to finish with what it has, and the work is not lost", async () => {
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "guava", brand: null, web: false } }],
+    [{ name: "log_meal", input: { lines: [est({})] } }],
+  ]);
+  const slow = () => new Promise<CandidateFood[]>((r) => setTimeout(() => r([]), 850));
+  const out = await runFoodOne(input(), deps(m, { searchCatalog: slow, totalMs: 1200 }));
+  assertEquals(logged(out).length, 1);
+  assertStringIncludes(JSON.stringify(m.bodies[1].messages), "last step");
+});
+
 Deno.test("a model that only reads runs out of turns, and its last turn is told to finish", async () => {
   const look: Use[] = [{ name: "coach_list_logged_meals", input: {} }];
   const m = scripted(Array.from({ length: FOOD_ONE_MAX_TURNS }, () => look));
@@ -1330,11 +1348,61 @@ Deno.test("the same food in another meal is not 'already on the card', and the m
   assertEquals(same.calls(), 2);
 });
 
-Deno.test("a doubt opens the web lookup in every mode, and the prompt says what a doubt is", () => {
-  for (const mode of ["fast", "auto"] as const) assertMatch(modeLine(mode, true), /doubt/i, mode);
+Deno.test("a doubt is a wish to find out, for any food, and an old guess is no proof", () => {
   assertMatch(FOOD_ONE_SYSTEM, /question it/);
   assertMatch(FOOD_ONE_SYSTEM, /same version/);
   assertMatch(FOOD_ONE_SYSTEM, /another meal/);
+  const doubt = FOOD_ONE_SYSTEM.slice(FOOD_ONE_SYSTEM.indexOf("WHEN THEY DOUBT"), FOOD_ONE_SYSTEM.indexOf("\nCHECKS\n"));
+  assertMatch(doubt, /cannot prove itself/);
+  assertMatch(doubt, /home dish/);
+  assertFalse(/has a brand or is from a restaurant/.test(doubt));
+});
+
+Deno.test("own food: the model is told where its numbers came from", () => {
+  const said = (origin: string) => ownFoodLine("O1", { ...halwa(origin) });
+  assertMatch(said("guess"), /an earlier estimate of yours, never checked/);
+  assertMatch(said("user_typed"), /typed by them/);
+  assertMatch(said("label"), /from a label/);
+  assertMatch(said("catalog"), /from the catalog/);
+  assertMatch(said("unknown"), /source not known/);
+});
+
+Deno.test("a doubt about a home dish: the model can go online in Quick, and sees its own old guess for what it is", async () => {
+  let asked = "";
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "gajar halwa", brand: null, web: true } }],
+    [{ name: "edit_line", input: { line: "L1", source: "catalog", ref: "K1" } }],
+  ]);
+  const card = [cardItem({ food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 6, carb_g: 52, fat_g: 17 })];
+  const out = await runFoodOne(withCard(card, { text: "is gajar halwa really 390?", mode: "fast" }), deps(m, {
+    ownFoods: () => Promise.resolve([{ recall: halwa("guess"), memory: null }]),
+    searchCatalog: () => Promise.resolve([row({ food_id: "f-h", name: "Gajar Halwa", kcal: 163, protein_g: 2.5, carb_g: 20.6, fat_g: 8 })]),
+    findLabel: (p) => { asked = p.name; return Promise.resolve(null); },
+  }));
+  assertEquals(asked, "gajar halwa");
+  assertStringIncludes(openingOf(m.bodies[0]), "an earlier estimate of yours");
+  assertEquals(logged(out)[0].kcal, 211.9);
+});
+
+Deno.test("no full label: the model still sees what the pages said, and which products they were", async () => {
+  const m = scripted([
+    [{ name: "lookup_food", input: { name: "millet wafer bar", brand: "Ritebite", web: true } }],
+    [{ name: "log_meal", input: { lines: [est({ name: "Ritebite millet wafer bar", quantity: 1, unit: "bar", grams: 40, kcal: 474, protein_g: 25, carb_g: 41, fat_g: 27 })] } }],
+  ]);
+  const out = await runFoodOne(input({ text: "ritebite millet wafer bar coffee", mode: "auto" }), deps(m, {
+    findLabel: () => Promise.resolve({
+      no_label: "no source stated carbohydrate",
+      readings: [{ site: "shop.example", kcal: 474, protein_g: 25, carb_g: null, fat_g: null }],
+      pages: ["Coffee Mousse Millet Wafer Protein Bar"],
+    }),
+  }));
+  const told = JSON.stringify(m.bodies[1].messages);
+  assertStringIncludes(told, "shop.example: 474 kcal, 25 P, ? C, ? F per 100 g");
+  assertStringIncludes(told, "Coffee Mousse Millet Wafer Protein Bar");
+  assertStringIncludes(told, "no source stated carbohydrate");
+  // It is no row: there is nothing to copy, so it has no id.
+  assertFalse(told.includes("W1 "));
+  assertEquals(logged(out).length, 1);
 });
 
 Deno.test("a label whose calories do not fit its macros: the model is told not to use the label", async () => {

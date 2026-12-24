@@ -27,7 +27,7 @@ import { ASK_COACH, ASK_COACH_AGENT_TOOL, ASK_COACH_RULE, COACH_FAILED_REPLY, ty
 import { summarize } from "./foodBarTrace.ts";
 import type { CardLine } from "./foodContext.ts";
 import { alike, otherVersion } from "./foodVersion.ts";
-import { originOf } from "../_shared/foodOrigin.ts";
+import { type FoodOrigin, originOf } from "../_shared/foodOrigin.ts";
 import {
   type AgentTurn,
   cardLinesWithIds,
@@ -62,6 +62,7 @@ import {
   gramsPerUnit,
   implausibleLine,
   type LabelFound,
+  type LabelPartial,
   type MealType,
   memoryQuickItem,
   type ParsedItem,
@@ -199,8 +200,9 @@ export interface FoodOneDeps {
   searchText?(piece: string): Promise<CandidateFood[]>;
   /** The full catalog search (text and meaning) for a name the model chose. */
   searchCatalog?(name: string): Promise<CandidateFood[]>;
-  /** One product's label off the web. Absent: this account has no web lookup. */
-  findLabel?(product: { name: string; brand: string | null }): Promise<LabelFound | null>;
+  /** One food's label off the web, or what the pages did say when there is no
+   *  label to serve. Absent: this account has no web lookup. */
+  findLabel?(product: { name: string; brand: string | null }): Promise<LabelFound | LabelPartial | null>;
   readDiary?(input: Record<string, unknown>): Promise<unknown>;
   savedMeals?(): Promise<SavedMealForParse[]>;
   readDiaryLines?: FoodAgentDeps["readDiaryLines"];
@@ -252,13 +254,17 @@ export interface FoodOneStats {
 
 export type FoodOneOutcome = FoodAgentOutcome & { stats: FoodOneStats };
 
-export const FOOD_ONE_MAX_TURNS = 5;
+/** The three counts below are a stop against a run that never ends, and not a
+ *  budget for the model to save: most messages use one turn and no lookup. */
+export const FOOD_ONE_MAX_TURNS = 7;
 /** The time one run may take before it starts another model call. Past it the
  *  run is a failed one and today's path answers, so a slow run cannot hold the
  *  person for every turn's own limit in a row. A call under way is not cut. */
 export const FOOD_ONE_TOTAL_MS = 30000;
-export const FOOD_ONE_MAX_LOOKUPS = 4;
-export const FOOD_ONE_MAX_WEB = 2;
+/** After this share of the time the model is told to finish. */
+const FOOD_ONE_WRAP_UP_AT = 2 / 3;
+export const FOOD_ONE_MAX_LOOKUPS = 8;
+export const FOOD_ONE_MAX_WEB = 4;
 /** How long the context reads may take before the call starts without them.
  *  This is the most a plain log can wait before its one model call. */
 export const FOOD_ONE_CONTEXT_MS = 400;
@@ -350,6 +356,18 @@ function per100Text(p: { kcal: number; protein_g: number; carb_g: number; fat_g:
   return `${Math.round(p.kcal)} kcal, ${n1(p.protein_g)} P, ${n1(p.carb_g)} C, ${n1(p.fat_g)} F per 100 ${unit}`;
 }
 
+/** Where a food of theirs got its numbers, in words. Without it an old
+ *  estimate looks like a fact of theirs, and the model used one to prove itself
+ *  (gajar halwa, 2026-12-24). */
+const NUMBERS_FROM: Record<FoodOrigin, string> = {
+  user_typed: "typed by them",
+  label: "from a label",
+  catalog: "from the catalog",
+  recipe: "added up from its parts",
+  guess: "an earlier estimate of yours, never checked",
+  unknown: "source not known",
+};
+
 export function ownFoodLine(id: string, f: RecallFood): string {
   const parts = [`${id} ${flat(f.name)}${f.brand ? ` (${flat(f.brand)})` : ""}: ${per100Text(f.per100)}`];
   if (f.unit) parts.push(`1 ${flat(f.unit.label)} = ${n1(f.unit.grams)} g`);
@@ -359,7 +377,18 @@ export function ownFoodLine(id: string, f: RecallFood): string {
     );
   }
   if (f.times > 0) parts.push(`logged ${f.times}x`);
+  parts.push(`numbers: ${NUMBERS_FROM[f.origin] ?? NUMBERS_FROM.unknown}`);
   return parts.join("; ");
+}
+
+/** What the pages showed when none gave a label to serve. */
+function partialText(p: LabelPartial): { why: string; read: string[]; page_titles: string[] } {
+  const v = (n: number | null, digits = true) => (n === null ? "?" : String(digits ? n1(n) : Math.round(n)));
+  return {
+    why: flat(p.no_label),
+    read: p.readings.map((r) => `${flat(r.site)}: ${v(r.kcal, false)} kcal, ${v(r.protein_g)} P, ${v(r.carb_g)} C, ${v(r.fat_g)} F per 100 g`),
+    page_titles: p.pages.map((t) => flat(t).slice(0, 80)),
+  };
 }
 
 export function catalogLine(id: string, row: CandidateFood): string {
@@ -439,7 +468,7 @@ export async function buildContext(
   const ownShown = relevantOwnFoods(own ?? [], input.text);
   if (ownShown.length) {
     blocks.push(
-      "[Their own foods, from what they logged before. When their words mean one of these, use it (source own_food).]\n" +
+      "[Their own foods, from what they logged before, and where the numbers came from. When they log one of these, use it (source own_food).]\n" +
         ownShown.map((f) => ownFoodLine(refs.own(f), f.recall)).join("\n"),
     );
   }
@@ -1004,14 +1033,14 @@ export const REMOVE_LINES_ONE_TOOL: AnthropicTool = {
 export const LOOKUP_FOOD_TOOL: AnthropicTool = {
   name: "lookup_food",
   description:
-    "Look one food up: the catalog by meaning, and with web true the product's printed label online. Returns rows " +
-    "with ids (K, W) you can name in a line. Follow the mode on when to call it.",
+    "Look one food up, any food: the catalog by meaning, and with web true also online. Returns rows with ids " +
+    "(K, W) you can name in a line. With no label it says what the pages showed, so you can search again under a better name.",
   input_schema: {
     type: "object",
     properties: {
-      name: { type: "string", description: "The food or product, as a search would want it." },
+      name: { type: "string", description: "The food or product, as a search would want it, with its flavour or variant." },
       brand: { type: ["string", "null"], description: "The brand, when there is one." },
-      web: { type: "boolean", description: "True to also read the label online: for a branded or restaurant product." },
+      web: { type: "boolean", description: "True to also look online." },
     },
     required: ["name", "brand", "web"],
   },
@@ -1100,6 +1129,9 @@ WHAT YOU DO
 - They ask something, greet you, or report no food: reply.
 - Something else this screen does (their diary, a saved meal, a home dish, an earlier card, saving a meal): the tool for it.
 
+YOUR TOOLS
+Every tool you have is yours to use in every mode. Read the conversation, see what this message needs, and choose: a plain log needs no more than the card, and a question, a doubt or a food you do not know may need one tool or several. When a result does not fit, try another name or another tool before you fall back on an estimate. The message opens with the mode they chose. It says how much they want speed or accuracy when they only log food.
+
 NUMBERS
 You never write a line's total. For each line you give the amount and ONE fact, and the app multiplies.
 - The amount: quantity and unit as they said them ("2" and "roti"; "300" and "g"). When they gave none ("dal chawal"), or a measure of no fixed size ("1 bowl", "a glass"), choose a usual serving for one adult and set amount_assumed true.
@@ -1113,24 +1145,18 @@ You never write a line's total. For each line you give the amount and ONE fact, 
   They give the calories: source "user_typed", per "line" with their totals for that line, or per "100g" or "piece" when that is what they gave. The macros they left out are yours to fill in.
   They give other numbers but no calories: the row that is the food, or your own estimate with its full fact, and their numbers in typed.
   A fact always has kcal, protein, carbs and fat, never null or 0 for one they left out. Fill those in from what you know of the food, so that 4 x protein + 4 x carbs + 9 x fat is close to the calories.
-- When sources differ: what they give now, then their own food (O), then a label, then a catalog row, then your estimate.
+- When sources differ: what they give now, then their own food (O), then a label, then a catalog row, then your estimate. Their own food that is only an earlier estimate of yours counts as your estimate.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
-One line per food they named. The same food in another meal, or eaten again, is a new line. A new spelling or a correction of a line on the card is a change to that line. A dish they named as one thing stays one line. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name. A strange word next to a food might be a brand you do not know, and not a typo.
+One line per food they named. The same food in another meal, or eaten again, is a new line. A new spelling or a correction of a line on the card is a change to that line. A dish they named as one thing stays one line. A word beside a product can be its flavour or variant, and not another food: keep it in the name, and look it up with it. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name. A strange word next to a food might be a brand you do not know, and not a typo.
 
 WHEN THEY DOUBT A NUMBER
 A person can give a number or question it. "paneer 300 kcal" gives one. "300 for that??", "that seems high", "is this right?" question it. A number they question is not theirs: do not save it as user_typed.
-Check that line again, the amount first, then the fact:
-- Their own food (O) has a usual amount: compare with it.
-- It has none, and the food has a brand or is from a restaurant: lookup_food with web true, when you have the web. A doubt counts as asking for it, in every mode: call it in this turn, before you answer. Do not go back to the source they doubt.
-- It has none, and it is a plain or home food: estimate again.
-Then change the line and say in one line what was wrong and where the new number is from, or keep it and say why it is right. The number you say is the number on the card. Do not send them to another site to check, and do not tell them that you would have to look it up: look it up, or give your best number now.
+They want you to find out, not to defend the card. A number cannot prove itself: the card, an earlier estimate of yours, or their own food saved from one is the very thing they doubt. So before you answer, look at something new that can settle it, for a home dish as well as a brand: lookup_food (web true when you have the web), the amount they usually have, their diary. Check the amount and the number per 100 g.
+Then change the line and say in one line what was wrong and where the new number is from, or keep it and say which source agrees. A home dish differs from kitchen to kitchen: when sources differ, choose the most likely, and say the range and what moves it. Begin with the answer itself: it is right, too high or too low. Say that the card changed only when it did. The number you say is the number on the card. Do not send them to another site to check, and do not tell them that you would have to look it up: look it up, or give your best number now.
 
 CHECKS
 The app checks the card after you finish. If it answers with a warning, read it and call the tool again: with the line corrected, or the same when your line was right.
-
-LOOKING THINGS UP
-The message opens with the mode. It says when lookup_food may be called. Follow it.
 
 QUESTIONS
 ask_user: one short question, only when you cannot tell what the food is, or the answer would change the meal a lot and no usual serving fits. A missing amount is never a reason: assume a usual serving and say so with amount_assumed. When you are unsure what they mean, choose the most likely meaning and say in one short line what you assumed.
@@ -1147,12 +1173,12 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
   // A hint, not an order: the model decides if the word is worth a lookup.
   const strange = ` A strange word next to a food might be a brand. You may look it up${web ? " online (web true)" : ""} to check if that product, or a similar one, exists.`;
   if (mode === "super") {
-    return "Mode: Precise. Before you log, call lookup_food (web true) for every product with a brand and every restaurant item, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
+    return "Mode: Precise. They want accuracy. Before you log, look up every product with a brand and every restaurant item (lookup_food, web true), and any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
   }
   if (mode === "auto") {
-    return "Mode: Auto. Estimate common foods yourself: fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes. Call lookup_food (web true) ONLY for a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product, or when they doubt its number." + strange + noWeb;
+    return "Mode: Auto. They want speed and accuracy in balance. For a plain log, estimate common foods yourself (fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes), and look up (lookup_food, web true) a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product." + strange + noWeb;
   }
-  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card. For such a doubt, call lookup_food (web true) first, then correct the line." + noWeb;
+  return "Mode: Quick. They want speed. For a plain log, use what you know and the lists below, in one call, brands too. When they ask, doubt or correct something, use whichever tools help." + noWeb;
 }
 
 /** The opening user message: day, mode, card, lists, then their words. */
@@ -1273,7 +1299,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
 
   for (let turn = 1; turn <= FOOD_ONE_MAX_TURNS; turn++) {
     if (turn > 1 && Date.now() - started > (deps.totalMs ?? FOOD_ONE_TOTAL_MS)) return failed("time_limit");
-    const last = turn === FOOD_ONE_MAX_TURNS;
+    // Late: finish with what it has read. One read more could pass the limit,
+    // and then the whole run is thrown away.
+    const last = turn === FOOD_ONE_MAX_TURNS || Date.now() - started > (deps.totalMs ?? FOOD_ONE_TOTAL_MS) * FOOD_ONE_WRAP_UP_AT;
     if (last) {
       const tail = messages[messages.length - 1];
       const note = { type: "text", text: "This is your last step: finish now with a FINISH tool. No more reads." };
@@ -1367,23 +1395,29 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       deps.onStatus?.(`Looking up ${name}`);
       const wantWeb = a.web === true && !!deps.findLabel && stats.web_lookups < FOOD_ONE_MAX_WEB;
       if (wantWeb) stats.web_lookups++;
-      const [rows, label] = await Promise.all([
+      const [rows, web] = await Promise.all([
         deps.searchCatalog ? deps.searchCatalog(brand ? `${brand} ${name}` : name).catch(() => []) : Promise.resolve([] as CandidateFood[]),
         wantWeb ? deps.findLabel!({ name, brand }).catch(() => null) : Promise.resolve(null),
       ]);
+      const partial = web && "no_label" in web ? web : null;
+      const label = web && !("no_label" in web) ? web : null;
       const out = {
         catalog: rows.slice(0, 5).map((r) => catalogLine(ctx.refs.catalog(r, "K"), r)),
         label: label
           ? `${ctx.refs.label(label)} ${flat(label.name)}${label.brand ? ` (${flat(label.brand)})` : ""}: ${per100Text(label.per_100, label.base_unit)}` +
             (label.serving ? `; serving ${flat(label.serving.label)} = ${n1(label.serving.grams)} ${label.base_unit}` : "") +
             (label.piece ? `; ${flat(label.piece.label)} = ${n1(label.piece.grams)} ${label.base_unit}` : "") +
+            (label.site ? `; from ${flat(label.site)}` : "") +
             (label.verified ? "; two sources agree" : "")
           : null,
+        ...(partial ? { web_saw: partialText(partial) } : {}),
         note: a.web === true && !wantWeb
           ? (deps.findLabel ? "The web was not read: the limit for this message is used up." : "The web is not available for this account.")
-          : rows.length || label ? "Use a row only when it is the same food. Else estimate." : "No label or row we can trust. Estimate it, and say so in note.",
+          : partial
+          ? "web_saw is not a row: no full label for exactly this food. If a page title is their food under a fuller name, look that name up. Else estimate, use what the pages do say, and say so in note."
+          : rows.length || label ? "Use a row only when it is the same food. Else try another name, or estimate." : "Nothing found. Try another name, or estimate and say so in note.",
       };
-      steps.push({ iter: turns.length, tool: "one_lookup", input: { name, brand, web: wantWeb }, result: { rows: out.catalog.length, label: !!label } });
+      steps.push({ iter: turns.length, tool: "one_lookup", input: { name, brand, web: wantWeb }, result: { rows: out.catalog.length, label: !!label, ...(partial ? { no_label: partial.no_label, pages: partial.pages.length } : {}) } });
       return out;
     }
     if (x.name === LIST_LOGGED_MEALS_TOOL.name) return deps.readDiary ? await deps.readDiary(a) : { error: "The diary is not available." };

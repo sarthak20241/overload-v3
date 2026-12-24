@@ -1261,7 +1261,7 @@ export async function runOneMessage(args: {
                   metadata: { user_id: args.userId, exa_usd: r.usage.exa_usd, via: "food_one", ...(fb ? { request_id: fb.requestId } : {}) },
                 });
               }
-              return r?.label ?? null;
+              return r?.label ?? r?.partial ?? null;
             },
           }
           : {}),
