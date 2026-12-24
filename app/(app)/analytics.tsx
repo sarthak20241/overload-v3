@@ -718,11 +718,6 @@ function TrendCard({
 
 // ─── Weight Trend Card ────────────────────────────────────────────────────────
 
-/**
- * Today's local day as a dayIndex. Moves at local midnight (by the calendar,
- * not 24 h) and again when the app comes back, so an open screen never keeps
- * yesterday.
- */
 // The weight card (components/analytics/WeightTrendCard.tsx) and its list of weigh-ins.
 function WeightSection({ unit, log, ready, goal, chartWidth, onAdd, onDelete }: {
   unit: WeightUnit;
