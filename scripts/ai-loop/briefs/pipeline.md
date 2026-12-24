@@ -24,7 +24,9 @@ Files are in `supabase/functions/ai-coach/` unless a path is given. The code of 
 ## Where a number can come from
 - `user_typed`: the person gave it. Right by rule.
 - Own food: a copy of an older save. It is only as good as its first save (`first_save`). Origins rank user_typed, label, catalog, recipe, guess = unknown; a lower one never replaces a higher one.
-- Catalog: table `foods`. `lookup_food` without web also searches by meaning.
+- Catalog: table `foods`. The app searches it as the person: foods they made themselves (`created_by`) are found too, and foods they logged twice or more come first.
+  The `catalog` list in the pack and `model_saw` are searched with no person, and today. So they can miss such a food or show another order. The trace says what was really found.
+  `lookup_food` without web also searches by meaning.
 - Label: `lookup_food` with web -> `findLabel` -> `superLookupOne` (`parseMeal.ts`): first `precise_cache` (shared by all people, 90 days; `precise_alias` maps other phrases), then the web. Two sources that agree make it `verified`.
 - Estimate: the model's own knowledge.
 
