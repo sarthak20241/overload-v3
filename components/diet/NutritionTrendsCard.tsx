@@ -85,7 +85,7 @@ function colorsFor(C: Theme, key: MetricKey) {
 }
 
 /** What the card keeps on the phone: the days it showed last. */
-type Loaded = { key: string; history: DayNutrition[] };
+type Loaded = { key: string; weekly: boolean; history: DayNutrition[] };
 
 export function NutritionTrendsCard() {
   const supabase = useSupabaseClient();
@@ -139,7 +139,7 @@ export function NutritionTrendsCard() {
         // An empty period is not "never": ask once more before the example.
         const ever = h.some((d) => d.kcal > 0) || everLogged || await hasLoggedFood(supabase);
         if (!on) return;
-        const next = { key, history: h };
+        const next = { key, weekly: days === WEEKS_DAYS, history: h };
         if (ever) {
           setEverLogged(true);
           // Only a view the card can open in: 7 and 30 days are not remembered.
@@ -160,6 +160,7 @@ export function NutritionTrendsCard() {
   return (
     <NutritionTrendsView
       history={loaded.history}
+      weekly={loaded.weekly}
       stale={loaded.key !== key}
       everLogged={everLogged}
       failed={failed === key}
@@ -205,9 +206,12 @@ export function Waiting({ failed, onRetry }: { failed: boolean; onRetry: () => v
 
 /** The card itself, from days already read. */
 export function NutritionTrendsView({
-  history, stale, everLogged, failed, onRetry, days, offset, onDays, onOffset, targetsOn,
+  history, weekly, stale, everLogged, failed, onRetry, days, offset, onDays, onOffset, targetsOn,
 }: {
   history: DayNutrition[];
+  /** Drawn as one bar a week. It belongs to these days, not to the picked
+   *  period: while the next one loads, the last one keeps its own shape. */
+  weekly: boolean;
   /** These are the last period's days: the new ones are still being read. */
   stale: boolean;
   everLogged: boolean;
@@ -261,9 +265,6 @@ export function NutritionTrendsView({
     );
   }
 
-  // Read from the days, not from the pick: while the next period loads, the
-  // last one stays in its own shape.
-  const weekly = history.length > Math.max(...PERIODS);
   const { bars: dayBars, summary, versus, goalFor } = all.find((x) => x.m.key === metric.key)!;
   const weeks = weekly ? weekBars(dayBars, goalFor, metric.rule) : null;
   const bars = weeks ?? dayBars;
