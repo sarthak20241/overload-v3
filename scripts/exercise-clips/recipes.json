@@ -4228,5 +4228,53 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "d09a600b-fbfe-53a4-adb4-7b6d07e68acf": {
+  "name": "Seated Row (Machine)",
+  "style": "gen",
+  "src": "gen/pairs/p-row-machine_decline-situp.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "57",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f77e4b3e-a38b-569d-8af8-a8d0e05934f8": {
+  "name": "Decline Sit-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-row-machine_decline-situp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "69",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2083fa27-653b-50ca-9a92-135b4d08a10a": {
+  "name": "B-Stance Romanian Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-b-stance-rdl_belt-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "77",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0fe681e1-bec7-543b-9b73-3dd03b405cd7": {
+  "name": "Belt Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-b-stance-rdl_belt-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "157",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
