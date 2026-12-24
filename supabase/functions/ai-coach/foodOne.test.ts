@@ -1148,6 +1148,9 @@ Deno.test("a weight typed for another food on the card does not change this one'
   for (const x of ["2 anjeer and 60 g rice", "60g of rice, 2 anjeer", "2 anjeer, rice 60 g"]) assertEquals(grams(x, ["Rice, cooked"]), 40, x);
   // Theirs, whatever stands beside it.
   for (const x of ["2 anjeer (60 g) and rice", "2 anjeer 60 g and 60 g rice", "2 anjeer, 60 g total, rice", "2 figs 60 g, rice"]) assertEquals(grams(x, ["Rice, cooked"]), 60, x);
+  // Hinglish joins foods with "aur" and puts the food before its weight.
+  for (const x of ["2 anjeer aur 60 g chawal", "chawal 60 g aur 2 anjeer", "2 anjeer khaye aur chawal 60g"]) assertEquals(grams(x, ["Chawal"]), 40, x);
+  for (const x of ["2 anjeer 60 g aur chawal", "chawal aur 60 g anjeer"]) assertEquals(grams(x, ["Chawal"]), 60, x);
   // A comma before the weight, and nothing named after it.
   assertEquals(grams("2 anjeer and rice, 60 g", ["Rice, cooked"]), 40);
   assertEquals(grams("rice, 60 g figs", ["Rice, cooked"]), 60);
@@ -1224,6 +1227,10 @@ Deno.test("edit_line with only their number: it goes on the line, the rest stays
   const bare = edit({ quantity: 3, protein_g: 20 });
   const d = await run("make it 3 roti, 20 g protein", [bare, bare, edit({ quantity: 3, typed: { protein_g: 20 } })]);
   assertEquals([d.it.kcal, d.it.grams, d.it.protein_g, d.calls], [360, 120, 20, 3]);
+  // And beside another number of theirs that is in typed.
+  const half = edit({ quantity: 3, protein_g: 20, typed: { carb_g: 30 } });
+  const f = await run("make it 3 roti, 20 g protein and 30 g carbs", [half, half, edit({ quantity: 3, typed: { protein_g: 20, carb_g: 30 } })]);
+  assertEquals([f.it.protein_g, f.it.carb_g, f.calls], [20, 30, 3]);
   // The model's own sum beside an amount costs no extra call.
   const e = await run("make it 3 roti", [edit({ quantity: 3, protein_g: 11 })]);
   assertEquals([e.it.protein_g, e.calls], [12, 1]);
@@ -1261,6 +1268,10 @@ Deno.test("own food logged as 2 pieces of 40 g: one piece is 20 g, whatever weig
   const built = buildLines(line({}), refs, { defaultMeal: "snack", tier: "fast", text: "2 anjeer and 2 roti" });
   assert("items" in built);
   assertEquals([built.items[0].grams, built.items[0].kcal], [40, 100]);
+  // An amount in grams is that weight, never a count of pieces.
+  const weighed = buildLines(line({ quantity: 100, unit: "g", grams: 100 }), refs, { defaultMeal: "snack", tier: "fast", text: "100 g anjeer" });
+  assert("items" in weighed);
+  assertEquals([weighed.items[0].grams, weighed.items[0].kcal], [100, 250]);
   // A weight they typed beside the count still wins.
   const typed = buildLines(line({ grams: 60 }), refs, { defaultMeal: "snack", tier: "fast", text: "2 anjeer (60 g)" });
   assert("items" in typed);

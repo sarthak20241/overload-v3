@@ -1604,17 +1604,17 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         const theirs = readTyped(x.input.typed);
         const scaled = rescaleLine(old, { quantity: num(x.input.quantity), unit: typeof x.input.unit === "string" && x.input.unit.trim() ? flat(x.input.unit) : null, grams: num(x.input.grams) });
         if (!scaled) { errors.push(`edit_line ${String(x.input.line)}: give grams, the weight of the whole line at the new amount.`); continue; }
-        // A macro with no source is not used here. Beside a new amount it is most
-        // often the model's own sum, so it goes back only when they wrote it.
+        const line = theirs ? withTyped(scaled, theirs, { ...build, names: others }, old.food_name) : scaled;
+        // A macro with no source is not used here. Beside a new amount or typed
+        // it is most often the model's own sum: it goes back only when they wrote it.
         const amount = x.input.quantity != null || x.input.unit != null || x.input.grams != null;
         const bare = NUTRIENTS.filter((k) => k !== "kcal" && x.input[k] != null);
         const wrote = numbersIn(input.text).filter((n) => bare.some((k) => k === n.key && x.input[k] === n.value));
-        if (!theirs && (amount ? wrote.some((n) => !onLines(n, [scaled], 0.03)) : bare.length)) {
+        if (amount || theirs ? wrote.some((n) => !onLines(n, [line], 0.03)) : bare.length) {
           errors.push(`edit_line ${String(x.input.line)}: a macro with no source is not used. If they gave the number, send it in typed. If it is yours, give source and the whole fact.`);
           continue;
         }
         const renamed = clean(x.input.name, 120);
-        const line = theirs ? withTyped(scaled, theirs, { ...build, names: others }, old.food_name) : scaled;
         next[i] = {
           ...line,
           ...(renamed ? { food_name: renamed } : {}),
