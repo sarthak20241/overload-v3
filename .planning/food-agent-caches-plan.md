@@ -301,7 +301,7 @@ a wrong number on the card:
 
 | Case | Part 1 | Seen |
 |---|---|---|
-| Precise skips the lookup for "2 slices britannia brown bread" | 5 of 10 looked up | it uses the exact catalog row. Without the line "When sources differ" it looked up in 24 of 26 runs (one of the two misses: API error) |
+| Precise skips the lookup for "2 slices britannia brown bread" | 5 of 10 looked up | it uses the exact catalog row. Without the line "When sources differ" it looked up in 32 of 35 runs (one of the three misses: an API error) |
 | "protein bar 250 kcal 20g protein" needs a second call | 4 of 9 in one call | the empty `fiber_g` box. Without it: 13 of 13 in one call |
 
 **Both fixes were tried and taken out again.** Without the "When sources differ"
