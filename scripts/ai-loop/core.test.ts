@@ -1,0 +1,164 @@
+import { assert, assertEquals } from "jsr:@std/assert@1";
+import * as C from "./core.ts";
+import { again } from "./store.ts";
+
+const row = (id: string, user: string, at: string, text: string, open = false): C.TraceRow => ({ id: id.padEnd(8, "0") + "-x", user_id: user, created_at: at, input_text: text, card_open: open, answered_by: null, speed: "auto", status: "ok", meal_hint: null, served_text: "SECRET", served: { items: [{ food_name: "SECRET", kcal: 999 }] }, request: { local_date: "2026-12-20" }, steps: [] });
+const food = (o: Partial<C.TrueFood>): C.TrueFood => ({ mid: "a", said: "x", food: "Rice", brand: null, in_final: true, kind: "table", grams: { low: 100, best: 100, high: 100 }, per100: { kcal: 130 }, kcal: { low: 120, best: 130, high: 135 }, sources: [{ url: "u", says: "s" }], sure: "high", ...o });
+const talk = (foods: C.TrueFood[], sid = "S001"): C.TrueTalk => ({ sid, needs_history: false, right_reply: null, foods });
+const line = (o: Partial<C.JudgedLine>): C.JudgedLine => ({ sid: "S001", mid: "m1", food: "Rice", app_name: "Rice", app_grams: 100, app_kcal: 130, true_low: 120, true_best: 130, true_high: 135, verdict: "right", fault: null, why: null, ...o });
+
+Deno.test("talks: an open card or 10 minutes keeps a talk together, and no answer leaks to the truth agent", () => {
+  const t = C.makeTalks([row("a", "P1", "2026-12-20T10:00:00Z", "rice"), row("b", "P1", "2026-12-20T10:05:00Z", "more"), row("c", "P1", "2026-12-20T12:00:00Z", "fix it", true), row("d", "P1", "2026-12-20T18:00:00Z", "dinner"), row("e", "P2", "2026-12-20T10:01:00Z", "egg")]);
+  assertEquals(t.map((x) => x.messages.length), [3, 1, 1]);
+  assert(!JSON.stringify(t).includes("SECRET"));
+});
+Deno.test("cut: a round never ends in the middle of a talk", () => {
+  const rows = [row("a", "P1", "2026-12-20T10:00:00.000Z", "x"), row("b", "P1", "2026-12-20T10:05:00.000Z", "x"), row("c", "P2", "2026-12-20T09:55:00.000Z", "x"), row("d", "P2", "2026-12-20T10:02:00.000Z", "x")];
+  assertEquals(C.cutPoint(rows, "2026-12-20T10:03:00.000Z"), "2026-12-20T09:54:59.999Z");
+  assertEquals(C.cutPoint(rows, "2026-12-20T11:00:00.000Z"), "2026-12-20T11:00:00.000Z");
+});
+Deno.test("card before: known only when the count still fits", () => {
+  const a = row("a", "P1", "2026-12-20T10:00:00Z", "x"), b = { ...row("b", "P1", "2026-12-20T10:05:00Z", "x", true), card_lines: 1 };
+  assertEquals(C.cardBefore([a, b], b)?.length, 1);
+  assertEquals(C.cardBefore([a, b], { ...b, card_lines: 2 }), null);
+  assertEquals(C.cardBefore([a, b], a), []);
+});
+Deno.test("issues: when our true value was wrong, no issue is made", () => {
+  const list: C.Issue[] = [];
+  const r = C.mergeIssues(list, [cause({ where: "truth_wrong" })], "r", new Map([["m1", "2026-12-20T10:00:00Z"]]));
+  assertEquals([list.length, r.truth_wrong.length], [0, 1]);
+});
+Deno.test("packs: every talk once, one person in one pack", () => {
+  const t = C.makeTalks(Array.from({ length: 30 }, (_, i) => row(`m${i}`, `P${i % 5}`, `2026-12-${10 + Math.floor(i / 5)}T10:00:00Z`, "x")));
+  const p = C.splitTalks(t, 12);
+  assertEquals(p.flat().length, t.length);
+  assertEquals(new Set(p.flatMap((x, i) => [...new Set(x.map((y) => y.person))].map((q) => `${q}|${i}`))).size, 5);
+});
+Deno.test("bank: a food is kept once; another number is a conflict and the first one stays", () => {
+  const bank: C.BankFood[] = [];
+  C.mergeBank(bank, [talk([food({}), food({ food: "rice, cooked" })])], "r1");
+  assertEquals(bank.length, 1);
+  const r = C.mergeBank(bank, [talk([food({ per100: { kcal: 360 } })])], "r2");
+  assertEquals([bank[0].per100.kcal, r.conflicts.length], [130, 1]);
+  assertEquals(C.knownFor(bank, ["100 g rice"]).length, 0); // not shown until the owner settles it
+  bank[0].checked_by_owner = "r2";
+  assertEquals(C.knownFor(bank, ["100 g rice"]).length, 1);
+});
+Deno.test("bank: numbers a person typed for their own food are never a truth for others", () => {
+  const bank: C.BankFood[] = [];
+  C.mergeBank(bank, [talk([food({ kind: "user_said" }), food({ kind: "not_sure", per100: { kcal: null } })])], "r1");
+  assertEquals(bank.length, 0);
+});
+Deno.test("truth check: a lost talk, bad arithmetic and a missing source are refused", () => {
+  const t: C.Talk[] = [{ sid: "S001", person: "P1", messages: [{ mid: "a", at: "", local_date: null, local_hour: null, meal_hint: null, photo: false, text: "" }] }, { sid: "S002", person: "P1", messages: [] }];
+  assertEquals(C.checkTruth(t, [talk([food({ kcal: { low: 1, best: 500, high: 600 }, sources: [] })])]).length, 3);
+});
+Deno.test("judge: code does the arithmetic, the judge keeps identity faults and doubts", () => {
+  const j: C.Judged = { messages: [], lines: [line({ app_kcal: 169, verdict: "right" }), line({ fault: "identity", verdict: "wrong" }), line({ app_kcal: 500, truth_doubt: "truth looks low" })] };
+  assertEquals(C.settleVerdicts(j), 1);
+  assertEquals(j.lines.map((l) => l.verdict), ["wrong", "wrong", "right"]);
+});
+Deno.test("verdict: 5% slack, 15% or 15 kcal is close", () => {
+  assertEquals([C.verdictOf(141, 120, 135), C.verdictOf(150, 120, 135), C.verdictOf(169, 120, 135), C.verdictOf(5, 7, 20), C.verdictOf(5, null, 20)], ["right", "close", "wrong", "close", "unsure"]);
+});
+Deno.test("plants: made from old talks, found or missed is counted, and they never reach the score", () => {
+  const old: C.JudgeTalk[] = Array.from({ length: 6 }, (_, i) => ({ sid: `S00${i}`, person: "P1", messages: [{ mid: `m${i}`, served_text: "Rice and egg", items: [{ food_name: "Rice", kcal: 130 }, { food_name: "Egg", kcal: 78 }] }], truth: talk([food({ mid: `m${i}` }), food({ mid: `m${i}`, food: "Egg" })], `S00${i}`) }));
+  const { talks, plants } = C.plantFaults(old, 2);
+  assertEquals(plants.map((p) => p.fault), ["missing", "identity"]);
+  assert(!JSON.stringify(talks).includes("Rice and egg"));
+  assertEquals(old[0].messages[0].items.length, 2); // the old talk is untouched
+  const j: C.Judged = { lines: [line({ sid: plants[0].sid, app_name: null, fault: "missing", verdict: "wrong" }), line({ sid: "S901" }), line({})], messages: [] };
+  const s = C.scorePlants(j, plants);
+  assertEquals([s.found, s.of, s.missed[0].sid], [1, 2, "S901"]);
+  assertEquals(C.dropPlants(j, plants).lines.length, 1);
+});
+Deno.test("score: each message counts for the code that was live then", () => {
+  const dep = [{ sha: "new", live_at: "2026-12-21T00:00:00Z" }, { sha: "old", live_at: "2026-12-19T00:00:00Z" }];
+  const at = new Map([["m1", "2026-12-20T10:00:00.5+00:00"], ["m2", "2026-12-21T10:00:00+00:00"]]);
+  const s = C.scoreByVersion({ lines: [line({}), line({ mid: "m2", verdict: "wrong" })], messages: [{ sid: "", mid: "m1", done: "yes", user_signal: "none", why: null }, { sid: "", mid: "m2", done: "no", user_signal: "none", why: null }] }, at, dep);
+  assertEquals(s.map((x) => [x.version, x.good, x.bad, x.wrong]), [["old", 1, 0, 0], ["new", 0, 1, 1]]);
+});
+Deno.test("rate range: 9 of 10 is not proof of a better app than 72 of 100", () => {
+  assert(C.rateRange(9, 10).low < C.rateRange(72, 100).rate);
+});
+const cause = (o: Partial<C.CauseRow>): C.CauseRow => ({ mid: "m1", food: "Rice", issue: "new:a", where: "saved_food", cause: "c", proof: "p", fix_idea: "f", title: "t", sure: "high", ...o });
+Deno.test("issues: a new one is made once, a fixed one that shows again comes back, no proof is refused", () => {
+  const list: C.Issue[] = [];
+  const at = new Map([["m1", "2026-12-20T10:00:00Z"], ["m2", "2026-12-20T11:00:00Z"], ["m3", "2026-12-25T10:00:00Z"]]);
+  const a = C.mergeIssues(list, [cause({}), cause({ mid: "m2" }), cause({ mid: "m2", proof: "" }), cause({ issue: "I9" })], "r1", at);
+  assertEquals([list.length, list[0].seen.length, a.refused.length], [1, 2, 2]);
+  list[0].state = "watching"; list[0].fixed_at = "2026-12-24T00:00:00Z";
+  // An old message seen late is not a return.
+  assertEquals(C.mergeIssues(list, [cause({ issue: "I1", food: "Dal" })], "r2", at).came_back, []);
+  assertEquals(C.mergeIssues(list, [cause({ issue: "I1", mid: "m3" })], "r2", at).came_back, ["I1"]);
+  assertEquals(C.rankIssues(list)[0].state, "came_back");
+});
+Deno.test("issues: a fix closes only after enough clean messages", () => {
+  const list: C.Issue[] = [];
+  C.mergeIssues(list, [cause({})], "r1", new Map([["m1", "2026-12-20T10:00:00Z"]]));
+  list[0].state = "watching"; list[0].fixed_at = "2026-12-21T00:00:00Z";
+  assertEquals(C.watchFixed(list, Array(99).fill("2026-12-22T00:00:00Z")), []);
+  assertEquals(C.watchFixed(list, ["2026-12-20T00:00:00Z"]), []);
+  assertEquals(C.watchFixed(list, ["2026-12-22T00:00:00Z"]), ["I1"]);
+});
+Deno.test("replay grade: right food and number, a lost line, a question", () => {
+  const want = { kind: "log" as const, foods: [{ names: ["Rice"], low: 120, high: 135 }], total: null };
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "White rice, cooked", kcal: 130 }] }), []);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Rice", kcal: 169 }] }).length, 1);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Dal", kcal: 130 }] }).length, 1);
+  assertEquals(C.gradeCase({ want: { kind: "reply", foods: [], total: null } }, { kind: "log", items: [] }).length, 1);
+});
+Deno.test("replay grade: the same wrong food fails also when its calories fit", () => {
+  const want = { kind: "log" as const, foods: [{ names: ["Plain oats"], low: 100, high: 200, not: "Mango oats" }], total: null };
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Mango oats", kcal: 150 }] }).length, 1);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Oats", kcal: 150 }] }), []);
+});
+Deno.test("replay grade: a question on an open card can be answered with a corrected card, on no card it logs nothing", () => {
+  const want = { kind: "reply" as const, foods: [], total: null };
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [] }, true), []);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [] }, false).length, 1);
+  assertEquals(C.gradeCase({ want }, { kind: "failed", items: [] }, true).length, 1);
+});
+Deno.test("reads: unread answers stop the gate; a reader's no is a miss; a left-out answer is refused", () => {
+  const before = run("b", { t1: 0, c1: 2 }), after = run("a", { t1: 0, c1: 2 });
+  after.results[0].to_read = 2;
+  assertEquals(C.gate(before, after, "I1").keep, false);
+  const ask = ["x", "y"].map((ref) => ({ ref, case: "t1", text: "", card: [], right_reply: null, first_fault: null, app_said: "", app_card: null }));
+  assertEquals(C.takeReads(after, ask, [{ ref: "x", good: true, why: "" }]), ["y"]);
+  assertEquals(after.results[0].to_read, 2);
+  assertEquals(C.takeReads(after, ask, [{ ref: "x", good: true, why: "" }, { ref: "y", good: false, why: "false claim" }]), []);
+  assertEquals([after.results[0].passed, after.results[0].to_read, after.results[0].bad.length], [1, 0, 1]);
+  assertEquals(C.gate(before, after, "I1").keep, true);
+});
+Deno.test("held back: one food is always on the same side", () => {
+  assertEquals(C.setFor(["Rice, cooked"], "a"), C.setFor(["cooked rice"], "b"));
+  const all = Array.from({ length: 300 }, (_, i) => C.setFor([`food${i}`], ""));
+  const held = all.filter((x) => x === "held").length;
+  assert(held > 70 && held < 130);
+});
+const run = (label: string, p: Record<string, number>): C.ReplayRun => ({ label, at: "", sha: "", repeat: 2, results: Object.entries(p).map(([id, passed]) => ({ id, passed, of: 2, set: id.startsWith("h") ? "held" : "train", role: id.startsWith("c") ? "control" : "fault", issues: id.startsWith("c") ? [] : ["I1"], bad: [] })) });
+Deno.test("gate: better on the target alone is not enough", () => {
+  const before = run("b", { t1: 0, t2: 0, h1: 1, c1: 2, c2: 2 });
+  assertEquals(C.gate(before, run("a", { t1: 2, t2: 2, h1: 1, c1: 2, c2: 2 }), "I1").keep, true);
+  assertEquals(C.gate(before, run("a", { t1: 2, t2: 2, h1: 0, c1: 2, c2: 2 }), "I1").keep, false); // held back got worse
+  assertEquals(C.gate(before, run("a", { t1: 2, t2: 2, h1: 2, c1: 0, c2: 2 }), "I1").keep, false); // a good answer broke
+  assertEquals(C.gate(before, before, "I1").keep, false); // nothing got better
+  assertEquals(C.gate(before, run("a", { t1: 2 }), "I1").keep, false); // fewer cases is not a win
+  assertEquals(C.gate(before, before, "I2").keep, false);
+});
+Deno.test("jobs: each one does only its own step, waits for the one before, and never goes back", () => {
+  assertEquals([C.turnOf("truth", null), C.turnOf("judge", null)], ["run", "nothing"]);
+  assertEquals([C.turnOf("judge", "truth"), C.turnOf("judge", "judge"), C.turnOf("judge", "cause")], ["wait", "run", "nothing"]);
+  assertEquals([C.turnOf("cause", "truth"), C.turnOf("truth", "cause")], ["wait", "nothing"]);
+});
+Deno.test("reads: a lost connection or a busy server is tried again, a real no is not", async () => {
+  let n = 0;
+  assertEquals((await again(() => (++n < 3 ? Promise.reject(new TypeError("reset")) : Promise.resolve(new Response("ok"))), 1)).status, 200);
+  assertEquals(n, 3);
+  n = 0;
+  assertEquals((await again(() => { n++; return Promise.resolve(new Response("", { status: 503 })); }, 1)).status, 503);
+  assertEquals(n, 4);
+  n = 0;
+  assertEquals((await again(() => { n++; return Promise.resolve(new Response("", { status: 401 })); }, 1)).status, 401);
+  assertEquals(n, 1);
+});

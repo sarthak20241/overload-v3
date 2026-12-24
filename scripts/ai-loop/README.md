@@ -1,0 +1,73 @@
+# The learning loop (food box)
+
+It reads real messages, finds bad answers, finds why, and keeps what it learned. It does not change the app.
+
+```bash
+deno run -A --node-modules-dir=none scripts/ai-loop/loop.ts next
+```
+
+`next` always says what to do now. Run it, start the agents it asks for, run it again.
+
+| Step | Who | What | May see |
+|---|---|---|---|
+| pull | code | new messages since the last round, cut between talks, never in one | live database, read only |
+| truth | agent | the true calories of what the person ate | the words only |
+| judge | agent | is the answer right, did it do what was asked | words, card, true values |
+| cause | agent | why a bad answer happened | everything: steps, saved foods, first saves, precise cache, catalog, code |
+| remember | code | issues, replay cases, score for each code version | |
+
+One agent never does two steps. An agent that knows the code finds excuses for it.
+
+## The three scheduled jobs
+
+Claude scheduled tasks `food-loop-truth`, `food-loop-judge` and `food-loop-cause` run `job truth`, `job judge` and `job cause` each day.
+Each is a new session that does only its own step. `job` waits for the step before it, so it is safe when the app opens late and all three start together.
+A round starts at 15 new messages. A job that stops half way is picked up by its next run.
+The cause job gets `PIPELINE.md` (the map, `briefs/pipeline.md`: keep it true when the food agent changes) and the complete caches in `data/`.
+
+## What makes it learn
+
+All in `~/.config/overload/loops/food` (outside the repo: it holds real messages; `LOOP_HOME` moves it).
+
+- `bank.json`: true values, looked up once. A second round with another number is a conflict, and the owner decides.
+- `issues.json`: each cause with proof, what was tried, and its state: open, fixing, watching, came_back, closed.
+- `cases.json`: real messages frozen with the card and the person's saved foods of that second. One in three is held back.
+- `lessons.md`: the owner's corrections. The next truth and judge agents read them.
+- `runs.json`: replay results. `owner.json`: the owner's word on truths and marks.
+
+## Checks on the loop itself
+
+- Each judge pack holds old good answers with a fault we put in. A judge that finds under 75% is refused.
+- Code does the arithmetic of each mark again.
+- A cause with no proof is refused. A cause "our true value was wrong" is not an issue.
+- A score has a range. Few messages give a wide range, so a lucky day is not a better app.
+
+## Fix one issue (`briefs/fix.md`)
+
+```bash
+loop() { deno run -A --node-modules-dir=none scripts/ai-loop/loop.ts "$@"; }
+loop issues                                         # most seen first
+loop issue I4                                       # proof, what was tried, open cases
+loop replay --dry --issue I4                        # builds the cases, no model call
+LOOP_SPEND=plan loop replay before-I4 --issue I4    # Claude plan, no API credit. Ask the owner first
+#   ... change the code, add a unit test ...
+LOOP_SPEND=plan loop replay after-I4 --issue I4
+loop read before-I4; loop read after-I4           # when an agent had to read answers (the run says so)
+loop gate I4 before-I4 after-I4 --what "one line on the change"
+loop fixed I4 640                                   # only after the deploy: now it is watched
+```
+
+A test must fail on the answer it came from. Where code cannot see the first fault (a question, false words), an agent reads the new answers.
+It does not know which code made them.
+
+The gate keeps a change only when the issue's cases got better, the held-back cases did not get worse, and no good answer broke.
+The owner decides on each merge and deploy.
+
+## The owner's part
+
+`check` shows a few true values and marks. `owner truth T12 ok`, `owner truth T12 130 --why "label"`, `owner mark 1a2b3c4d no --why "..."`.
+
+A replay cannot do: photos, a day we do not hold, a card changed by hand, web search (it uses the label found on the day), the thread of older cards.
+Its catalog is today's, not the catalog of that day.
+
+Tests: `deno test --allow-all --node-modules-dir=none scripts/ai-loop/core.test.ts`
