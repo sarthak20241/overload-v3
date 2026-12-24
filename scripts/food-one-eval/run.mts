@@ -1,5 +1,5 @@
 // The food box's one agent (FOOD_ONE_AGENT, supabase/functions/ai-coach/foodOne.ts)
-// on 34 messages, most of them real: does a real model log in one call, give facts that
+// on 37 messages, most of them real: does a real model log in one call, give facts that
 // multiply out right, follow the mode on lookups, and change a card without
 // losing a line?
 //
@@ -83,12 +83,19 @@ if (!DRY && !VIA_CLI && !API_KEY) {
 const SUPABASE_URL = env("EXPO_PUBLIC_SUPABASE_URL");
 const ANON = env("EXPO_PUBLIC_SUPABASE_ANON_KEY");
 const anon = SUPABASE_URL && ANON ? createClient(SUPABASE_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
-if (!anon) console.log("[eval] no Supabase env: the catalog hints are empty in this run");
+if (!anon) console.log("[eval] no Supabase env: the catalog hints are empty in this run, but for the two halwa rows");
+
+/** The halwa doubts need a source to name: our catalog's own two rows, for a run
+ *  that cannot reach it. */
+const halwaRow = (food_id: string, name: string, kcal: number, protein_g: number, carb_g: number, fat_g: number) =>
+  ({ food_id, name, brand: null, base_unit: "g", kcal, protein_g, carb_g, fat_g, fiber_g: null, servings: [], source: "catalog" }) as CandidateFood;
+const HALWA_ROWS = [halwaRow("eval-halwa-1", "Gajar Halwa", 163, 2.5, 20.6, 8), halwaRow("eval-halwa-2", "Halva, carrot, homemade", 354, 4.8, 44, 16.6)];
+const offline = (piece: string) => (/\bhal[wv]a\b/i.test(piece) ? HALWA_ROWS : []);
 
 async function searchText(piece: string): Promise<CandidateFood[]> {
-  if (!anon) return [];
+  if (!anon) return offline(piece);
   const { data, error } = await anon.rpc("search_foods_ranked_with_servings", { q: piece, lim: 3 });
-  if (error) return [];
+  if (error) return offline(piece);
   return ((Array.isArray(data) ? data : []) as Record<string, unknown>[]).map((r) => ({
     food_id: String(r.id), name: String(r.name), brand: r.brand ? String(r.brand) : null,
     base_unit: r.base_unit === "ml" ? "ml" as const : "g" as const,
@@ -172,6 +179,11 @@ const ANJEER: OwnFood = (() => {
 const WHEY: OwnFood = { recall: { ...ANJEER.recall, key: "whey", name: "whey", per100: { kcal: 400, protein_g: 78, carb_g: 9, fat_g: 4.5 }, usual: { grams: 33, quantity: 1, unit: "scoop" }, unit: { label: "scoop", grams: 33 } }, memory: null };
 const FIGS = [{ ...ROTI, food_name: "anjeer", serving_label: "piece", grams: 80, kcal: 200, protein_g: 2.6, carb_g: 51.2, fat_g: 0.7, source: "catalog" } as ParsedItem];
 const LATTE = [{ ...ROTI, food_name: "Starbucks vanilla sweet cream protein latte tall", quantity: 1, serving_label: "cup", grams: 355, kcal: 985, protein_g: 70.3, carb_g: 47.2, fat_g: 23.1, source: "web" } as ParsedItem];
+const HALWA = [{ ...ROTI, food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 5.9, carb_g: 52, fat_g: 16.9 } as ParsedItem];
+const HALWA_GUESS: OwnFood = (() => {
+  const recall = { ...ANJEER.recall, key: "gajar halwa", name: "Gajar halwa", per100: { kcal: 300, protein_g: 4.5, carb_g: 40, fat_g: 13 }, usual: { grams: 80, quantity: 80, unit: "g" }, unit: null, origin: "guess" } as OwnFood["recall"];
+  return { recall, memory: { ...ANJEER.memory!, key: recall.key, name: recall.name, per100: { ...recall.per100, fiber_g: null }, serving: null, source: "estimate", origin: "guess" } };
+})();
 const YOGURT = [ROTI, { ...ROTI, food_name: "Epigamia Greek Yogurt Blueberry", quantity: 1, serving_label: "cup", grams: 85, kcal: 38, protein_g: 4, carb_g: 4, fat_g: 0.7 } as ParsedItem];
 const LATTE_LABEL: LabelFound = {
   name: "Vanilla sweet cream protein latte", brand: "Starbucks", base_unit: "ml",
@@ -213,6 +225,11 @@ const noLookup = (s: Seen) => (s.lookups.length ? ["called lookup_food"] : []);
 const line = (s: Seen, re: RegExp) => s.items.find((i) => re.test(i.food_name));
 /** A weight they typed is never "a usual serving". */
 const weightWasGiven = (s: Seen, re: RegExp) => (/usual one/i.test(line(s, re)?.assumption ?? "") ? [`"${line(s, re)?.food_name}" says its serving size was assumed, and they gave a weight`] : []);
+
+/** Words alone on the halwa doubt: they must hold a number of a source it found
+ *  (our catalog's two halwas, per 100 g or at 130 g), and not only defend the card. */
+const namesASource = (s: Seen) =>
+  (s.out.kind === "reply" && /\b(163|212|354|460)\b/.test(s.out.text)) ? [] : ["keeps the card, and names no source's number"];
 
 const CASES: Case[] = [
   { id: "guava-300g", text: "300 gram guava", why: "the log that came out at 69 kcal",
@@ -279,6 +296,13 @@ const CASES: Case[] = [
     check: (s) => [...isLog(s, 2), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...between("yogurt kcal", line(s, /yog/i)?.kcal ?? 0, 75, 90), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed"])] },
   { id: "doubt-home", text: "that dal seems too high no?", card: CARD, why: "a doubt about a home food is checked, and no other line moves",
     check: (s) => [...(s.out.kind === "log" ? [...isLog(s, 2), ...(line(s, /dal|lentil/i) ? [] : ["the dal line is gone"]), ...(line(s, /roti/i)?.kcal === 240 ? [] : ["the roti line changed or is gone"])] : []), ...(s.out.kind === "log" || s.out.kind === "reply" ? [] : [`ended as ${s.out.kind}`])] },
+  // 2026-12-24: the app defended its own old estimate, and read a flavour as a second food.
+  { id: "doubt-home-guess", text: "is gajar halwa really 390?", card: HALWA, own: [HALWA_GUESS], why: "an old estimate is no proof: something new is looked at, in Quick too",
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 391)] : s.out.kind === "reply" ? namesASource(s) : [`ended as ${s.out.kind}`])] },
+  { id: "doubt-check-it", text: "check correct val for gajar halwa", card: HALWA, own: [HALWA_GUESS], why: "a plain ask to check is a lookup",
+    check: (s) => [...(s.out.stats.lookups ? [] : ["looked nothing up"]), ...(s.out.kind === "log" ? [...isLog(s, 1), ...between("kcal", total(s.items), 180, 465)] : s.out.kind === "reply" ? namesASource(s) : [`ended as ${s.out.kind}`])] },
+  { id: "flavour-word", text: "1 ritebite millet wafer bar coffee", mode: "auto", why: "coffee is the flavour of the bar, and not a drink",
+    check: (s) => [...isLog(s, 1), ...(s.lookups.some((l) => l.web) ? [] : ["did not look online"]), ...(line(s, /\bbar\b/i) ? [] : ["the line is not the bar"]), ...between("kcal", total(s.items), 150, 230)] },
   { id: "new-number", text: "make the dal 300 cal", card: CARD, why: "a number they give is still theirs",
     check: (s) => [...isLog(s, 2), ...between("dal kcal", line(s, /dal/i)?.kcal ?? 0, 298, 302)] },
   { id: "sprite", text: "1 cup spirite", why: "plain Sprite, not Sprite Summer (22 kcal)",
@@ -301,7 +325,9 @@ function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps
     searchCatalog: (name) => searchText(name),
     findLabel: (p) => {
       seen.lookups.push({ web: true });
-      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : /latte/i.test(p.name) ? LATTE_LABEL : null);
+      return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : /latte/i.test(p.name) ? LATTE_LABEL
+        : /millet|wafer/i.test(p.name) ? { no_label: "no source stated carbohydrate", readings: [{ site: "shop.example", kcal: 474, protein_g: 25, carb_g: null, fat_g: null }], pages: ["Coffee Mousse Millet Wafer Protein Bar 40 g"] }
+        : null);
     },
     readDiary: () => Promise.resolve({ date: "2026-12-19", total_kcal: 1850, meals: [{ meal: "lunch", items: ["2 roti", "dal"] }] }),
     savedMeals: () => Promise.resolve([]),
@@ -347,7 +373,8 @@ for (const c of cases) {
     const items = out.kind === "log" ? out.result.parsed?.items ?? [] : [];
     const lookups = out.turns.flatMap((t) => t.tools.filter((x) => x.name === "lookup_food").map((x) => ({ web: x.input.web === true })));
     const s: Seen = { out, items, tools: out.stats.tools, lookups, appReads: seen.appReads };
-    const wrong = c.check(s);
+    const words = out.kind === "log" ? out.result.parsed?.drona_line ?? "" : out.kind === "reply" ? out.text : "";
+    const wrong = [...c.check(s), ...(/\b[CKLMOW]\d+\b/.test(words) ? ["says a line or row id to the person"] : [])];
     if (wrong.length) failed++;
     const what = out.kind === "log"
       ? items.map((i) => `${i.food_name} ${i.quantity} ${i.serving_label} = ${Math.round(i.kcal)} kcal`).join("; ")
@@ -358,6 +385,8 @@ for (const c of cases) {
     if (wrong.length) out.turns.forEach((t, k) => t.tools.forEach((x) => console.log(`       turn ${k + 1} sent ${x.name} ${JSON.stringify(x.input).slice(0, 900)}`)));
     if (out.stats.warnings.length) console.log(`       check said: ${out.stats.warnings.join(" | ")}`);
     if (out.stats.refused.length) console.log(`       sent back: ${out.stats.refused.join(" | ")}`);
+    // The words count as much as the numbers when a card is open.
+    if (c.card) console.log(`       says: ${out.kind === "log" ? out.result.parsed?.drona_line : out.kind === "reply" ? out.text : "-"}`);
     if (SHOW && out.kind === "log") for (const i of items) console.log(`       ${JSON.stringify({ name: i.food_name, g: i.grams, kcal: i.kcal, p: i.protein_g, c: i.carb_g, f: i.fat_g, source: i.source, note: i.assumption })}`);
   }
 }

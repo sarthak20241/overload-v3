@@ -24,7 +24,7 @@ import {
   type ExaLookupDeps,
 } from "./exaLookup.ts";
 import { EXA_SEARCH_USD, exaSearch } from "./exa.ts";
-import { badLabel, type ParseMealDeps, superLookupOne } from "./parseMeal.ts";
+import { badLabel, findLabel, type ParseMealDeps, superLookupOne } from "./parseMeal.ts";
 
 // ── Pure helpers ────────────────────────────────────────────────────────────
 
@@ -949,6 +949,23 @@ Deno.test("a refused label is not served and not saved for everybody, and the tr
   };
   assertEquals(await run({ kcal: 83.9, protein_g: 6, carb_g: 50.7, fat_g: 13.9 }), [false, 0, true]);
   assertEquals(await run({ kcal: 56, protein_g: 10, carb_g: 3.2, fat_g: 0.4 }), [true, 1, false]);
+});
+
+Deno.test("a page with half a label: not a label, but what it said and which pages came back are handed on", async () => {
+  const look = (panel: Record<string, unknown>) =>
+    findLabel(preciseDeps(shakeNet([], { basis: "per_100g", ...panel }), "exa"), SHAKE_ITEM as { name: string; brand: string | null });
+  const half = await look({ kcal: 56, protein_g: 10, carb_g: null, fat_g: null });
+  assertEquals(half.label, null);
+  assertEquals(half.partial?.no_label, "no source stated carbohydrate");
+  assertEquals(half.partial?.readings.map((r) => [r.kcal, r.protein_g, r.carb_g, r.fat_g]), [[56, 10, null, null]]);
+  assert((half.partial?.pages.length ?? 0) > 0);
+  // A refused label is handed on the same way, with the reason.
+  const bad = await look({ kcal: 83.9, protein_g: 6, carb_g: 50.7, fat_g: 13.9 });
+  assertEquals(bad.label, null);
+  assert(bad.partial?.no_label.includes("macros"));
+  // A full label needs nothing beside it.
+  const full = await look({ kcal: 56, protein_g: 10, carb_g: 3.2, fat_g: 0.4 });
+  assertEquals([full.label !== null, full.partial], [true, undefined]);
 });
 
 Deno.test("a right label with much fibre is not refused: fibre inside the carbs at 2 kcal per g", () => {

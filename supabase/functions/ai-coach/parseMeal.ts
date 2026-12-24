@@ -4052,6 +4052,8 @@ export async function superLookupOne(
   onStep?: (step: ParseStep) => void,
   onRenamed?: (name: string) => void,
   onNoLabel?: () => void,
+  /** Pages were read, and their numbers do not make a label we can serve. */
+  onRefused?: (why: string, readings: SourceReading[]) => void,
 ): Promise<CandidateFood | null> {
   const finding = await webFindingFor(deps, item, onUsage, onCall, onStep, onRenamed, onNoLabel);
   if (!finding || finding.readings.length === 0) return null;
@@ -4059,6 +4061,7 @@ export async function superLookupOne(
   const reconciled = reconcileReadings(finding.readings, foodLabel(item));
   if ("reason" in reconciled) {
     deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${reconciled.reason}`);
+    onRefused?.(reconciled.reason, finding.readings);
     return null;
   }
   const { per100, fiber_g, how } = reconciled;
@@ -4066,6 +4069,7 @@ export async function superLookupOne(
   if (bad) {
     deps.log?.(`[parse_meal] super lookup rejected "${item.name}": ${bad}`);
     onStep?.({ iter: 1, tool: "label_rejected", input: { item: item.name }, result: { why: bad } });
+    onRefused?.(bad, finding.readings);
     return null;
   }
   // Only worth a line when a RESCUE answered, and which tier is the rescue moved
@@ -6610,18 +6614,51 @@ export interface LabelFound {
   site?: string;
 }
 
+/** What a web lookup saw when it found no label it can serve. Never a row to
+ *  copy: it tells the agent what the pages said, so the agent can search again
+ *  under a better name, or estimate from more than nothing. */
+export interface LabelPartial {
+  /** Why there is no label. */
+  no_label: string;
+  /** What each page that was read did state, per 100 g. null: not stated. */
+  readings: { site: string; kcal: number | null; protein_g: number | null; carb_g: number | null; fat_g: number | null }[];
+  /** The titles of the pages the search brought back. */
+  pages: string[];
+}
+
+const PARTIAL_PAGES = 6;
+const stated = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) ? n : null);
+
+function partialFrom(steps: ParseStep[], refused: { why: string; readings: SourceReading[] } | null): LabelPartial | null {
+  const titles = steps.flatMap((st) => {
+    const t = st.tool === "exa_search" ? (st.result as { titles?: unknown } | null)?.titles : null;
+    return Array.isArray(t) ? t.filter((x): x is string => typeof x === "string" && !!x.trim()) : [];
+  });
+  const pages = [...new Set(titles)].slice(0, PARTIAL_PAGES);
+  if (!refused && !pages.length) return null;
+  return {
+    no_label: refused?.why ?? "no page gave a label for exactly this food",
+    readings: (refused?.readings ?? []).slice(0, 4).map((r) => ({
+      site: siteOfReadings([r]) ?? "a page",
+      kcal: stated(r.per_100.kcal), protein_g: stated(r.per_100.protein_g), carb_g: stated(r.per_100.carb_g), fat_g: stated(r.per_100.fat_g),
+    })),
+    pages,
+  };
+}
+
 /**
  * find_label: one product's label off the web, by the same lookup Precise runs
  * (Exa, which judges each page, the brand's own site first, the reader that
  * copies the panel; or the server web search where that is the deploy's
  * lookup). Returns the label per 100 and its serving. The numbers on a line are
  * worked out from it by code (foodAgent.ts lineFromLabel), never by a model.
- * Null when no lookup is configured or nothing was found.
+ * Null when no lookup is configured or nothing was found; `partial` then says
+ * what the pages did show.
  */
 export async function findLabel(
   deps: ParseMealDeps,
   product: { name: string; brand: string | null; quantity?: number; unit?: string },
-): Promise<{ label: LabelFound | null; usage: ParseMealResult["usage"]; steps: ParseStep[] }> {
+): Promise<{ label: LabelFound | null; partial?: LabelPartial; usage: ParseMealResult["usage"]; steps: ParseStep[] }> {
   const usage = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, web_search_requests: 0, exa_usd: 0 };
   const steps: ParseStep[] = [];
   const out = (label: LabelFound | null) => ({ label, usage, steps });
@@ -6644,9 +6681,15 @@ export async function findLabel(
     unit: product.unit?.trim() || "serving",
     prep: null,
   };
-  const c = await superLookupOne(deps, item, onUsage, () => {}, (st) => steps.push(st)).catch(() => null);
+  const refused: { v: { why: string; readings: SourceReading[] } | null } = { v: null };
+  const c = await superLookupOne(deps, item, onUsage, () => {}, (st) => steps.push(st), undefined, undefined, (why, readings) => {
+    refused.v = { why, readings };
+  }).catch(() => null);
   steps.push({ iter: 1, tool: "find_label", input: { name: item.name, brand: item.brand }, result: c ? { kcal: c.kcal, servings: c.servings } : null });
-  if (!c) return out(null);
+  if (!c) {
+    const partial = partialFrom(steps, refused.v);
+    return { ...out(null), ...(partial ? { partial } : {}) };
+  }
   const serving = c.servings.find((sv) => sv.grams > 0 && !isBasisServing(sv)) ?? null;
   const one = serving ? perOneServing(serving) : null;
   return out({
