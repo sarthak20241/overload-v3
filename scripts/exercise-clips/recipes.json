@@ -3952,5 +3952,185 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "0e27e497-1ad0-5e8c-a7dd-eb6306f1f3a1": {
+  "name": "Archer Push-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-archer-push-up_wall-ball.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "05de4c5d-8dff-5116-8482-7e0d85522d23": {
+  "name": "Medicine Ball Thruster",
+  "style": "gen",
+  "src": "gen/pairs/p-archer-push-up_wall-ball.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "182",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c2de86a7-d3bd-507c-bdc1-8f592c0b5ebc": {
+  "name": "Single-Leg Calf Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-calf-raise_copenhagen-plank.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ee01a8fa-7357-5c89-abff-84eee1651142": {
+  "name": "Copenhagen Plank",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-calf-raise_copenhagen-plank.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2c3f3dfe-86d4-5636-a164-3b8d203f2b6f": {
+  "name": "V-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-v-up_donkey-kick.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "80",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f14bb84c-ad79-5dd1-8d92-e161fd4367d0": {
+  "name": "Donkey Kick",
+  "style": "gen",
+  "src": "gen/pairs/p-v-up_donkey-kick.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "9f96893c-2fcd-59e6-8c2c-3dd9f59d0b6d": {
+  "name": "Pendlay Row",
+  "style": "gen",
+  "src": "gen/pairs/p-pendlay-row_diamond-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "94",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5d57e6a7-1518-59a1-8583-9db46ae8ae51": {
+  "name": "Diamond Push-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-pendlay-row_diamond-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "58",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c59f0eb9-153f-53f6-8fc0-9b949b101b5f": {
+  "name": "Renegade Row",
+  "style": "gen",
+  "src": "gen/pairs/p-renegade-row_jefferson-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "122",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "65471daf-6442-51d9-90b2-fc04239f50fd": {
+  "name": "Jefferson Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-renegade-row_jefferson-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "190",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b6b7b177-c006-56a3-a884-ba6ddaff1cf8": {
+  "name": "Waiter Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-waiter-curl_step-down.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "62",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "05517cf1-b9b1-5416-8642-a388f1838364": {
+  "name": "Step-Down",
+  "style": "gen",
+  "src": "gen/pairs/p-waiter-curl_step-down.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "96",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7301fbae-63d5-574b-b1ab-452c319ee99f": {
+  "name": "Suitcase Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-suitcase-deadlift_hollow-hold.mp4",
+  "side": "L",
+  "env": {
+   "T0": "44",
+   "T1": "200",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4b075b9a-c237-5a90-a597-6d4ab0023d30": {
+  "name": "Hollow Hold",
+  "style": "gen",
+  "src": "gen/pairs/p-suitcase-deadlift_hollow-hold.mp4",
+  "side": "R",
+  "env": {
+   "T0": "50",
+   "T1": "108",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a0589484-4365-5d28-a99f-c503ecbd8610": {
+  "name": "Shrimp Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-hindu-push-up_shrimp-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }

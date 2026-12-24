@@ -151,7 +151,10 @@ Deno.test('every other name leads to a clip the build has, and to one exercise o
     }
   }
   // Near matches stay apart.
-  assertEquals(findClipId({ name: 'Jefferson Curl' }, () => false, index), null);
+  const jeffersonCurl = findClipId({ name: 'Jefferson Curl' }, () => false, index);
+  assertEquals(names[jeffersonCurl!], 'Jefferson Curl');
+  assert(findClipId({ name: 'Jefferson Squat' }, () => false, index) !== jeffersonCurl, 'the squat has its own clip or none');
+  assertEquals(findClipId({ name: 'Curtsy Lunge' }, () => false, index), null);
   assertEquals(findClipId({ name: 'Romanian Deadlift (Smith Machine)' }, () => false, index), null);
 });
 
@@ -206,6 +209,21 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
     'Wide Grip Seated Row': ['Seated Cable Row - Bar Wide Grip', 'Wide Grip Seated Cable Row'],
     'Single Leg Press': ['Single Leg Leg Press'],
     'Pull Up (Assisted)': ['Assisted Pull Up (Machine)', 'Machine Assisted Pull Up'],
+    'Shrimp Squat': ['Bodyweight Shrimp Squat'],
+    'Hollow Hold': ['Hollow Body Hold', 'Hollow Body'],
+    'Suitcase Deadlift': ['Kettlebell Suitcase Deadlift'],
+    'Step-Down': ['Forward Step-Down', 'Box Step-Down', 'Heel Tap Step-Down'],
+    'Waiter Curl': ["Waiter's Curl", 'Dumbbell Waiter Curl'],
+    'Jefferson Curl': ['Dumbbell Jefferson Curl', 'Weighted Jefferson Curl'],
+    'Renegade Row': ['Dumbbell Renegade Row', 'Plank Row', 'Dumbbell Plank Row'],
+    'Diamond Push-Up': ['Diamond Pushup', 'Triangle Push-Up'],
+    'Pendlay Row': ['Barbell Pendlay Row', 'Pendlay Row (Barbell)'],
+    'Donkey Kick': ['Glute Donkey Kick', 'Quadruped Donkey Kick'],
+    'V-Up': ['Jackknife V-Up', 'Vup'],
+    'Copenhagen Plank': ['Copenhagen Side Plank', 'Copenhagen Adduction'],
+    'Single-Leg Calf Raise': ['Bodyweight Single-Leg Calf Raise', 'One-Leg Calf Raise'],
+    'Medicine Ball Thruster': ['Medicine Ball Squat Press', 'Med Ball Thruster'],
+    'Archer Push-Up': ['Archer Pushup'],
     'Tibialis Raise': ['Wall Tibialis Raise', 'Tib Raise'],
     'Dumbbell Front Squat': ['Front Squat (Dumbbell)'],
     'Lateral Band Walk': ['Banded Lateral Walk', 'Band Lateral Walk', 'Resistance Band Lateral Walk'],
