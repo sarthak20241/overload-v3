@@ -971,6 +971,11 @@ Deno.test("a volume is a weight only for a drink: 100 ml of ice cream is about 5
   assertEquals(servingSize("1 scoop (100 ml, 55 g)", "Vanilla ice cream"), 55);
 });
 
+Deno.test("what a drink is made from is not a drink: a cup of tea is 240 g, its leaves are not", () => {
+  for (const food of ["Chai masala", "Everest tea masala", "Tea bags", "Green tea leaves", "Coffee beans", "Lemonade mix", "Instant coffee", "Nescafe instant coffee granules", "Cold coffee premix", "Oat milk powder"]) assertEquals(servingSize("1 cup (240 ml)", food), null, food);
+  for (const food of ["Masala chai", "Masala tea", "Mixed fruit juice", "Oat milk", "Green tea", "Instant coffee latte"]) assertEquals(servingSize("1 cup (240 ml)", food), 240, food);
+});
+
 Deno.test("a fraction is read whole, never by its bottom number", () => {
   assertEquals(servingSize("1 cookie (1/2 oz)"), 14.2);
   assertEquals(servingSize("1 bar (1 1/2 oz)"), 42.5);

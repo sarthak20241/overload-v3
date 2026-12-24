@@ -488,8 +488,9 @@ const VOLUME_UNITS: Array<[RegExp, number]> = [
 /** Foods where 1 ml is about 1 g. */
 const DRINK =
   /\b(?:coffee|latte|cappuccino|mocha|espresso|americano|macchiato|cortado|flat white|cold brew|frapp\w*|tea|chai|matcha|cocoa|hot chocolate|milk|\w*shakes?(?! shack)|smoothies?|juices?|nectar|sodas?|colas?|coke|pepsi|sprite|fanta|lemonade|drinks?|beverages?|refreshers?|water(?! chestnut)|lassi|buttermilk|chaas|sharbat|kombucha|beer(?![- ]batter)|lager|wine|cider)\b/gi;
-/** ... and foods named after a drink that are not one: ice cream is half air. */
-const NOT_A_DRINK = /\b(?:ice[- ]?cream|gelato|kulfi|sorbet|frozen|powder|syrup|condensed(?: milk)?|concentrate|creamer|cakes?|pudding|yogh?urt|(?<!hot |drinking )chocolates?|biscuits?|cookies?|bread|buns?|toast)\b/gi;
+/** ... and foods named after a drink that are not one: ice cream is half air,
+ *  and tea leaves or a drink mix are dry (their cup is the drink they make). */
+const NOT_A_DRINK = /\b(?:instant (?:coffee|tea)|masala|bags?|leaves|beans?|granules|(?:pre)?mix|ice[- ]?cream|gelato|kulfi|sorbet|frozen|powder|syrup|condensed(?: milk)?|concentrate|creamer|cakes?|pudding|yogh?urt|(?<!hot |drinking )chocolates?|biscuits?|cookies?|bread|buns?|toast)\b/gi;
 /** The last food word says what it is: a "cookies and cream milkshake" is a
  *  drink, a "coffee ice cream" is not. What comes "with" it does not count: a
  *  latte with vanilla syrup is a drink, porridge with milk is not. */
