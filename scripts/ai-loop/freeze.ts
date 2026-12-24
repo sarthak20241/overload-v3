@@ -60,7 +60,8 @@ function savedZone(user: string): Promise<string | null> {
   return zones.get(user)!;
 }
 
-export async function freeze(r: TraceRow, realUser: string, person: string, truth: TrueTalk | undefined, lines: JudgedLine[], before: ServedItem[], mark: JudgedMessage, o: { role: "fault" | "control"; issues: string[] }): Promise<ReplayCase | null> {
+/** The case, or why there is none. */
+export async function freeze(r: TraceRow, realUser: string, person: string, truth: TrueTalk | undefined, lines: JudgedLine[], before: ServedItem[], mark: JudgedMessage, o: { role: "fault" | "control"; issues: string[]; /** Only to see what the model read first, before any label. */ look?: boolean }): Promise<ReplayCase | string> {
   const mid = midOf(r.id);
   const q = r.request ?? {};
   const memory = await memoryAt(realUser, r.created_at);
@@ -71,6 +72,8 @@ export async function freeze(r: TraceRow, realUser: string, person: string, trut
     const i = s.input as { name?: string; brand?: string | null };
     const res = s.result as { kcal?: number } | null;
     const hit = i?.name && res?.kcal ? (await rpc("precise_cache_candidates", { p_query: i.name, p_embedding: null, lim: 3 })).find((c) => nameKey(String(c.display_name)) === nameKey(i.name!)) : null;
+    // The trace keeps a label's calories, not the rest. Without its row the replay would say "no label found".
+    if (res?.kcal && !hit && !o.look) return "the web label it used was not saved";
     if (i?.name) labels.push({ asked: i.name, row: hit ? { ...hit, kcal: res!.kcal } : null });
   }
   const hour = typeof q.local_hour === "number" ? q.local_hour : null;
@@ -88,7 +91,7 @@ export async function freeze(r: TraceRow, realUser: string, person: string, trut
   // that answer, an agent has to read the new one.
   const want = { kind: foods.length ? "log" as const : "reply" as const, foods, total };
   const first = gradeCase({ want }, { kind: r.served?.items?.length ? "log" : "reply", items: r.served?.items ?? [] }, before.length > 0);
-  if (o.role === "control" && first.length) return null;
+  if (o.role === "control" && first.length) return "a good answer that our own check would fail";
   // For a corrected card the reader also needs the true numbers of the whole talk.
   const facts = before.length ? (truth?.foods ?? []).filter((f) => f.in_final && f.kcal.low !== null && f.kcal.high !== null).map((f) => `${f.food} ${Math.round(f.kcal.low!)} to ${Math.round(f.kcal.high!)} kcal`) : [];
   const good = [truth?.right_reply, facts.length ? `True foods of this talk: ${facts.join("; ")}.` : null].filter(Boolean).join(" ") || null;

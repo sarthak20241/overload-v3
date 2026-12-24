@@ -244,8 +244,8 @@ async function causePacks(r: Round, j: C.Judged, bad: string[]): Promise<unknown
   const modelSaw = async (t: Trace, mark: C.JudgedMessage, lines: C.JudgedLine[]): Promise<unknown> => {
     const before = C.cardBefore(list, t);
     if (!before || "photo" in (t.request ?? {}) || cannotReplay(t, undefined, [], before)?.includes("no answer")) return null;
-    const c = await freeze(t, realId(t.user_id), t.user_id, undefined, lines, before, mark, { role: "fault", issues: [] });
-    return c ? JSON.parse((await dryCase(c)).user || "null") : null;
+    const c = await freeze(t, realId(t.user_id), t.user_id, undefined, lines, before, mark, { role: "fault", issues: [], look: true });
+    return typeof c === "string" ? null : JSON.parse((await dryCase(c)).user || "null");
   };
   const items = await pool(bad, async (mid) => {
     const t = list.find((x) => C.midOf(x.id) === mid)!;
@@ -323,10 +323,11 @@ async function makeCases(r: Round, j: C.Judged): Promise<{ faults: number; contr
   const step = Math.max(1, Math.floor(good.length / (want * 1.5)));
   for (let i = 0; i < good.length && out.controls < want; i += step) if (add(good[i], "control")) out.controls++;
   const made = await pool(jobs, (x) => freeze(x.t, realId(x.t.user_id), x.t.user_id, truth.get(x.mark.sid), x.lines, x.before, x.mark, { role: x.role, issues: m.issues.filter((i) => i.seen.some((s) => s.mid === x.mark.mid)).map((i) => i.id) }));
-  const fresh = made.filter((x) => x !== null);
+  const fresh = made.filter((x) => typeof x !== "string");
+  made.forEach((x, i) => { if (typeof x === "string" && jobs[i].role === "fault") { out.no[x] = (out.no[x] ?? 0) + 1; out.faults--; } });
   C.placeCases(m.cases, fresh);
   m.cases.push(...fresh);
-  out.controls = made.filter((x) => x?.role === "control").length;
+  out.controls = fresh.filter((x) => x.role === "control").length;
   return out;
 }
 
@@ -399,7 +400,7 @@ switch (cmd) {
     // People edit their diary later, so the first picture of it is the true one.
     const was = new Map(m.cases.map((c) => [c.id, c.memory]));
     m.cases = []; m.runs = [];
-    for (const r of m.state.rounds.filter((x) => x.stage === "done")) { const f = await makeCases(r, readJson(`${roundDir(r.id)}/judged.json`)); say(`${r.id}: ${f.faults} bad answers, ${f.controls} good answers`); }
+    for (const r of m.state.rounds.filter((x) => x.stage === "done")) { const f = await makeCases(r, readJson(`${roundDir(r.id)}/judged.json`)); say(`${r.id}: ${f.faults} bad answers, ${f.controls} good answers${Object.entries(f.no).map(([why, n]) => `\n  ${n} left out: ${why}`).join("")}`); }
     for (const c of m.cases) c.memory = was.get(c.id) ?? c.memory;
     save(m);
     say(`The old cases and runs are in ${kept}`);
