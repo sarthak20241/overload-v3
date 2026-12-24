@@ -3,7 +3,7 @@
 // The dashboard's four card questions answered from one read: each answer must
 // match what its own query used to return.
 import { assertEquals } from 'jsr:@std/assert@1';
-import { dashboardCardsFilter, splitDashboardCards, type CardRow } from './dashboardCards.ts';
+import { dashboardCardsFilter, splitDashboardCards, type CardRow, isRetiredCard } from './dashboardCards.ts';
 
 const NOW = '2026-11-10T12:00:00.000Z'; // a Tuesday; the week starts 2026-11-09
 const DAY = '2026-11-10';
@@ -63,4 +63,9 @@ Deno.test('the bell counts pending cards put off with Later and not expired, any
 
 Deno.test('the read reaches back one week before the phone week, far enough for every pick', () => {
   assertEquals(dashboardCardsFilter(DAY, NOW), { sinceWeek: '2026-11-02', nowIso: NOW });
+});
+
+Deno.test("the old 'I am reading, not steering' card is never shown, other cards are", () => {
+  assertEquals(isRetiredCard("watching"), true);
+  assertEquals([isRetiredCard("weigh_in"), isRetiredCard(null)], [false, false]);
 });

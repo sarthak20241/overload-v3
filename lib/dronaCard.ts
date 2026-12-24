@@ -11,7 +11,7 @@ import { getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supab
 import { sendWithFreshTokenRetry } from '@/lib/authRetry';
 import { localDayISO } from '@/lib/dailySuggestion';
 import { pickCurrentCard, weekStartOf } from '@/lib/dronaRules';
-import { dashboardCardsFilter, splitDashboardCards } from '@/lib/dashboardCards';
+import { dashboardCardsFilter, isRetiredCard, splitDashboardCards } from '@/lib/dashboardCards';
 import { fetchShared, invalidate } from '@/lib/screenCache';
 import { invalidateProfile } from '@/lib/profileReads';
 
@@ -82,7 +82,7 @@ export function currentWeekStart(now: Date = new Date()): string {
 }
 
 const asCard = (row: any): SavedDronaCard | null =>
-  row && typeof row.id === 'string' && KINDS.includes(row.kind)
+  row && typeof row.id === 'string' && KINDS.includes(row.kind) && !isRetiredCard(row.topic)
     ? {
         id: row.id,
         week_start: String(row.week_start ?? ''),

@@ -2,7 +2,8 @@
  * When the app asks for a progress photo, and in which words.
  *
  *  goal     the before photo. Once for everyone who has no photo yet, with or without a
- *           plan, and once per new plan. Never twice in two weeks.
+ *           plan, and once per new plan. Never twice in two weeks. A new account sees it
+ *           as the first popup, right after the dashboard guide (PhotoAsk `first`).
  *  due      four weeks since the last one. Only for a person who has photos,
  *           and two times at most until they add another.
  *  weigh-in one line after a weigh-in, every two weeks at most, and three times
