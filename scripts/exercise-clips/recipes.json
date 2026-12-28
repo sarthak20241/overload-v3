@@ -4384,5 +4384,113 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "0aac5325-a5b6-4701-9d22-e975f6915517": {
+  "name": "Handstand Push-Ups",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_handstand-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ccb004f2-d4e1-475a-ac5f-69d56d482126": {
+  "name": "Two-Arm Kettlebell Row",
+  "style": "gen",
+  "src": "gen/pairs/p-handstand-push-up_two-arm-kb-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "80",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "dc8453e3-6c4b-4c1f-8d07-6481baab255b": {
+  "name": "Cocoons",
+  "style": "gen",
+  "src": "gen/pairs/p-cocoons_bench-back-extension.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cdd9e266-f7d5-4abf-a888-f457e86ca766": {
+  "name": "Hyperextensions With No Hyperextension Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-cocoons_bench-back-extension.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "49",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "670bff7a-5848-461e-8599-b9fcd652a7f6": {
+  "name": "Reverse Plate Curls",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-plate-curl_dumbbell-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "82",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0d376292-d952-4db4-9f33-ffc972b63e6a": {
+  "name": "Dumbbell Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-plate-curl_dumbbell-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "3",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e710f343-2df9-4280-942a-77c2fbe29568": {
+  "name": "Deficit Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-deficit-deadlift_handstand-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "112",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7b02f0af-a798-41c4-bc50-3751578c4791": {
+  "name": "Dumbbell One-Arm Shoulder Press",
+  "style": "gen",
+  "src": "gen/pairs/p-db-one-arm-press_board-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "114",
+   "T1": "182",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "604a6eba-56ce-4700-aaaf-ac43251964e5": {
+  "name": "Board Press",
+  "style": "gen",
+  "src": "gen/pairs/p-db-one-arm-press_board-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "106",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
