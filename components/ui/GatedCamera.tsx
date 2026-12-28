@@ -7,6 +7,7 @@ import { useLayoutEffect, useState, type ComponentProps } from 'react';
 import { Platform } from 'react-native';
 import { Camera, type CameraDevice } from 'react-native-vision-camera';
 
+import { crashStep } from '@/lib/analytics';
 import { createCameraGate, type CameraGate } from '@/lib/cameraGate';
 
 export function useCameraGate(): CameraGate {
@@ -27,11 +28,11 @@ export function GatedCamera({ gate, device, isActive, ...rest }: Props) {
       {...rest}
       device={device}
       isActive={isActive}
-      onConfigured={gate.configured}
-      onStarted={gate.started}
-      onStopped={gate.stopped}
-      onInterruptionStarted={() => gate.interrupted(true)}
-      onInterruptionEnded={() => gate.interrupted(false)}
+      onConfigured={() => { crashStep('Camera: connected'); gate.configured(); }}
+      onStarted={() => { crashStep('Camera: running'); gate.started(); }}
+      onStopped={() => { crashStep('Camera: stopped'); gate.stopped(); }}
+      onInterruptionStarted={() => { crashStep('Camera: interrupted'); gate.interrupted(true); }}
+      onInterruptionEnded={() => { crashStep('Camera: interruption over'); gate.interrupted(false); }}
     />
   );
 }
