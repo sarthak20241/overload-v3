@@ -21,7 +21,7 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { Portal } from '@/components/ui/Portal';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
-import { track } from '@/lib/analytics';
+import { crashStep, track } from '@/lib/analytics';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { haptics } from '@/lib/haptics';
 import { lastOfPose, nextTimer, POSE_LABEL, POSES, type Pose, type ProgressPhoto } from '@/lib/progressPhotos';
@@ -89,6 +89,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
     try {
       if (!(await gate.whenReady())) throw new Error('camera not running');
       if (!mounted.current) return;
+      crashStep('Camera: taking a photo');
       give(await cameraShot(await output.capturePhoto({ flashMode: 'off' }, {})));
       haptics.success();
     } catch {

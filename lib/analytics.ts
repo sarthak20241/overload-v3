@@ -51,6 +51,9 @@ export const posthog = KEY
         captureLog: true,
         captureNetworkTelemetry: true,
       },
+      // Works only while "Enable exception autocapture" is on in the PostHog
+      // project (Settings, Error tracking). It was off until 2026-12-28, so no
+      // native crash was ever reported before that day.
       errorTracking: {
         autocapture: {
           uncaughtExceptions: true,
@@ -513,6 +516,20 @@ export function track(event: AnalyticsEvent, props?: AnalyticsProps): void {
   } catch {
     // Analytics must never break a workout.
   }
+  crashStep(event);
+}
+
+/**
+ * One line in the "what happened just before" list that PostHog attaches to a
+ * crash or error report, native crashes too. Screens and product events add
+ * theirs by themselves; call this for a step with no event of its own (the
+ * camera starting, say). It sends nothing until something breaks. No personal
+ * text here: say what the app did, not what the person wrote.
+ */
+export function crashStep(message: string, props?: AnalyticsProps): void {
+  try {
+    posthog?.addExceptionStep(message, clean(props));
+  } catch {}
 }
 
 /** Send a screen view. Called by AnalyticsBridge on every route change. */
@@ -520,6 +537,7 @@ export function screen(name: string, props?: AnalyticsProps): void {
   try {
     posthog?.screen(name, clean(props));
   } catch {}
+  crashStep(`Screen: ${name}`);
 }
 
 /**
@@ -559,6 +577,14 @@ export function resetAnalytics(): void {
   try {
     posthog?.reset();
   } catch {}
+  // reset() keeps the crash steps, and they belong to the person who left. The
+  // SDK has no public call to clear them (4.87.3), and its native copy cannot be
+  // cleared from here, so the line below marks where the next person begins.
+  try {
+    (posthog as unknown as { _errorTracking?: { clearExceptionSteps?: () => void } } | null)
+      ?._errorTracking?.clearExceptionSteps?.();
+  } catch {}
+  crashStep('Signed out: any step before this is from the account before');
   // reset() wipes super properties; which OTA the phone runs is still true.
   registerOtaProps();
 }

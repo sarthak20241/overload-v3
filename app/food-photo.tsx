@@ -47,7 +47,7 @@ import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { haptics } from '@/lib/haptics';
 import * as Application from 'expo-application';
-import { getFlagVariant, track } from '@/lib/analytics';
+import { crashStep, getFlagVariant, track } from '@/lib/analytics';
 import {
   FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, PHOTO_KEPT_NOTICE,
   PHOTO_NOTE_CHIPS, PHOTO_NOTE_MAX, noteHasChip, photoFrameAspect, photoLoggingAllowed,
@@ -147,6 +147,7 @@ export default function FoodPhotoScreen() {
       // fails for any reason, the photo is taken again without it.
       let withDepth = false;
       try { withDepth = photoOutput.supportsDepthDataDelivery === true; } catch { withDepth = false; }
+      crashStep('Camera: taking a photo', { angle: shotsRef.current.length + 1, depth: withDepth });
       const photo = withDepth
         ? await photoOutput.capturePhoto({ flashMode: 'off', enableDepthData: true }, {})
           .catch(() => photoOutput.capturePhoto({ flashMode: 'off' }, {}))
