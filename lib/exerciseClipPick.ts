@@ -263,6 +263,8 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Hyperextensions With No Hyperextension Bench': ['Bench Back Extension'],
   'Deficit Deadlift': ['Barbell Deficit Deadlift'],
   'Dumbbell One-Arm Shoulder Press': ['Single-Arm Dumbbell Shoulder Press', 'One-Arm Dumbbell Shoulder Press'],
+  'Alternating Renegade Row': ['Kettlebell Renegade Row'],
+  'Pallof Press With Rotation': ['Pallof Press with Twist'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry', 'Farmers Walk'],
   // The names Strong and Hevy write, which come in with an import: "Lateral Raise (Dumbbell)".
   'Lat Pulldown': ['Lat Pulldown (Cable)'],
