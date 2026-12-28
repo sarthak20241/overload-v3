@@ -4492,5 +4492,53 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "4a3901d0-7f03-4e3b-b2b5-299981577906": {
+  "name": "Straight Bar Bench Mid Rows",
+  "style": "gen",
+  "src": "gen/pairs/p-bench-mid-row_split-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ec7ce598-f248-459e-bef9-818179f8d312": {
+  "name": "Split Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-bench-mid-row_split-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "78",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "634dc46f-7307-4527-8da5-cf8ad5938230": {
+  "name": "Alternating Renegade Row",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-renegade-row_pallof-rotation.mp4",
+  "side": "L",
+  "env": {
+   "T0": "112",
+   "T1": "162",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e12cf46d-2849-4854-bdfb-abd607818384": {
+  "name": "Pallof Press With Rotation",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_pallof-rotation.mp4",
+  "side": "R",
+  "env": {
+   "T0": "30",
+   "T1": "150",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }

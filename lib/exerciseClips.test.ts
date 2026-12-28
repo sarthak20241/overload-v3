@@ -209,6 +209,8 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
     'Wide Grip Seated Row': ['Seated Cable Row - Bar Wide Grip', 'Wide Grip Seated Cable Row'],
     'Single Leg Press': ['Single Leg Leg Press'],
     'Pull Up (Assisted)': ['Assisted Pull Up (Machine)', 'Machine Assisted Pull Up'],
+    'Pallof Press With Rotation': ['Pallof Press with Twist'],
+    'Alternating Renegade Row': ['Kettlebell Renegade Row'],
     'Dumbbell One-Arm Shoulder Press': ['Single-Arm Dumbbell Shoulder Press', 'One-Arm Dumbbell Shoulder Press'],
     'Deficit Deadlift': ['Barbell Deficit Deadlift'],
     'Hyperextensions With No Hyperextension Bench': ['Bench Back Extension'],
