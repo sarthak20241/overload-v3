@@ -577,6 +577,14 @@ export function resetAnalytics(): void {
   try {
     posthog?.reset();
   } catch {}
+  // reset() keeps the crash steps, and they belong to the person who left. The
+  // SDK has no public call to clear them (4.87.3), and its native copy cannot be
+  // cleared from here, so the line below marks where the next person begins.
+  try {
+    (posthog as unknown as { _errorTracking?: { clearExceptionSteps?: () => void } } | null)
+      ?._errorTracking?.clearExceptionSteps?.();
+  } catch {}
+  crashStep('Signed out: any step before this is from the account before');
   // reset() wipes super properties; which OTA the phone runs is still true.
   registerOtaProps();
 }
