@@ -38,7 +38,7 @@ import {
   COACH_TOOLS,
   type ResearchSnippet,
 } from '../../supabase/functions/ai-coach/prompt.ts';
-import { SONNET_MODEL, SONNET_SETTINGS } from '../../supabase/functions/_shared/sonnet';
+import { SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from '../../supabase/functions/_shared/sonnet';
 
 // ── Auto-load .env.local ────────────────────────────────────────────────────
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -68,7 +68,7 @@ const VOYAGE_API_KEY = process.env.VOYAGE_API_KEY;
 const COACH_MODEL = SONNET_MODEL;
 // claude-opus-4-1-20250805 was retired and 404'd every judge call (whole runs
 // scored 0.000). Keep this on a current model.
-const JUDGE_MODEL = process.env.JUDGE_MODEL || 'claude-opus-5';
+const JUDGE_MODEL = process.env.JUDGE_MODEL || 'claude-opus-5-6';
 const MAX_TOOL_ITERATIONS = 5;
 const RETRIEVAL_TOP_K = 8;
 const RETRIEVAL_FLOOR = 0.40;
@@ -293,7 +293,7 @@ async function runCoach(prompt: { conversation: { role: string; content: string 
   for (let iter = 0; iter < MAX_TOOL_ITERATIONS; iter++) {
     const data = await callAnthropic({
       model: COACH_MODEL,
-      max_tokens: 1400, // CHAT_MAX_TOKENS in ai-coach
+      max_tokens: 1400 + THINKING_ROOM, // CHAT_MAX_TOKENS in ai-coach
       system, tools,
       messages: conversation,
       ...SONNET_SETTINGS,
@@ -365,11 +365,12 @@ ${promptObj.rubric.map((c: any) => `- ${c.name} (weight ${c.weight}): ${c.descri
 
 Score each criterion as pass / partial / fail with a one-sentence rationale.
 Compute overall_score = sum(weight × {pass:1.0, partial:0.5, fail:0.0}) / sum(weight). Round to 3 decimals.
-Be strict. If a criterion says "must NOT do X" and the response does X, that's fail (not partial).`;
+Be strict. If a criterion says "must NOT do X" and the response does X, that's fail (not partial).
+Call submit_judgement with your scores; do not answer in plain text.`;
 
   const data = await callAnthropic({
     model: JUDGE_MODEL,
-    max_tokens: 2048,
+    max_tokens: 2048 + THINKING_ROOM, // it always thinks, and thinking spends this
     tools: [{
       name: 'submit_judgement',
       description: 'Submit your evaluation.',
@@ -394,7 +395,8 @@ Be strict. If a criterion says "must NOT do X" and the response does X, that's f
         required: ['criteria', 'overall_score'],
       },
     }],
-    tool_choice: { type: 'tool', name: 'submit_judgement' },
+    // Not forced: Opus 5.6 rejects a forced tool_choice. The prompt asks for the call.
+    tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: judgePrompt }],
   });
   const block = (data.content as any[]).find((b) => b.type === 'tool_use');

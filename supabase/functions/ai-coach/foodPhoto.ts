@@ -23,7 +23,7 @@
 //
 // The request is a shape every current model takes, so the model can be
 // switched by measurement (FOOD_PHOTO_MODEL): structured output through
-// output_config.format, no forced tool_choice (Sonnet 5.5 rejects it), no
+// output_config.format, no forced tool_choice (Sonnet rejects it), no
 // thinking or sampling fields.
 //
 // The base64 never leaves this file except inside the model request: not in a
@@ -31,6 +31,7 @@
 //
 // No Deno globals and no IO except the injected fetch in readFoodPhoto.
 
+import { thinkingRoom } from "../_shared/sonnet.ts";
 import { assumedAmount } from "./recipe.ts";
 import { geminiBackoff, type GeminiBackoff, type GeminiGate, photoTokenEstimate } from "./geminiBudget.ts";
 
@@ -41,6 +42,13 @@ export type FoodPhotoMode = "off" | "on";
 /** FOOD_PHOTO: anything but "on" is off. */
 export function parseFoodPhotoMode(raw: string | undefined): FoodPhotoMode {
   return raw?.trim().toLowerCase() === "on" ? "on" : "off";
+}
+
+/** FOOD_PHOTO_ONE: a photo message is answered by the one food agent
+ *  (foodOne.ts), like a typed one. On by default; "off" sends photos back to
+ *  the parse, with no deploy. */
+export function photoOneOn(raw: string | undefined): boolean {
+  return (raw ?? "").trim().toLowerCase() !== "off";
 }
 
 /** FOOD_PHOTO_WEB: look a photo's branded foods up on the web. On by default;
@@ -67,7 +75,7 @@ export const CLIENT_CAP_FOOD_PHOTO = "food_photo";
 /** The models the photo read may run on (FOOD_PHOTO_MODEL). Every one gets
  *  the same instructions, images and JSON form; scripts/food-photo-eval
  *  compares them on weighed dishes. */
-export const FOOD_PHOTO_MODELS = ["gemini-3.1-flash-lite", "claude-haiku-5-5", "claude-sonnet-5-5"] as const;
+export const FOOD_PHOTO_MODELS = ["gemini-3.1-flash-lite", "claude-haiku-5-5", "claude-sonnet-5-6"] as const;
 /** Gemini 3.1 Flash-Lite (owner decision 2026-11-28). On 40 weighed
  *  Nutrition5k dishes it read weight with a 15% median error against Haiku's
  *  36%, end-to-end calories 25% against 37%, at the same $0.0012 per photo
@@ -370,7 +378,7 @@ export function buildPhotoPayload(
   return {
     model,
     // Thinking tokens count against this. A read is a few hundred tokens.
-    max_tokens: opts.maxTokens ?? 6000,
+    max_tokens: (opts.maxTokens ?? 6000) + thinkingRoom(model),
     system: PHOTO_SYSTEM,
     output_config: {
       effort: opts.effort ?? "medium",
@@ -1058,6 +1066,38 @@ export function markPhotoLines<T extends PhotoLine>(lines: T[], read: PhotoRead,
     const assumption = [mark.text, line.assumption].filter(Boolean).join(" ").slice(0, ASSUMPTION_MAX).trim();
     return { ...line, assumption, confidence: capConfidence(line.confidence, mark.max) };
   });
+}
+
+/**
+ * markPhotoLines for a card that was on screen before the photo. A line that
+ * did not change since is not from this photo, and neither is a card line with
+ * a new name or amount, unless the photo shows that food: both keep their own
+ * note and confidence.
+ */
+export function markNewPhotoLines<T extends PhotoLine & { kcal: number }>(
+  lines: T[],
+  before: { food_name: string; grams: number; kcal?: number | null }[],
+  read: PhotoRead,
+  assumed: AssumedFat[],
+): T[] {
+  const left = [...before];
+  const isOld = lines.map((l) => {
+    const i = left.findIndex((b) => b.food_name === l.food_name && Math.abs(b.grams - l.grams) < 0.5 && Math.abs((b.kcal ?? 0) - l.kcal) < 1);
+    if (i < 0) return false;
+    left.splice(i, 1);
+    return true;
+  });
+  const inPhoto = [...read.items.map((i) => i.name), ...assumed.map((a) => a.name)];
+  lines.forEach((l, i) => {
+    if (isOld[i] || inPhoto.some((name) => overlap(l.food_name, name) > 0)) return;
+    const b = left.findIndex((x) => overlap(x.food_name, l.food_name) > 0);
+    if (b < 0) return;
+    left.splice(b, 1);
+    isOld[i] = true;
+  });
+  const marked = markPhotoLines(lines.filter((_, i) => !isOld[i]), read, assumed);
+  let n = 0;
+  return lines.map((l, i) => (isOld[i] ? l : marked[n++]));
 }
 
 const HIDDEN_SAID: Partial<Record<HiddenName, string>> = { dressing: "dressing", sugar: "sugar", cream: "cream", mayonnaise: "mayo" };

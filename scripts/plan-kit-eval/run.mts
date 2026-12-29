@@ -33,7 +33,7 @@ import { catalogFor, type CatalogRow } from "../../supabase/functions/ai-coach/p
 import { askedFor, kitFromWords, kitMissing } from "../../supabase/functions/_shared/exerciseKit.ts";
 import { runGeneratePlan, type TextCaller } from "../../supabase/functions/ai-coach/generatePlan.ts";
 import { phaseBuildPrompt, phaseBuildSeed } from "../../lib/phaseBuildPrompt.ts";
-import { requireTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../../supabase/functions/_shared/sonnet.ts";
+import { requireTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings, THINKING_ROOM, thinkingRoom } from "../../supabase/functions/_shared/sonnet.ts";
 
 const API_KEY = process.env.ANTHROPIC_API_KEY ?? "";
 const SB_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? "";
@@ -145,7 +145,7 @@ const call: TextCaller = async ({ system, messages, maxTokens, model, label }) =
   const m = model ?? SONNET_MODEL;
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers,
-    body: JSON.stringify({ model: m, max_tokens: maxTokens, system, messages, ...sonnetSettings(m) }),
+    body: JSON.stringify({ model: m, max_tokens: maxTokens + thinkingRoom(m), system, messages, ...sonnetSettings(m) }),
   });
   const json = await res.json() as { content?: { type: string; text?: string }[]; usage?: Record<string, number>; error?: unknown };
   if (!res.ok) throw new Error(`${label}: ${JSON.stringify(json.error).slice(0, 160)}`);
@@ -166,7 +166,7 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string; detail: st
   const pres = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST", headers,
     body: JSON.stringify({
-      model: SONNET_MODEL, max_tokens: 8000, system: prog.system, tools: prog.tools,
+      model: SONNET_MODEL, max_tokens: 8000 + THINKING_ROOM, system: prog.system, tools: prog.tools,
       messages: [{ role: "user", content: buildAnonProgramMessage(sane, TODAY) }, requireTool("generate_program")],
       ...SONNET_SETTINGS,
     }),

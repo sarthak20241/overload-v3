@@ -35,10 +35,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
+import { GatedCamera, useCameraGate } from '@/components/ui/GatedCamera';
 import { Icon } from '@/components/ui/Icon';
 import { PAGE_SHEET_RADIUS, PageSheet } from '@/components/ui/PageSheet';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
+import { useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 
 import { useReturnToDrona } from '@/hooks/useReturnToDrona';
 import { useTheme } from '@/hooks/useTheme';
@@ -46,7 +47,7 @@ import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { haptics } from '@/lib/haptics';
 import * as Application from 'expo-application';
-import { getFlagVariant, track } from '@/lib/analytics';
+import { crashStep, getFlagVariant, track } from '@/lib/analytics';
 import {
   FOOD_PHOTO_FLAG, PHOTO_MAX_IMAGES, PHOTO_KEPT_NOTICE,
   PHOTO_NOTE_CHIPS, PHOTO_NOTE_MAX, noteHasChip, photoFrameAspect, photoLoggingAllowed,
@@ -100,6 +101,7 @@ export default function FoodPhotoScreen() {
   const device = depthDevice ?? plainDevice;
   // About 12 MP: plenty for a 1568 px upload, and quick to take.
   const photoOutput = usePhotoOutput({ qualityPrioritization: 'balanced' });
+  const gate = useCameraGate();
 
   const [step, setStep] = useState<Step>('camera');
   const [shots, setShots] = useState<PhotoShot[]>([]);
@@ -138,10 +140,14 @@ export default function FoodPhotoScreen() {
     setProblem(null);
     haptics.tap();
     try {
+      // The camera of the second angle is a new one: a quick tap waits for it.
+      if (!(await gate.whenReady())) throw new Error('camera not running');
+      if (!mountedRef.current) return;
       // Depth rides along when this camera can deliver it. If that capture
       // fails for any reason, the photo is taken again without it.
       let withDepth = false;
       try { withDepth = photoOutput.supportsDepthDataDelivery === true; } catch { withDepth = false; }
+      crashStep('Camera: taking a photo', { angle: shotsRef.current.length + 1, depth: withDepth });
       const photo = withDepth
         ? await photoOutput.capturePhoto({ flashMode: 'off', enableDepthData: true }, {})
           .catch(() => photoOutput.capturePhoto({ flashMode: 'off' }, {}))
@@ -160,7 +166,7 @@ export default function FoodPhotoScreen() {
     } finally {
       setBusy(false);
     }
-  }, [busy, photoOutput]);
+  }, [busy, photoOutput, gate]);
 
   // When a build lacks the gallery picker, pickPhoto uses the system file picker.
   // Both select only the photo the user chooses, even when camera access is off.
@@ -276,7 +282,7 @@ export default function FoodPhotoScreen() {
       <View style={[styles.root, { backgroundColor: '#000' }]}>
         <StatusBar style="light" />
         {hasPermission && device ? (
-          <Camera style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem('The camera stopped. Close this and try again.')} />
+          <GatedCamera gate={gate} style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem('The camera stopped. Close this and try again.')} />
         ) : (
           <View style={styles.centered}>
             <Icon name={hasPermission ? 'camera-off' : 'camera'} size={28} color="#fff" />
@@ -357,7 +363,7 @@ export default function FoodPhotoScreen() {
               <View style={styles.sideBtn} />
             </View>
             {shots.length > 0 && (
-              <Pressable onPress={() => setStep('review')} hitSlop={8}>
+              <Pressable onPress={() => setStep('review')} disabled={busy} hitSlop={8}>
                 <Text style={styles.link}>Skip the second angle</Text>
               </Pressable>
             )}

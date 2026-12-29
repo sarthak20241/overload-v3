@@ -28,7 +28,7 @@
  * Runtime-agnostic like dronaMemory.ts: fetch and the writes are injected.
  */
 import { MEMORY_CATEGORIES, type MemoryCategory, type MemoryRow, NOTE_KINDS, type NoteKind, noteLine } from './dronaMemory.ts';
-import { SONNET_MODEL, sonnetSettings } from './sonnet.ts';
+import { SONNET_MODEL, sonnetSettings, thinkingRoom } from './sonnet.ts';
 
 export const REFLECT_MODEL = SONNET_MODEL;
 /** At most this many changes in one night for one person. */
@@ -272,8 +272,8 @@ export async function reflect(input: ReflectInput, deps: ReflectDeps): Promise<R
       headers: { 'x-api-key': deps.anthropicKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
         model: deps.model ?? REFLECT_MODEL,
-        max_tokens: 2000,
-        // Sonnet 5.5 refuses thinking 'disabled'; its lowest setting is between_tools.
+        max_tokens: 2000 + thinkingRoom(deps.model ?? REFLECT_MODEL),
+        // Sonnet refuses thinking 'disabled'; low effort is its least.
         ...((deps.model ?? REFLECT_MODEL) === SONNET_MODEL ? sonnetSettings(SONNET_MODEL) : { thinking: { type: 'disabled' } }),
         system: reflectSystem(input.today),
         tools: [SAVE_NOTE_TOOL, END_NOTE_TOOL],

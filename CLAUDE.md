@@ -87,6 +87,11 @@ EVAL_VIA_CLI=1 npx tsx scripts/day-change-eval/run.mts   # ON_DEMAND=1: chat tha
 # always exits 0. ADAPTER=live (below) is the run that measures today's code.
 npx tsx scripts/food-box-eval/run.mts            # TAG=correction  ONLY=id  WRITE_BASELINE=1
 # Thread usage per user, last 7 days (copy_lines, restore_card, index size): scripts/food-box-eval/thread-usage.sql
+# The learning loop: real food box messages -> true values -> judge -> cause -> issues + replay cases. `next` says
+# what to do now (code steps by itself, agent steps from scripts/ai-loop/briefs). Reads the live data only; what it
+# learned is outside the repo (~/.config/overload/loops/food). How it works and how to fix one issue: scripts/ai-loop/README.md
+deno run -A --node-modules-dir=none scripts/ai-loop/loop.ts next   # status, issues, issue I4, check, replay --dry
+deno test --allow-all --node-modules-dir=none scripts/ai-loop/core.test.ts # its rules: no talk cut in two, the judge tested with planted faults, a fixed issue that comes back, held-back cases, the gate
 # Today's food box code on each case, with the case's saved meals, memory and
 # diary. Reads the live catalog, writes nothing. Same CLI rule as above.
 EVAL_VIA_CLI=1 ADAPTER=live npx tsx scripts/food-box-eval/run.mts   # EVAL_CONCURRENCY=6  DEBUG_STEPS=1
@@ -162,6 +167,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_pr
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
+deno test --allow-all supabase/functions/_shared/claudeBackup.test.ts # Gemini answers when Claude is down, out of credit or busy, in every function that calls Claude (on by default, secret CLAUDE_BACKUP=off stops it; needs GEMINI_API_KEY on Google's paid tier): Claude is always asked first, a fault in our own request still shows; where Claude would search the web, Gemini searches with Exa (ai-coach/backupSearch.ts), not with Google, whose terms do not let us keep results; a reply that breaks half way goes on from the last whole word, Claude once more, then Gemini (healStream.ts)
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
 deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together
@@ -276,6 +282,7 @@ deno test --allow-all supabase/functions/_shared/foodPhotoKeep.test.ts # food ph
 deno test --allow-all supabase/functions/ai-coach/bodyLimit.test.ts # every request body read through a byte cap (7 MB, two photos fit): 413 past it, reading stops at the cap
 deno test --allow-all supabase/functions/ai-coach/geminiBudget.test.ts # Gemini's limits (free tier 15 RPM / 250K TPM / 500 RPD, 80% kept; GEMINI_RPM/TPM/RPD/LIMIT_SHARE): near one, Haiku reads; a 429 sets Google's wait
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/gemini_budget.check.ts # the shared Gemini counter on PGlite: counted before the call, day = midnight Pacific, a 429 wait stops all calls (not in CI)
+deno test --allow-all lib/cameraGate.test.ts # a photo is asked for only while the camera runs (too early closes the app on iPhone: the second meal angle); a camera that takes photos is components/ui/GatedCamera, never a bare Camera
 deno test --allow-all lib/foodPhoto.test.ts     # food box camera button: flag + store build + no card; 1568 px upload; the camera screen's hand-off; distance and frame size from a depth map; a gallery pick is one image, re-encoded so it arrives upright; the review step's quick notes (a tap writes into the note, a second tap takes it out) and the big photo's shape
 # Photo-read model comparison (FOOD_PHOTO_MODEL), API credit. Smoke cases only in
 # the repo; the weighed set lives outside it: CASES=<path>/cases.json. MODELS=, ONLY=, REPEAT=, EFFORT=, OUT=.
@@ -371,7 +378,7 @@ deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro
 deno test --allow-all lib/quickOffer.test.ts    # day 2 offer: opens on a visit the day after the first, 24 hours from the server start time, its one notification in the daytime and never before the offer can open, offer packages are Pro only
 deno test --allow-all --import-map=lib/offerNotice.test-import-map.json lib/offerNotice.test.ts # the price notification: only for an account that agreed to it, a no, a purchase or a sign-out wins over one still being set, never claimed when the phone did not take it
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: first visit only written down, opens once 18 hours later, an older app's 30 minutes unchanged, clients cannot reset it, account delete (not in CI)
-deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
+deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude/Grok/Muse connect screen: ChatGPT and Claude open our own page in their directory, Grok gets our link to paste, Muse gets a prompt to send (same text as overload-website app/muse/prompt.ts); which step is lit
 deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect product is never sold as Pro
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words
@@ -401,7 +408,7 @@ deno test --allow-all supabase/functions/ai-coach/sessionTime.test.ts # session 
 deno test --allow-all supabase/functions/ai-coach/freeGoalBuild.test.ts # one free goal plan per account: 1 build, 8 edit turns, a guest build spends it
 deno test --allow-all supabase/functions/ai-coach/regionRules.test.ts # FOOD_REGION_RULES: each region gets only its block, no rule lost, off = today
 deno test --allow-all supabase/functions/ai-coach/autoMode.test.ts # Auto food mode (FOOD_AUTO): a plain food never reaches the catalog or web, a branded one is looked up alone, a failed lookup is an estimate, each line has its own numbers_tier
-deno test --allow-all supabase/functions/ai-coach/foodOne.test.ts supabase/functions/ai-coach/foodOneBar.test.ts supabase/functions/ai-coach/foodOneApp.test.ts # the food box as ONE agent with tools (secret FOOD_ONE_AGENT: unset = nobody, on, or account ids with commas; .planning/food-one-agent-plan.md): a plain log is one Haiku call, the model gives a fact per 100 g or per piece and code multiplies, a failed check goes back to the model once and no number is changed, the mode (Quick / Auto / Precise) is one sentence and the tools are the same, a card edit moves one line and loses none, the rest of the app is ask_coach (or one plain read when FOOD_COACH is off), a failed run falls back to today's path
+deno test --allow-all supabase/functions/ai-coach/foodOne.test.ts supabase/functions/ai-coach/foodOneBar.test.ts supabase/functions/ai-coach/foodOneApp.test.ts # the food box as ONE agent with tools (secret FOOD_ONE_AGENT: unset = nobody, on, or account ids with commas; .planning/food-one-agent-plan.md): a plain log is one Haiku call, the model gives a fact per 100 g or per piece and code multiplies, a failed check goes back to the model once and no number is changed, the mode (Quick / Auto / Precise) is one sentence and the tools are the same, a card edit moves one line and loses none, the rest of the app is ask_coach (or one plain read when FOOD_COACH is off), a failed run falls back to today's path. A photo goes the same way: the vision read and the note go in apart (PHOTO_RULE), only new lines are marked as read from the photo; secret FOOD_PHOTO_ONE=off sends photos back to the parse
 # The same agent on 37 messages (doubt-*, piece-weight, sprite, other-meal: real mistakes of Dec 2026; weight-*: whose weight is it). DRY=1 = no model call (prompt sizes and the price of a run, about 1 cent). API credit, or EVAL_VIA_CLI=1 (one tool a turn). ONLY=id SHOW=1 REPEAT=3 (one try hides faults) HINT_MS=0 (no catalog hints)
 DRY=1 npx tsx scripts/food-one-eval/run.mts
 deno test --allow-all supabase/functions/ai-coach/typedWeight.test.ts # "2 slices (~50 g)": the typed weight sets the line's grams in every tier; no label chain on the user's own data

@@ -18,12 +18,13 @@ import type { AnthropicTool } from "./prompt.ts";
 import { ANON_GOAL_LABEL, EQUIPMENT_LIMIT_LINE, fenceData, type SanitizedIntake, type SanitizedProgram } from "./anonOnboarding.ts";
 import { DAY_NAMES } from "../_shared/fuelDays.ts";
 import { METRIC_KINDS } from "../_shared/phaseMetrics.ts";
+import { THINKING_ROOM } from "../_shared/sonnet.ts";
 import { normalizeWeekPattern } from "../_shared/weekPattern.ts";
 
 type Obj = Record<string, unknown>;
 
 /** A patch is a few lines; room for "shorter phases", which writes new ones. */
-export const PLAN_PATCH_MAX_TOKENS = 4000;
+export const PLAN_PATCH_MAX_TOKENS = 4000 + THINKING_ROOM;
 
 const num = (description?: string) => ({ type: "integer", ...(description ? { description } : {}) });
 const str = (description: string) => ({ type: "string", description });

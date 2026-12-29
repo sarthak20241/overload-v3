@@ -43,23 +43,31 @@ export function useProgressCloud(userId: string | null, photos: ProgressPhoto[])
   const [busy, setBusy] = useState(false);
   const [ai, setAi] = useState(false);
 
-  const run = useCallback(async (job: 'sync' | 'on' | 'off'): Promise<boolean> => {
-    if (!userId) return false;
+  const run = useCallback(async (job: 'sync' | 'on' | 'off', withAi = false): Promise<{ ok: boolean; ai: boolean }> => {
+    if (!userId) return { ok: false, ai: false };
     const cloud = photoCloud(supabase, userId);
     const book = bookFor(userId);
     if (job !== 'sync') setBusy(true);
+    let aiOn = false;
     try {
       if (job === 'off') { await book.turnOff(cloud); setOn(false); setAi(false); setFailed(0); }
-      else if (job === 'on') { setFailed((await book.turnOn(cloud)).failed); setOn(true); }
+      else if (job === 'on') {
+        setFailed((await book.turnOn(cloud)).failed);
+        setOn(true);
+        // Still busy, so no sync reads the old answer in between. The photos are up
+        // even when this write fails; the caller says so.
+        if (withAi) aiOn = await setPhotoAi(supabase, userId, true).then(() => true, () => false);
+        setAi(aiOn);
+      }
       else { const r = await book.sync(cloud); setOn(r.state === 'on'); setFailed(r.failed); setAi(r.state === 'on' && await readPhotoAi(supabase, userId)); }
       setKnown(true);
-      return true;
+      return { ok: true, ai: aiOn };
     } catch {
       if (job !== 'sync') {
         // The job can have stopped halfway: ask the server what is true now.
         await cloud.state().then((s) => setOn(s === 'on'), () => {});
       }
-      return false;
+      return { ok: false, ai: false };
     } finally {
       if (job !== 'sync') setBusy(false);
     }
@@ -89,5 +97,10 @@ export function useProgressCloud(userId: string | null, photos: ProgressPhoto[])
     try { await setPhotoAi(supabase, userId, v); return true; } catch { setAi(!v); return false; }
   };
 
-  return { offered, on, known, failed, busy, ai, changeAi, turnOn: () => run('on'), turnOff: () => run('off') };
+  return {
+    offered, on, known, failed, busy, ai, changeAi,
+    /** `withAi`: the person also said yes to their own AI, in the same question. */
+    turnOn: (withAi: boolean) => run('on', withAi),
+    turnOff: async () => (await run('off')).ok,
+  };
 }

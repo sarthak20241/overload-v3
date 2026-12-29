@@ -17,7 +17,7 @@
 import type { DronaFacts } from './dronaCards.ts';
 import { completeFood, type DietFacts } from './dronaCalories.ts';
 import { dowOfISO, fuelDayText, fuelOn, normalizeFuelDays } from './fuelDays.ts';
-import { SONNET_MODEL, sonnetSettings } from './sonnet.ts';
+import { SONNET_MODEL, sonnetSettings, thinkingRoom } from './sonnet.ts';
 
 export const DRONA_CARD_MODEL = SONNET_MODEL;
 const TIMEOUT_MS = 25_000;
@@ -161,12 +161,12 @@ export async function askCaloriesModel(
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model,
-        max_tokens: MAX_TOKENS,
+        max_tokens: MAX_TOKENS + thinkingRoom(model),
         system: CALORIE_SYSTEM,
         tools: CALORIE_TOOLS,
-        // Not forced: Sonnet 5.5 rejects tool_choice "any". The system prompt
+        // Not forced: Sonnet rejects tool_choice "any". The system prompt
         // asks for exactly one tool call, and no call already reads as a hold.
-        // No thinking, as under Sonnet 4.6: the app waits on this call for at
+        // Low effort, the least thinking there is: the app waits on this call for at
         // most 10s (lib/dronaCard.ts) when it asks for the week's card.
         ...sonnetSettings(model),
         messages: [{ role: 'user', content: caloriePrompt(pack) }],

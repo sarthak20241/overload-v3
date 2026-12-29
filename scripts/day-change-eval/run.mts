@@ -32,7 +32,7 @@
 import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai-coach/prompt.ts";
 import { OnDemandLoader } from "../../supabase/functions/ai-coach/onDemandTools.ts";
 import { leanUserContext, readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
-import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 import { coachTopicContext, todayEditTopic } from "../../lib/coachTopic.ts";
 import { replanTopic } from "../../lib/stillOpen.ts";
 import { isYoga, isYogaSearch, YOGA_POSES, YOGA_SEARCH_NOTE } from "../../supabase/functions/_shared/yogaPoses.ts";
@@ -326,7 +326,7 @@ async function call(system: unknown, tools: unknown[], messages: unknown[]): Pro
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({ model: SONNET_MODEL, max_tokens: 4096, system, tools, messages, ...SONNET_SETTINGS }),
+      body: JSON.stringify({ model: SONNET_MODEL, max_tokens: 4096 + THINKING_ROOM, system, tools, messages, ...SONNET_SETTINGS }),
     });
     if ((res.status === 429 || res.status >= 500) && attempt < 4) { await new Promise((r) => setTimeout(r, 4000 * (attempt + 1))); continue; }
     const body = await res.json() as { content?: Block[] };

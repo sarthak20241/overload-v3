@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
 import { leanUserContext } from "../../supabase/functions/ai-coach/userContextLean.ts";
-import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 
 const MODEL = SONNET_MODEL;
 const VIA_CLI = process.env.EVAL_VIA_CLI === "1";
@@ -171,7 +171,7 @@ async function turnViaApi(system: unknown, tools: unknown[], message: string): P
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: MODEL, max_tokens: 2048, system, tools, messages: [{ role: "user", content: message }], ...SONNET_SETTINGS }),
+    body: JSON.stringify({ model: MODEL, max_tokens: 2048 + THINKING_ROOM, system, tools, messages: [{ role: "user", content: message }], ...SONNET_SETTINGS }),
   });
   const body = await res.json() as { content?: { type: string; name?: string; text?: string; input?: Record<string, unknown> }[] };
   if (!body.content) throw new Error(`API: ${JSON.stringify(body).slice(0, 300)}`);

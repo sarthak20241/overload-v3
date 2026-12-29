@@ -12,15 +12,16 @@ import { AppState, BackHandler, Linking, Pressable, StyleSheet, Text, View, useW
 import { StatusBar } from 'expo-status-bar';
 import { PostHogMaskView } from 'posthog-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
+import { useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 import { PhotoPane } from '@/components/progress/PhotoPane';
 import { Corners, Figure } from '@/components/progress/Viewfinder';
+import { GatedCamera, useCameraGate } from '@/components/ui/GatedCamera';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { Portal } from '@/components/ui/Portal';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
-import { track } from '@/lib/analytics';
+import { crashStep, track } from '@/lib/analytics';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { haptics } from '@/lib/haptics';
 import { lastOfPose, nextTimer, POSE_LABEL, POSES, type Pose, type ProgressPhoto } from '@/lib/progressPhotos';
@@ -60,6 +61,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice(side);
   const output = usePhotoOutput({ qualityPrioritization: 'balanced' });
+  const gate = useCameraGate();
 
   const ask = useCallback(async () => { if (!(await requestPermission())) setBlocked(true); }, [requestPermission]);
   useEffect(() => { if (!hasPermission && !blocked) void ask(); }, [hasPermission, blocked, ask]);
@@ -85,6 +87,9 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
     if (busy) return;
     setBusy(true); setProblem(null);
     try {
+      if (!(await gate.whenReady())) throw new Error('camera not running');
+      if (!mounted.current) return;
+      crashStep('Camera: taking a photo');
       give(await cameraShot(await output.capturePhoto({ flashMode: 'off' }, {})));
       haptics.success();
     } catch {
@@ -147,7 +152,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
 
       <View style={s.middle}>
         <PostHogMaskView style={[s.frame, { width, height }]}>
-          {ready && <Camera style={StyleSheet.absoluteFill} isActive={front && !paused} device={device} outputs={[output]} resizeMode="cover" onError={() => setProblem('The camera stopped. Close this and try again.')} />}
+          {ready && <GatedCamera gate={gate} style={StyleSheet.absoluteFill} isActive={front && !paused} device={device} outputs={[output]} resizeMode="cover" onError={() => setProblem('The camera stopped. Close this and try again.')} />}
           {ready && ghost && (
             <View style={[StyleSheet.absoluteFill, s.ghost, { opacity: last ? 0.35 : 0.22 }]} pointerEvents="none">
               {last && userId

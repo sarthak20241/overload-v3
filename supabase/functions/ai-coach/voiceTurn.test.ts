@@ -24,7 +24,7 @@ Deno.test("voice turn: only a streamed plain chat turn the app marks as spoken",
 Deno.test("voice turn: Haiku 5.5 with a short budget and no Sonnet-only settings", () => {
   assertEquals(VOICE_MODEL, "claude-haiku-5-5");
   assert(VOICE_MAX_TOKENS <= 800, "2 or 3 sentences, with room for a tool call");
-  // Sonnet's between_tools thinking is a 400 on Haiku; Haiku runs adaptive
+  // Haiku runs adaptive
   // thinking at low effort, for speed.
   assertEquals(modelSettings(VOICE_MODEL), { output_config: { effort: "low" } });
   assertEquals(modelSettings(SONNET_MODEL), SONNET_SETTINGS);
