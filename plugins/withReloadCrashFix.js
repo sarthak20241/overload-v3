@@ -9,7 +9,8 @@
  * on the thread that asks for it, while the engine is still there.
  *
  * It is expo/expo#43937 (SDK 55), which Expo did not bring to SDK 54. One thing differs: the
- * object's own clean-up runs after the lock is free, so it can never wait for itself.
+ * object's own clean-up runs after the lock is free, so it can never wait for itself. By then
+ * the object has left the list. Only expo-audio has such a clean-up, and it does not read the list.
  *
  * The file is in node_modules, so this changes it at `expo prebuild`, before the pods are
  * built. After a new `npm install`, run prebuild again: `pod install` alone builds the old file.
@@ -60,11 +61,14 @@ const CLEAR_NOW = `    // Let go of the pairs after the lock is free, still on t
     withExtendedLifetime(released) {}
 `;
 
-function reloadCrashFix(source) {
+function reloadCrashFix(source, version = 'unknown') {
   if (!source.includes('lockQueue') && source.includes('NSLock()')) return source;
   for (const part of [QUEUE, DELETE, CLEAR]) {
     if (source.split(part).length !== 2) {
-      throw new Error(`withReloadCrashFix: ${FILE} of expo-modules-core is not the one this knows`);
+      throw new Error(
+        `withReloadCrashFix: ${FILE} of expo-modules-core ${version} is not the one this knows (3.0.30). `
+        + 'If this version has expo/expo#43937, delete the plugin; else update its text blocks.',
+      );
     }
   }
   const out = source
@@ -77,10 +81,11 @@ function reloadCrashFix(source) {
 }
 
 module.exports = (config) => withDangerousMod(config, ['ios', (c) => {
-  const root = path.dirname(require.resolve('expo-modules-core/package.json', { paths: [c.modRequest.projectRoot] }));
+  const manifest = require.resolve('expo-modules-core/package.json', { paths: [c.modRequest.projectRoot] });
+  const root = path.dirname(manifest);
   const file = path.join(root, FILE);
   const before = fs.readFileSync(file, 'utf8');
-  const after = reloadCrashFix(before);
+  const after = reloadCrashFix(before, require(manifest).version);
   if (after !== before) fs.writeFileSync(file, after);
   return c;
 }]);
