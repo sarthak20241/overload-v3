@@ -2,7 +2,8 @@
 // (components/paywall/PaywallParts.tsx): a chat card shows what it does, three
 // short step cards show how, and one button does the next step. ChatGPT and
 // Claude: open our page in their directory. Grok: copy our link, then open its
-// connectors. Muse: copy a prompt, then open Muse. Things to try and the fine print sit behind one row, closed.
+// connectors. Muse: copy a prompt, then open Muse. Things to try and the fine
+// print sit behind one row, closed.
 //
 // The connector itself is supabase/functions/mcp. It serves Pro, trial and
 // Connect accounts (hasConnectorAccess in supabase/functions/mcp/access.ts),
