@@ -29,6 +29,10 @@ import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 import { envInt } from "../_shared/envInt.ts";
 import { aiBlocked, connectRefusal } from "../_shared/connectAccess.ts";
+import { installClaudeBackup } from "../_shared/claudeBackup.ts";
+
+// Gemini answers when Claude is down (secret CLAUDE_BACKUP=on). Before any call.
+installClaudeBackup("form-check");
 
 const ANTHROPIC_API_KEY = Deno.env.get("ANTHROPIC_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;

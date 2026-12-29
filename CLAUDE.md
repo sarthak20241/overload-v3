@@ -167,6 +167,7 @@ deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_pr
 deno test --allow-all lib/connectOnLaunch.test.ts # a hand-set flag opens the ChatGPT/Claude setup once on the next open, from a main tab only; a push with screen "connect" opens it too
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/open_connect.check.ts # user_profiles.open_connect_pending on PGlite: take_connect_open() true once, own account only (not in CI)
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/push_tokens.check.ts # push_tokens + push_sends on PGlite: own token only, phone moves account, one row per lapse (not in CI)
+deno test --allow-all supabase/functions/_shared/claudeBackup.test.ts # Gemini answers when Claude is down, out of credit or busy, in every function that calls Claude (secret CLAUDE_BACKUP: unset = off, on; needs GEMINI_API_KEY on Google's paid tier): Claude is always asked first, a fault in our own request still shows, Claude's web search has no backup
 deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
 deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together

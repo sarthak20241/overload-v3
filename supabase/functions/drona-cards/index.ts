@@ -37,6 +37,10 @@ import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
 import { type ProfileReader, readCronDays } from "../_shared/cronUsers.ts";
 import { retried } from "../_shared/retried.ts";
 import { type Db as MetricsDb, dueReadFailure, metricsPassBlocked, metricsStep } from "./metrics.ts";
+import { installClaudeBackup } from "../_shared/claudeBackup.ts";
+
+// Gemini answers when Claude is down (secret CLAUDE_BACKUP=on). Before any call.
+installClaudeBackup("drona-cards");
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
