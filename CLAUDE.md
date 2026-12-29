@@ -394,6 +394,7 @@ deno test --allow-all --unstable-sloppy-imports --import-map=lib/test-import-map
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/widgetLinks.test-import-map.json lib/widgetLinks.test.ts # a tap on the live card leaves an open workout screen where it is; the saved rest clock: back after a restart, gone with its workout
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/workoutAlone.test-import-map.json lib/workoutAlone.test.ts # Android: a button on the live card with the app closed goes into the saved workout, once; a card with no workout goes away
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/foodPresses.test-import-map.json lib/foodPresses.test.ts # the widgets' mic and Undo, with the app open or closed
+deno test --allow-all lib/firstOpenCrash.test.ts # two crashes in Expo's own native code on a first open: iPhone reload (plugins/withReloadCrashFix.js) and the Android 12-13 launch picture (plugins/withSplashExitFix.js). Store build only, never an OTA; drop each plugin when Expo has the fix
 deno test --allow-all lib/freshLinks.test.ts # Android: plugins/withFreshLinks.js, a widget tap with the app closed opens its own screen, once
 # Body pictures of the widgets (Blender + a Python with pillow + numpy): sh scripts/body-hologram/render-widget.sh
 deno test --allow-all lib/paceBand.test.ts      # pace slider bands: which speed picture lights up, where a tap on one puts the slider, each band on the slider under its own picture
