@@ -132,6 +132,8 @@
       "./plugins/withMedia3Pin",
       "./plugins/withOptionalPortrait",
       "./plugins/withFreshLinks",
+      "./plugins/withSplashExitFix",
+      "./plugins/withReloadCrashFix",
       "react-native-fast-tflite",
       "expo-localization",
       "@bacons/apple-targets"
