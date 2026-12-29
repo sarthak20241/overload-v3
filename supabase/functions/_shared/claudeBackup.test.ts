@@ -204,7 +204,9 @@ Deno.test("a web search: Gemini searches with ours, reads the pages, and the cal
   assertEquals(m.content.map((b: any) => [b.name, b.input]), [["report_labels", { kcal: 75 }]]);
   assertEquals(w.to(), ["claude", "gemini", "gemini"]);
   const [first, second] = [w.calls[1].body, w.calls[2].body];
-  assertEquals(first.tools[0].functionDeclarations.map((t: any) => t.name), ["web_search", "report_labels"]);
+  // It cannot report before it has searched: that would be numbers from memory.
+  assertEquals(first.tools[0].functionDeclarations.map((t: any) => t.name), ["web_search"]);
+  assertEquals(second.tools[0].functionDeclarations.map((t: any) => t.name), ["web_search", "report_labels"]);
   assertEquals(first.toolConfig.functionCallingConfig.mode, "ANY");
   assertStringIncludes(second.contents.at(-1).parts[0].functionResponse.response.result, "75 kcal");
 });
@@ -226,11 +228,10 @@ Deno.test("a web search that fails: Claude's own error, never numbers from memor
   }
 });
 
-Deno.test("a web search request that must report now does not search", async () => {
+Deno.test("a web search request that must report now: no backup, it would report from memory", async () => {
   const w = world(down(529), said([call("report_labels", {})]), undefined, () => Promise.reject(new Error("no")));
-  assertEquals((await w.send(ask({ tools: [WEB, REPORT], tool_choice: { type: "tool", name: "report_labels" } }))).status, 200);
-  assertEquals(w.calls[1].body.tools[0].functionDeclarations.map((t: any) => t.name), ["report_labels"]);
-  assertEquals(w.calls[1].body.toolConfig.functionCallingConfig.allowedFunctionNames, ["report_labels"]);
+  assertEquals((await w.send(ask({ tools: [WEB, REPORT], tool_choice: { type: "tool", name: "report_labels" } }))).status, 529);
+  assertEquals(w.to(), ["claude"]);
 });
 
 Deno.test("a picture given by link is not answered blind, also inside a tool result", async () => {

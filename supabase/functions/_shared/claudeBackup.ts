@@ -300,19 +300,23 @@ export function withClaudeBackup(
    *  Gemini calls, and the caller gets the answer after them, as from Claude. */
   async function searchThenAnswer(body: Json, why: string, signal: AbortSignal | null | undefined): Promise<Json | null> {
     const own = body.tools.filter((t: Json) => !isWebSearch(t));
-    let left: number = body.tool_choice ? 0 : body.tools.find(isWebSearch).max_uses ?? 5;
+    // Told to report now: what Claude had read is not in the request in a form
+    // Gemini can use, so its report would come from memory.
+    if (body.tool_choice) return null;
+    let left: number = body.tools.find(isWebSearch).max_uses ?? 5;
+    let searched = false;
     const messages = [...body.messages];
     for (;;) {
       const m = await askGemini({
         ...body,
         messages,
-        tools: left > 0 ? [SEARCH_TOOL, ...own] : own,
-        // Gemini must act each turn: search, or call the tool the answer goes
-        // in. With no tool of the caller's it may also just write.
-        ...(!body.tool_choice && own.length ? { tool_choice: { type: "any" } } : {}),
+        // First a search, and only that. After it: search again, or call the
+        // tool the answer goes in (or just write, when the caller has none).
+        tools: !searched ? [SEARCH_TOOL] : left > 0 ? [SEARCH_TOOL, ...own] : own,
+        ...(!searched || own.length ? { tool_choice: { type: "any" } } : {}),
       }, why, signal);
       const asked: Json[] = (m?.content ?? []).filter((b: Json) => b.type === "tool_use" && b.name === SEARCH_TOOL.name);
-      if (!m || !asked.length) return m;
+      if (!m || !asked.length) return searched ? m : null;
       // Cut off at the cap, or a search it was not offered: no answer here.
       if (m.stop_reason !== "tool_use" || left <= 0) return null;
       const results = await Promise.all(asked.map(async (b, i) => {
@@ -323,6 +327,7 @@ export function withClaudeBackup(
       }));
       // Nothing was read: an answer now would come from memory, not the web.
       if (!results.some((r) => r.got)) return null;
+      searched = true;
       left -= asked.length;
       // Another tool called beside a search is dropped: it was filled in blind.
       messages.push(
