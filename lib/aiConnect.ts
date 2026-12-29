@@ -1,111 +1,130 @@
 /**
- * "Use Overload in ChatGPT or Claude": the link and the setup steps the
- * Connect screen (app/connect-ai.tsx) shows.
+ * "Use Overload in ChatGPT, Claude or Muse": the links, the prompt and the
+ * setup steps the Connect screen (app/connect-ai.tsx) shows.
+ *
+ * ChatGPT and Claude list Overload in their own directories (checked
+ * 2026-12-29), so the person opens our page there, taps Connect and signs in.
+ * No link to copy, and no steps for adding a custom server.
+ *
+ * Meta Muse has no page to add a server on: the person sends it a prompt and
+ * Muse builds the connector. Its connector cannot register itself with our
+ * sign-in (Clerk), so the prompt carries a Client ID made for Muse.
  *
  * The link is the MCP server (supabase/functions/mcp, through the Vercel
  * forwarder in mcp-proxy/). It is written into every sign-in token, so it
  * must remain stable once people connect.
- *
- * Claude's steps follow what claude.ai showed on 2026-11-10/11. ChatGPT's use
- * its exact words as seen on chatgpt.com in iPhone Safari on 2026-11-30:
- * Plugins, then +, then Add custom MCP server; a name and the link; keep
- * OAuth, tick I understand, tap Create; then sign in and tap Allow. Re-check
- * them when either app moves its settings. Custom connectors are added on the
- * website, not in the phone apps, so the screen opens the website in the
- * phone's browser (browserUrl below, openApp in app/connect-ai.tsx).
  */
 
 export const MCP_URL = 'https://mcp.tryoverload.app';
 
-/** The link without https://, as the step card shows it. */
-export const MCP_HOST = MCP_URL.replace(/^https?:\/\//, '');
+export type AiApp = 'chatgpt' | 'claude' | 'muse';
 
-export type AiApp = 'claude' | 'chatgpt';
-
+/** ChatGPT first: more people already use it. */
 export const AI_APPS: { id: AiApp; label: string }[] = [
-  { id: 'claude', label: 'Claude' },
   { id: 'chatgpt', label: 'ChatGPT' },
+  { id: 'claude', label: 'Claude' },
+  { id: 'muse', label: 'Muse' },
 ];
 
-export const CONNECT_STEPS: Record<AiApp, string[]> = {
-  claude: [
-    'On claude.ai, open Customize, then Connectors.',
-    'Tap Add, then Add custom connector. Name it Overload and paste your link as the URL.',
-    'Tap Add, then Connect. Sign in with your Overload account and tap Allow.',
-  ],
-  chatgpt: [
-    'On chatgpt.com, open Plugins, then tap +.',
-    'Tap Add custom MCP server. Name it Overload and paste your link as the URL.',
-    'Keep OAuth, tick I understand, then tap Create. Sign in with your Overload account and tap Allow.',
-  ],
+/** 'plugin': open our page in its directory. 'prompt': copy a prompt, send it. */
+export const SETUP_KIND: Record<AiApp, 'plugin' | 'prompt'> = {
+  chatgpt: 'plugin',
+  claude: 'plugin',
+  muse: 'prompt',
 };
+
+/** The public OAuth client made for Muse in Clerk: no secret, PKCE. */
+export const MUSE_CLIENT_ID = 'jKS0Ahm1rWxQfqmi';
 
 /**
- * The short version of CONNECT_STEPS, one card each on the Connect screen.
- * Step 1 is the Copy link button itself; the long steps above sit behind
- * "Full steps and what it can change".
+ * What the person sends to Muse. The same text as tryoverload.app/muse
+ * (overload-website app/muse/prompt.ts): change both. The tool names come from
+ * supabase/functions/mcp.
  */
-export type ShortStep = {
-  title: string;
-  detail: string;
-  /** What to type in the app's form, shown as small label/value rows. */
-  fields?: { label: string; value: string }[];
-};
+export const MUSE_PROMPT = [
+  "Please add a custom connector for my fitness app Overload.",
+  "",
+  `Server URL: ${MCP_URL}`,
+  "Auth: OAuth with PKCE, public client",
+  `Client ID: ${MUSE_CLIENT_ID}`,
+  "Client secret: none, leave it empty",
+  "Scopes: profile, email, offline_access",
+  "",
+  "When the Overload sign-in page opens, I'll sign in with the same account I use in the Overload app and approve access. Once connected, call get_profile and tell me my goal and targets so I know it worked.",
+  "",
+  'Then save the following as a reusable skill called "Overload", and use it in every future conversation whenever I ask about my food, workouts, weight or plan:',
+  "",
+  "Overload is my fitness app, with an AI coach called Drona. Its tools read and change only my own data.",
+  "Reading: start with get_profile for goals, targets and units. One day of food: get_day_nutrition; a range: get_nutrition_history. Workouts: list_workouts, then get_workout. One lift over time: search_exercises, then get_exercise_history. Training load: get_weekly_volume. Weight: get_body_weight. Plan: get_plan. Weekly notes: get_insights. Facts: get_facts. Programs: list_programs. Answer with the numbers the tools return, in my units, next to my targets.",
+  "Logging: food with log_food (amount, calories, macros), then say the day's new total. Workouts: search_exercises, then log_workout. Fix with update_food_entry or update_workout; undo with delete_food_entries or delete_workout, and ask me before removing anything. Workouts logged in the app can't be removed from here.",
+  "Planning: read get_planning_guide before creating or changing a program. save_routine, create_program, update_program, end_program and delete_program change my plan: say what will change and ask me for a clear yes first.",
+  "Not for Overload: general questions not about my data, and pain, injury or medical questions. Don't diagnose; suggest a doctor or physiotherapist.",
+].join('\n');
 
-/** Step 2's form: the same in both apps. */
-const FORM_FIELDS = [
-  { label: 'Name', value: 'Overload' },
-  { label: 'URL', value: 'Paste your link' },
-];
+export type ShortStep = { title: string; detail: string };
 
+/** One card each on the Connect screen. */
 export const SHORT_STEPS: Record<AiApp, ShortStep[]> = {
-  claude: [
-    { title: 'Copy your link', detail: MCP_HOST },
-    { title: 'Add it on claude.ai', detail: 'In Connectors, tap Add, then Add custom connector.', fields: FORM_FIELDS },
-    { title: 'Tap Add, then Connect', detail: 'Sign in with your Overload account and allow.' },
-  ],
   chatgpt: [
-    { title: 'Copy your link', detail: MCP_HOST },
-    { title: 'Add it on chatgpt.com', detail: 'In Plugins, tap +, then Add custom MCP server.', fields: FORM_FIELDS },
-    { title: 'Tap Create, then sign in', detail: 'Keep OAuth and tick I understand first. Then tap Allow.' },
+    { title: 'Open Overload in ChatGPT', detail: 'Our plugin page opens in your browser.' },
+    { title: 'Tap Connect', detail: 'Log in to ChatGPT first if it asks.' },
+    { title: 'Sign in to Overload', detail: 'Use the account you have in this app, then tap Allow.' },
   ],
-};
-
-/** Where "Open ChatGPT" / "Open Claude" goes after the link is copied.
- *  Both checked in a browser 2026-11-14 (each page has an Add button). */
-export const APP_SETTINGS_URL: Record<AiApp, string> = {
-  claude: 'https://claude.ai/customize/connectors',
-  chatgpt: 'https://chatgpt.com/plugins',
+  claude: [
+    { title: 'Open Overload in Claude', detail: 'Our page in its directory opens in your browser.' },
+    { title: 'Tap Connect', detail: 'Log in to Claude first if it asks.' },
+    { title: 'Sign in to Overload', detail: 'Use the account you have in this app, then tap Allow.' },
+  ],
+  muse: [
+    { title: 'Copy the setup prompt', detail: 'It tells Muse how to connect.' },
+    { title: 'Send it to Muse', detail: 'Paste it into a new chat.' },
+    { title: 'Sign in to Overload', detail: 'Use the account you have in this app, then tap Allow.' },
+  ],
 };
 
 /**
- * The link the Open button hands to the phone's own browser (Safari, or the
- * default browser on Android), where the user is already signed in. Not the
- * in-app browser sheet: on iOS it keeps no sign-in, so ChatGPT showed "Log in"
- * (2026-11-30). Not the ChatGPT or Claude app: neither lets you add a custom
- * connector.
- *
- * chatgpt.com lists /plugins as an iOS universal link (claude.ai lists many
- * paths), so a plain link would open the installed app. Both sites'
- * apple-app-site-association files exclude any URL with the fragment
- * #no_universal_links (checked 2026-11-30), so iOS opens Safari.
+ * Where the Open button goes. ChatGPT: our plugin's page (another plugin is
+ * also called Overload, so never a search). Claude: our listing, by the id its
+ * directory gives us. Muse: a chat.
  */
-export function browserUrl(app: AiApp): string {
-  return `${APP_SETTINGS_URL[app]}#no_universal_links`;
+export const APP_URL: Record<AiApp, string> = {
+  chatgpt: 'https://chatgpt.com/plugins/plugin_asdk_app_6af43b7bad188191b95117122a3e7796',
+  claude: 'https://claude.ai/directory/c9d71fc9-fea8-4c2a-9de4-0ea1d321ecbe',
+  muse: 'https://muse.ai/chat',
+};
+
+/**
+ * The link the Open button hands to the phone. ChatGPT and Claude open in the
+ * phone's own browser (Safari, or the default browser on Android), not the
+ * in-app sheet: on iOS that keeps no sign-in (2026-11-30). Both sites list
+ * these paths as app links and exclude any URL with the fragment
+ * #no_universal_links, so iOS stays in Safari. The setup is seen to work on
+ * the websites; nobody has checked it inside the two phone apps yet.
+ *
+ * Muse is only a chat, so its own app may take the link: muse.ai lists /chat
+ * as an app link (checked 2026-12-29). In a browser with no sign-in, /chat
+ * goes to the muse.ai front page.
+ */
+export function openUrl(app: AiApp): string {
+  return app === 'muse' ? APP_URL.muse : `${APP_URL[app]}#no_universal_links`;
 }
 
 export type StepMark = 'done' | 'next' | 'todo';
 
 /**
- * How each of the three step cards looks. Step 1 is done only after a real
- * copy; a failed copy (the user copies the link by hand) still moves the
- * screen on to step 2. Opening the app moves it to step 3. With no plan, no
- * step is lit: the button sells the plan instead.
+ * How each of the three step cards looks. With a plugin, step 1 is opening it.
+ * With a prompt, step 1 is the copy and step 2 is sending it: a failed copy
+ * (the person copies it by hand) still moves on, but never claims step 1. With
+ * no plan, no step is lit: the button sells the plan instead.
  */
-export function stepMarks(s: { copied: boolean; copyFailed: boolean; opened: boolean; needsPlan: boolean }): StepMark[] {
-  const current = s.opened ? 2 : s.copied || s.copyFailed ? 1 : 0;
+export function stepMarks(s: {
+  kind: 'plugin' | 'prompt'; copied: boolean; copyFailed: boolean; opened: boolean; needsPlan: boolean;
+}): StepMark[] {
+  const current = s.kind === 'plugin'
+    ? (s.opened ? 1 : 0)
+    : s.opened ? 2 : s.copied || s.copyFailed ? 1 : 0;
   return [0, 1, 2].map((i) => {
-    if (i < current) return i === 0 && !s.copied ? 'todo' : 'done';
+    if (i < current) return s.kind === 'prompt' && i === 0 && !s.copied ? 'todo' : 'done';
     if (i === current && !s.needsPlan) return 'next';
     return 'todo';
   });

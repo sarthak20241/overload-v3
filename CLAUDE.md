@@ -377,7 +377,7 @@ deno test --allow-all lib/paywallPlans.test.ts  # two-sided paywall: Drona = Pro
 deno test --allow-all lib/quickOffer.test.ts    # day 2 offer: opens on a visit the day after the first, 24 hours from the server start time, its one notification in the daytime and never before the offer can open, offer packages are Pro only
 deno test --allow-all --import-map=lib/offerNotice.test-import-map.json lib/offerNotice.test.ts # the price notification: only for an account that agreed to it, a no, a purchase or a sign-out wins over one still being set, never claimed when the phone did not take it
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/quick_offer.check.ts # the offer clock on PGlite: first visit only written down, opens once 18 hours later, an older app's 30 minutes unchanged, clients cannot reset it, account delete (not in CI)
-deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude connect screen: which step is lit, a failed copy still moves on, card link = copied link
+deno test --allow-all lib/aiConnect.test.ts     # ChatGPT/Claude/Muse connect screen: ChatGPT and Claude open our own page in their directory, Muse gets a prompt to send (same text as overload-website app/muse/prompt.ts); which step is lit
 deno test --allow-all lib/planKeys.test.ts # store package -> plan: a Connect product is never sold as Pro
 deno test --allow-all lib/planProps.test.ts # PostHog person plan from the access RPC: pro / connect / free, trialing, end date (cohorts read `plan`)
 deno test --allow-all --no-check lib/invite.test.ts   # referral link + share text, store discount code URLs, refusal words

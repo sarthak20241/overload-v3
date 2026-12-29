@@ -48,9 +48,9 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
         <Icon name="message-circle" size={20} color={C.foreground} />
         <View style={s.words}>
           <Text style={[s.gainTitle, { color: C.foreground }]}>Let my AI see them too</Text>
-          <Text style={[s.gainText, { color: C.textMuted }]}>Your own ChatGPT or Claude can compare them. That company gets the photos it opens.</Text>
+          <Text style={[s.gainText, { color: C.textMuted }]}>Your own ChatGPT, Claude or Muse can compare them. That company gets the photos it opens.</Text>
         </View>
-        <Toggle value={ai} onChange={(v) => { if (!busy) setAi(v); }} label="Let my ChatGPT or Claude see my progress photos" />
+        <Toggle value={ai} onChange={(v) => { if (!busy) setAi(v); }} label="Let my ChatGPT, Claude or Muse see my progress photos" />
       </View>
       <PressableScale onPress={() => onYes(ai)} disabled={busy} accessibilityRole="button" style={[s.yes, { backgroundColor: C.accent, opacity: busy ? 0.5 : 1 }]}>
         <Icon name="cloud" size={18} color={C.primaryFg} />

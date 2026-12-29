@@ -69,11 +69,11 @@ export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi
           busy ? <OrbLoader size="small" color={C.textMuted} /> : <Toggle value={on} onChange={onOff} label="Sync to the Overload cloud" />)}
         <View style={[s.line, { backgroundColor: C.borderSubtle }]} />
         {setting('message-circle', 'Let your AI see them',
-          ai ? 'Ask it: "What changed in my progress photos?"' : 'Your own ChatGPT or Claude can compare your photos.',
+          ai ? 'Ask it: "What changed in my progress photos?"' : 'Your own ChatGPT, Claude or Muse can compare your photos.',
           <Toggle value={ai} onChange={onAi} label="Let your AI see your progress photos" />)}
         {ai && (
           <Pressable onPress={() => { close(); onConnect(); }} hitSlop={8} accessibilityRole="button" style={s.connect}>
-            <Text style={[s.name, { color: C.foreground }]}>Connect ChatGPT or Claude</Text>
+            <Text style={[s.name, { color: C.foreground }]}>Connect ChatGPT, Claude or Muse</Text>
             <Icon name="chevron-right" size={16} color={C.textMuted} />
           </Pressable>
         )}

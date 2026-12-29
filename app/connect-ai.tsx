@@ -1,8 +1,8 @@
-// Use Overload in ChatGPT or Claude. Redesigned 2026-11-14 to match the
-// paywall's glass (components/paywall/PaywallParts.tsx): a strong-glass chat
-// card shows what it does, three short quiet-glass step cards show how, and
-// one button does the next step (Copy link, then Open ChatGPT / Claude). The
-// long steps and the fine print sit behind one row, closed by default.
+// Use Overload in ChatGPT, Claude or Muse, in the paywall's glass
+// (components/paywall/PaywallParts.tsx): a chat card shows what it does, three
+// short step cards show how, and one button does the next step. ChatGPT and
+// Claude: open our page in their directory. Muse: copy a prompt, then open
+// Muse. Things to try and the fine print sit behind one row, closed.
 //
 // The connector itself is supabase/functions/mcp. It serves Pro, trial and
 // Connect accounts (hasConnectorAccess in supabase/functions/mcp/access.ts),
@@ -24,17 +24,16 @@ import { track } from '@/lib/analytics';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
   AI_APPS,
-  browserUrl,
-  CONNECT_STEPS,
-  MCP_URL,
+  MUSE_CLIENT_ID,
+  MUSE_PROMPT,
+  openUrl,
+  SETUP_KIND,
   SHORT_STEPS,
   stepMarks,
   TRY_ASKING,
   type AiApp,
 } from '@/lib/aiConnect';
 
-// ChatGPT first: more people already use it.
-const APP_ORDER: AiApp[] = ['chatgpt', 'claude'];
 const APP_LABEL: Record<AiApp, string> = Object.fromEntries(AI_APPS.map((a) => [a.id, a.label])) as Record<AiApp, string>;
 
 export default function ConnectAiScreen() {
@@ -50,8 +49,9 @@ export default function ConnectAiScreen() {
   const [details, setDetails] = useState(false);
   const [opened, setOpened] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  // Copy failed: scroll to the selectable link at the top of Full steps. Its
-  // y comes from that block's onLayout; if Full steps is closed, the scroll
+  const kind = SETUP_KIND[app];
+  // Copy failed: scroll to the selectable prompt in the row below the steps. Its
+  // y comes from that block's onLayout; if the row is closed, the scroll
   // waits until it has opened and laid out.
   const linkY = useRef<number | null>(null);
   const scrollToLink = useRef(false);
@@ -75,14 +75,24 @@ export default function ConnectAiScreen() {
     else router.replace('/(app)/profile' as any);
   };
 
+  const pick = (id: AiApp) => {
+    if (id === app) return;
+    setApp(id);
+    setOpened(false);
+    setCopied(false);
+    setCopyFailed(false);
+    track('ai_connect_app_switched', { app: id });
+  };
+
+  // Muse only: the others have nothing to copy.
   const copy = async () => {
-    const ok = await copyToClipboard(MCP_URL);
-    track('ai_connect_link_copied', { ok, app });
+    const ok = await copyToClipboard(MUSE_PROMPT);
+    track('ai_connect_link_copied', { ok, app, what: 'prompt' });
     if (ok) {
       setCopied(true);
-      toast.success('Link copied');
+      toast.success('Prompt copied');
     } else {
-      // The link is selectable in "Full steps", so open that.
+      // The prompt is selectable in the row below, so open that.
       setCopyFailed(true);
       if (details && linkY.current != null) {
         scrollRef.current?.scrollTo({ y: Math.max(0, linkY.current - 16), animated: true });
@@ -90,29 +100,38 @@ export default function ConnectAiScreen() {
         scrollToLink.current = true;
         setDetails(true);
       }
-      toast.error('Could not copy. Press and hold the link below to copy it.');
+      toast.error('Could not copy. Press and hold the prompt below to copy it.');
     }
   };
 
-  // The website in the phone's own browser (Safari, or the default browser
-  // on Android), where the user is signed in. Not the in-app sheet: it keeps
-  // no sign-in on iOS, so ChatGPT showed "Log in". Not the ChatGPT or Claude
-  // app: custom connectors can only be added on the website. browserUrl
-  // (lib/aiConnect.ts, tested) keeps iOS from handing the link to the app.
+  // Muse asks for this after the prompt is sent, so it is not a step: the
+  // step marks stay as they are.
+  const copyClientId = async () => {
+    const ok = await copyToClipboard(MUSE_CLIENT_ID);
+    track('ai_connect_link_copied', { ok, app, what: 'client_id' });
+    if (ok) toast.success('Client ID copied');
+    else toast.error('Could not copy. Press and hold the Client ID to copy it.');
+  };
+
+  // Where each app opens, and why: lib/aiConnect.ts openUrl (tested).
   const openApp = () => {
     track('ai_connect_app_opened', { app });
-    setOpened(true);
-    // Only once the browser really opened: the best sign this app has that
-    // they connected, so the dashboard's "Connect your AI" reminder goes away.
-    Linking.openURL(browserUrl(app))
-      .then(() => { if (user?.id) void setConnectNudge(user.id, 'done'); })
+    // Only once it really opened. That does not prove they connected, but this
+    // app gets no sign of that, so the dashboard's "Connect your AI" reminder
+    // goes away here. Profile still opens this screen.
+    Linking.openURL(openUrl(app))
+      .then(() => {
+        setOpened(true);
+        if (user?.id) void setConnectNudge(user.id, 'done');
+      })
       .catch(() => toast.error(`Could not open ${APP_LABEL[app]}.`));
   };
 
-  // Step looks: lib/aiConnect.ts stepMarks (tested). The button is "Open"
-  // once the link is copied (or copying failed and they copy it by hand).
-  const marks = stepMarks({ copied, copyFailed, opened, needsPlan });
-  const canOpen = copied || copyFailed;
+  // Step looks: lib/aiConnect.ts stepMarks (tested). Muse needs the prompt
+  // first; the button is "Open" once it is copied (or copying failed).
+  const marks = stepMarks({ kind, copied, copyFailed, opened, needsPlan });
+  const canOpen = kind === 'plugin' || copied || copyFailed;
+  const cta = !canOpen ? 'Copy setup prompt' : kind === 'plugin' ? `Open Overload in ${APP_LABEL[app]}` : `Open ${APP_LABEL[app]}`;
 
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
@@ -143,7 +162,7 @@ export default function ConnectAiScreen() {
           accessibilityRole="tablist"
           style={[s.switch, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}
         >
-          {APP_ORDER.map((id) => {
+          {AI_APPS.map(({ id }) => {
             const on = id === app;
             return (
               <TouchableOpacity
@@ -153,10 +172,11 @@ export default function ConnectAiScreen() {
                 // The pill is 36 tall; the slop stays inside the switch's
                 // 3 px padding (Android drops touches outside the parent).
                 hitSlop={{ top: 3, bottom: 3 }}
-                onPress={() => { if (!on) { setApp(id); setOpened(false); track('ai_connect_app_switched', { app: id }); } }}
+                onPress={() => pick(id)}
                 style={[s.switchItem, on && { backgroundColor: g.selectedPill }]}
               >
                 <Text
+                  maxFontSizeMultiplier={1.3}
                   style={[
                     s.switchText,
                     { color: on ? C.foreground : C.textSecondary },
@@ -189,14 +209,15 @@ export default function ConnectAiScreen() {
             return (
               <TouchableOpacity
                 key={step.title}
-                // Step 1 copies the link (again, once the button says Open).
+                // Step 1 does its own job on a tap: copies the prompt (again,
+                // once the button says Open), or opens our plugin page.
                 disabled={i !== 0 || needsPlan}
-                onPress={copy}
+                onPress={kind === 'prompt' ? copy : openApp}
                 activeOpacity={0.7}
                 accessible
                 accessibilityRole={i === 0 && !needsPlan ? 'button' : undefined}
-                accessibilityLabel={`Step ${i + 1}${done ? ', done' : ''}. ${step.title}. ${step.detail}${(step.fields ?? []).map((f) => ` ${f.label}: ${f.value}.`).join('')}`}
-                accessibilityHint={i === 0 && !needsPlan ? 'Copies the link' : undefined}
+                accessibilityLabel={`Step ${i + 1}${done ? ', done' : ''}. ${step.title}. ${step.detail}`}
+                accessibilityHint={i !== 0 || needsPlan ? undefined : kind === 'prompt' ? 'Copies the prompt' : `Opens ${APP_LABEL[app]}`}
                 style={[s.step, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}
               >
                 <View style={[s.stepDot, { backgroundColor: next || done ? g.lime : g.selectedPill }]}>
@@ -209,24 +230,28 @@ export default function ConnectAiScreen() {
                 <View style={s.stepTextWrap}>
                   <Text style={[s.stepTitle, { color: C.foreground }]}>{step.title}</Text>
                   <Text style={[s.stepDetail, { color: C.textSecondary }]}>{step.detail}</Text>
-                  {step.fields && (
-                    <View style={[s.fields, { borderColor: g.quietEdge }]}>
-                      {step.fields.map((f) => (
-                        <View key={f.label} style={s.fieldRow}>
-                          <Text style={[s.fieldLabel, { color: C.textSecondary }]}>{f.label}</Text>
-                          <Text style={[s.fieldValue, { color: C.foreground }]}>{f.value}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
                 </View>
-                {i === 0 && copied && !needsPlan && (
+                {i === 0 && kind === 'prompt' && copied && !needsPlan && (
                   <Icon name="copy" size={IconSize.sm} color={C.textSecondary} />
                 )}
               </TouchableOpacity>
             );
           })}
         </View>
+
+        {/* Muse nearly always asks for this, so it is never behind the row below */}
+        {kind === 'prompt' && (
+          <View style={[s.step, s.idCard, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}>
+            <View style={s.stepTextWrap}>
+              <Text style={[s.stepDetail, { color: C.textSecondary }]}>Client ID, when Muse asks for it</Text>
+              <Text selectable style={[s.link, { color: C.foreground }]}>{MUSE_CLIENT_ID}</Text>
+              <Text style={[s.stepDetail, { color: C.textSecondary }]}>Leave the client secret empty.</Text>
+            </View>
+            <TouchableOpacity onPress={copyClientId} style={s.copyHit} accessibilityRole="button" accessibilityLabel="Copy Client ID">
+              <Icon name="copy" size={IconSize.md} color={C.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* The long version, closed by default */}
         <TouchableOpacity
@@ -235,7 +260,9 @@ export default function ConnectAiScreen() {
           accessibilityState={{ expanded: details }}
           style={[s.moreRow, { borderColor: g.quietEdge }]}
         >
-          <Text style={[s.moreText, { color: C.foreground }]}>Full steps and what it can change</Text>
+          <Text style={[s.moreText, { color: C.foreground }]}>
+            {kind === 'prompt' ? 'The prompt and what it can change' : 'What to ask and what it can change'}
+          </Text>
           <Icon name={details ? 'chevron-up' : 'chevron-down'} size={IconSize.md} color={C.textSecondary} />
         </TouchableOpacity>
 
@@ -243,7 +270,7 @@ export default function ConnectAiScreen() {
           <View
             style={s.details}
             onLayout={(e) => {
-              // The link is the first thing in Full steps, so its top is the link.
+              // For Muse, the text to copy by hand is at the top of this block.
               // This y is only right while this View is a direct child of the
               // ScrollView content; keep it there.
               linkY.current = e.nativeEvent.layout.y;
@@ -253,15 +280,14 @@ export default function ConnectAiScreen() {
               }
             }}
           >
-            <Text style={[s.detailHead, { color: C.textSecondary }]}>Your link</Text>
-            <Text selectable style={[s.link, { color: C.foreground }]}>{MCP_URL}</Text>
+            {kind === 'prompt' && (
+              <>
+                <Text style={[s.detailHead, { color: C.textSecondary }]}>The prompt</Text>
+                <Text selectable style={[s.detailText, { color: C.foreground }]}>{MUSE_PROMPT}</Text>
+              </>
+            )}
 
-            <Text style={[s.detailHead, { color: C.textSecondary }]}>{APP_LABEL[app]}, step by step</Text>
-            {CONNECT_STEPS[app].map((step, i) => (
-              <Text key={i} style={[s.detailText, { color: C.foreground }]}>{i + 1}. {step}</Text>
-            ))}
-
-            <Text style={[s.detailHead, { color: C.textSecondary }]}>Then try</Text>
+            <Text style={[s.detailHead, { color: C.textSecondary }]}>Try asking</Text>
             {TRY_ASKING.map((q) => (
               <Text key={q} style={[s.detailText, { color: C.foreground }]}>“{q}”</Text>
             ))}
@@ -271,7 +297,7 @@ export default function ConnectAiScreen() {
               It logs and edits food and workouts, and saves routines and plans it writes. It can
               delete only food and workouts it logged, never your own routines. It asks before it
               changes, ends or deletes your plan. Workouts it logs earn no XP. Disconnect any time
-              in your assistant’s settings. ChatGPT setup depends on your plan and workspace.
+              in your assistant’s settings. A work or school account may block new connections.
             </Text>
           </View>
         )}
@@ -292,14 +318,12 @@ export default function ConnectAiScreen() {
           </>
         ) : (
           <PressableScale
-            onPress={canOpen ? openApp : copy}
+            onPress={canOpen ? openApp : () => void copy()}
             style={[s.cta, Shadow.playBtn, { backgroundColor: g.lime }]}
             accessibilityRole="button"
-            accessibilityLabel={canOpen ? `Open ${APP_LABEL[app]}` : 'Copy link'}
+            accessibilityLabel={cta}
           >
-            <Text style={[s.ctaText, { color: g.onLime }]}>
-              {canOpen ? `Open ${APP_LABEL[app]}` : 'Copy link'}
-            </Text>
+            <Text style={[s.ctaText, { color: g.onLime }]}>{cta}</Text>
           </PressableScale>
         )}
       </View>
@@ -335,11 +359,6 @@ const s = StyleSheet.create({
   stepTextWrap: { flex: 1 },
   stepTitle: { fontSize: 14, fontFamily: FontFamily.onboardingHeading },
   stepDetail: { fontSize: 12, lineHeight: 16, marginTop: 1, fontFamily: FontFamily.onboardingBody },
-  // Step 2's form: what to type in each box.
-  fields: { marginTop: 6, borderLeftWidth: 2, paddingLeft: 8, gap: 2 },
-  fieldRow: { flexDirection: 'row', gap: 8 },
-  fieldLabel: { minWidth: 36, fontSize: 12, lineHeight: 16, fontFamily: FontFamily.onboardingBody },
-  fieldValue: { flex: 1, fontSize: 12, lineHeight: 16, fontFamily: FontFamily.onboardingHeading },
   moreRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -353,7 +372,9 @@ const s = StyleSheet.create({
   details: { paddingTop: 4 },
   detailHead: { fontSize: 12, fontFamily: FontFamily.onboardingHeading, marginTop: 16, marginBottom: 6 },
   detailText: { fontSize: 13, lineHeight: 19, fontFamily: FontFamily.onboardingBody, marginBottom: 4 },
-  link: { fontSize: 14, fontFamily: FontFamily.onboardingHeading },
+  link: { fontSize: 14, fontFamily: FontFamily.onboardingHeading, marginVertical: 2 },
+  idCard: { marginTop: 6 },
+  copyHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingHorizontal: 20, paddingBottom: 10, paddingTop: 8 },
   cta: { alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingVertical: 12, borderRadius: 999 },
   ctaText: { fontSize: 15, fontFamily: FontFamily.onboardingHeading },

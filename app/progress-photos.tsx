@@ -228,7 +228,7 @@ export default function ProgressPhotosScreen() {
       else toast.error("That didn't save. Check your internet and try again.");
     };
     if (!v) { void go(); return; }
-    Alert.alert('Let your AI see your photos?', 'The ChatGPT or Claude you connect to Overload can then open your progress photos, and that company gets the photos it opens. You can switch this off any time.', [
+    Alert.alert('Let your AI see your photos?', 'The AI you connect to Overload (ChatGPT, Claude or Muse) can then open your progress photos, and that company gets the photos it opens. You can switch this off any time.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Allow', onPress: () => { void go(); } },
     ]);
