@@ -50,6 +50,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { buildStatusLine, nextScene, tapStep, TOUR_SCENE_MS, tourScenes, type TourBuildState, type TourSceneId } from '@/lib/signupTour';
+import { startSilentLoop } from '@/lib/silentVideo';
 
 const FILMS: Record<TourSceneId, number> = {
   welcome: require('@/assets/tour/welcome.mp4'),
@@ -86,11 +87,7 @@ function Film({ id }: { id: TourSceneId }) {
   // The source must stay fixed after mount: the hook builds a new player
   // whenever its source changes, which would undo the one-player swap below.
   const initial = useRef(FILMS[id]).current;
-  const player = Video!.useVideoPlayer(initial, (p) => {
-    p.muted = true;
-    p.loop = true;
-    p.play();
-  });
+  const player = Video!.useVideoPlayer(initial, startSilentLoop);
   const first = useRef(true);
   // A swap that fails leaves the last film playing over the new scene's
   // still; stop it and let the still show instead.
