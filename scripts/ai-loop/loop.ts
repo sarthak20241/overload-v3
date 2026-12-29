@@ -3,7 +3,7 @@
 // It says what to do now. README.md has the picture. It only READS the live
 // database, calls no model by itself, and never changes the app.
 import * as C from "./core.ts";
-import { HOME, load, type Memory, pool, readJson, REPO, type Round, roundDir, rows, rpc, save, writeJson, writeText } from "./store.ts";
+import { HOME, load, type Memory, pool, readJson, REPO, type Round, roundDir, rows, rpc, runFor, save, writeJson, writeText } from "./store.ts";
 
 const [cmd = "next", ...args] = Deno.args;
 const flag = (n: string) => { const i = args.indexOf(`--${n}`); return i < 0 ? null : args[i + 1] ?? ""; };
@@ -18,6 +18,7 @@ const HOUR = 3_600_000;
 type Trace = C.TraceRow & { card_lines?: number };
 const m: Memory = load();
 const open = () => m.state.rounds.find((r) => r.stage !== "done") ?? null;
+/** Saved by start() after hidePeople, so `user_id` is P1 or P8-owner here, never an account id. */
 const traces = (id: string) => readJson<Trace[]>(`${roundDir(id)}/traces.json`);
 function realId(p: string): string {
   const id = Object.entries(m.people).find(([, v]) => v === p)?.[0];
@@ -45,7 +46,7 @@ function outs<T>(dir: string, n: number): { got: T[]; missing: number[] } {
   return { got, missing };
 }
 /** Set when a scheduled job runs one step only. */
-let job: C.Stage | null = null;
+let job: C.Job | null = null;
 function askAgents(r: Round, stage: string, missing: number[], who: string): void {
   if (job && stage !== job) { say(`\nDONE. Your step is finished. The ${stage} job does the next one. Stop here.`); return; }
   say(`\nNOW: start ${missing.length} ${who} (one per pack), each a NEW agent. Give each one this text:`);
@@ -57,8 +58,8 @@ let deployed: C.Deploy[] | null = null;
  *  is read once and kept in deploys.json (GitHub drops logs after 90 days). */
 async function deploys(): Promise<C.Deploy[]> {
   if (deployed) return deployed;
-  const run = async (cmd: string, ...args: string[]) => { const o = await new Deno.Command(cmd, { cwd: REPO, args, stdout: "piped", stderr: "piped" }).output(); return { code: o.code, out: new TextDecoder().decode(o.stdout), err: new TextDecoder().decode(o.stderr) }; };
-  if ((await run("git", "fetch", "--quiet", "origin", "main")).code) throw new Error("git could not fetch main, so the live code is not known. Nothing is lost: run the same command again");
+  const run = (cmd: string, ...args: string[]) => runFor(90_000, REPO, cmd, ...args);
+  if ((await run("git", "fetch", "--quiet", "origin", "main")).code) throw new Error("git could not fetch main in time, so the live code is not known. Nothing is lost: run the same command again");
   const r = await run("gh", "run", "list", "--workflow", "deploy-functions.yml", "--limit", "200", "--json", "databaseId,updatedAt,conclusion");
   if (r.code) throw new Error("gh could not list the deploys (is `gh auth status` fine?): " + r.err);
   const list = (JSON.parse(r.out) as { databaseId: number; updatedAt: string; conclusion: string }[]).filter((x) => x.conclusion === "success").sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
@@ -100,7 +101,7 @@ async function start(): Promise<void> {
   const since = flag("since") ?? m.state.pulled_to;
   if (!since) throw new Error("first run: say from when, for example `next --since 2026-12-23T00:00:00Z`");
   const max = Number(flag("max") ?? 150);
-  const all = await rows<Trace>(`food_bar_traces?select=*&created_at=gt.${enc(since)}&order=created_at,id`);
+  const all = C.notPulled(await rows<Trace>(`food_bar_traces?select=*&created_at=gt.${enc(since)}&order=created_at,id`), m.state.rounds.flatMap((r) => traces(r.id)));
   // Talks of the last 4 hours can still go on, so they wait for the next round.
   const until = C.roundEnd(all, new Date(Date.now() - 4 * HOUR).toISOString(), max);
   const mine = all.filter((r) => Date.parse(r.created_at) <= Date.parse(until));
@@ -336,6 +337,10 @@ function scoreLine(s: { messages: number; good: number; lines: number; right: nu
   const a = C.rateRange(s.good, s.messages), b = C.rateRange(s.right + s.close, s.lines - s.unsure);
   return `${s.good} of ${s.messages} good (${pct(a.rate)}, true rate ${pct(a.low)} to ${pct(a.high)}) | food numbers right or close ${pct(b.rate)}`;
 }
+function blinds(round: string): string[] {
+  const all = m.issues.flatMap((i) => i.seen.filter((s) => s.round === round && s.blind).map((s) => `- ${i.id} ${s.mid}: ${s.blind!.missing} Log: ${s.blind!.log}`));
+  return all.length ? all : ["- nothing was named"];
+}
 function report(r: Round, j: C.Judged, g: ReturnType<typeof C.mergeIssues>, closed: string[], f: { faults: number; controls: number; no: Record<string, number> }): string {
   const sum = (k: "messages" | "good" | "partly" | "bad" | "lines" | "right" | "close" | "wrong" | "unsure") => r.scores!.reduce((a, s) => a + s[k], 0);
   const all = { messages: sum("messages"), good: sum("good"), lines: sum("lines"), right: sum("right"), close: sum("close"), unsure: sum("unsure") };
@@ -352,9 +357,89 @@ function report(r: Round, j: C.Judged, g: ReturnType<typeof C.mergeIssues>, clos
     ...(g.refused.length ? ["## Causes refused", ...g.refused.map((x) => `- ${x}`), ""] : []),
     "## Replay cases", `- ${f.faults} bad answers and ${f.controls} good answers added. Total ${m.cases.length} (${m.cases.filter((c) => c.set === "held").length} held back).`,
     ...Object.entries(f.no).map(([k, n]) => `- ${n} bad answers cannot be replayed: ${k}`), "",
+    "## What the loop could not see (log this, and the next cause is clear)", ...blinds(r.id), "",
     "## Bad answers with no cause yet", `- ${[...badMids(j)].filter((x) => !m.issues.some((i) => i.seen.some((q) => q.mid === x))).length}`, "",
     "## Worst food numbers", ...j.lines.filter((l) => l.verdict === "wrong").sort((a, b) => Math.abs((b.app_kcal ?? 0) - (b.true_best ?? 0)) - Math.abs((a.app_kcal ?? 0) - (a.true_best ?? 0))).slice(0, 8).map((l) => `- ${l.mid} ${l.food}: app ${l.app_kcal ?? "no line"}, true ${l.true_low} to ${l.true_high} (${l.fault ?? "number"})`), "",
   ].join("\n");
+}
+
+// ── Step 5: ideas. Kept in a file of its own: another step that saves at the
+//    same time writes all of Memory, and would put an old copy over it. ───────
+
+interface Ideas { thought: string[]; open: { id: string; rounds: string[] } | null; ideas: C.Idea[] }
+const IDEAS = `${HOME}/ideas.json`;
+const loadIdeas = () => readJson<Ideas>(IDEAS, { thought: [], open: null, ideas: [] });
+const ideaDir = (id: string) => `${HOME}/ideas/${id}`;
+const askedText = (i: C.Idea) => { const a = C.askedBy(i); return a.users || a.owner ? `${a.users} users, ${a.messages} messages${a.owner ? `, and you ${a.owner} times` : ""}` : "nobody asked: a free idea"; };
+const ideaLines = (i: C.Idea) => [`${i.id} [${i.state}] ${i.title} (${askedText(i)}, sure: ${i.sure})`, `    need: ${i.need}`, `    idea: ${i.idea}`, `    today: ${i.today}`, `    we know it works when: ${i.measure}`, ...(i.owner_why ? [`    you said: ${i.owner_why}`] : [])];
+const KIND_TITLE: Record<C.IdeaKind, string> = { want: "People want this", log: "I could not see this", loop: "I want to change this in myself", app: "Free ideas for the app" };
+const listIdeas = (list: C.Idea[]) => C.IDEA_KINDS.flatMap((k) => { const of = C.rankIdeas(list).filter((i) => i.kind === k); return ["", `## ${KIND_TITLE[k]}`, ...(of.length ? of.flatMap(ideaLines) : ["- none"])]; });
+
+/** How the loop itself does: only what code counted. */
+function health(): unknown {
+  return {
+    rounds: m.state.rounds.map((r) => {
+      let refused = 0;
+      try { for (const f of Deno.readDirSync(roundDir(r.id))) if (f.name.startsWith("refused_judge")) refused++; } catch { /* no folder */ }
+      return { id: r.id, stage: r.stage, messages: r.messages, judge_found: r.judge_found, judge_slips: r.judge_slips, judge_files_refused: refused, scores: r.scores };
+    }),
+    true_foods: { known: m.bank.length, checked_by_owner: m.bank.filter((b) => b.checked_by_owner).length, two_rounds_disagree: m.bank.filter((b) => b.conflicts.length).length, low_sure: m.bank.filter((b) => b.sure === "low").length },
+    owner_checks: m.owner.length,
+    cases: { all: m.cases.length, held_back: m.cases.filter((c) => c.set === "held").length, good_answers: m.cases.filter((c) => c.role === "control").length, an_agent_must_read: m.cases.filter((c) => c.want.read).length },
+    replays: m.runs.map((r) => ({ label: r.label, repeat: r.repeat, cases: r.results.length, passed: r.results.reduce((a, x) => a + x.passed, 0), of: r.results.reduce((a, x) => a + x.of, 0) })),
+  };
+}
+function think(): void {
+  const s = loadIdeas();
+  const person = new Map<string, string>();
+  for (const r of m.state.rounds.filter((x) => x.stage === "done")) for (const t of traces(r.id)) person.set(C.midOf(t.id), t.user_id);
+  if (!s.open) {
+    const left = m.state.rounds.filter((r) => r.stage === "done" && !s.thought.includes(r.id));
+    if (!left.length) return say("NOTHING TO DO. No finished round without ideas. See `ideas`.");
+    // Oldest first, and as many as one agent can read with care.
+    const now: Round[] = [];
+    for (const r of left) { if (now.length && now.reduce((a, x) => a + x.messages, 0) + r.messages > 400) break; now.push(r); }
+    s.open = { id: `${now.at(-1)!.id}-ideas`, rounds: now.map((r) => r.id) };
+    const talks = now.flatMap((r) => {
+      const by = new Map(traces(r.id).map((t) => [C.midOf(t.id), t]));
+      const j = readJson<C.Judged>(`${roundDir(r.id)}/judged.json`), mark = new Map(j.messages.map((x) => [x.mid, x]));
+      return readJson<C.Talk[]>(`${roundDir(r.id)}/talks.json`).map((t) => ({
+        // From the traces: round one's talks were written before the owner had a mark.
+        round: r.id, person: by.get(t.messages[0].mid)?.user_id ?? t.person, messages: t.messages.map((q) => {
+          const x = by.get(q.mid)!, k = mark.get(q.mid);
+          return { mid: q.mid, at: q.at, hour: q.local_hour, text: q.text, photo: q.photo || undefined, card_open: x.card_open || undefined, app_said: x.served_text, card: (x.served?.items ?? []).map((i) => `${i.food_name}, ${i.grams ?? "?"} g, ${i.kcal} kcal`), good: k?.done, why: k?.why ?? undefined };
+        }),
+      }));
+    });
+    writePacks(ideaDir(s.open.id), "ideas", [{
+      known_ideas: s.ideas, issues: m.issues.map((i) => ({ id: i.id, title: i.title, state: i.state, cause: i.cause, fix_idea: i.fix_idea, tries: i.tries, seen: i.seen.map((x) => ({ mid: x.mid, proof: x.proof, sure: x.sure, blind: x.blind })) })),
+      loop_health: health(), reports: now.map((r) => readText(`${roundDir(r.id)}/REPORT.md`)), talks,
+    }]);
+    writeJson(IDEAS, s);
+    say(`Ideas from ${s.open.rounds.join(", ")}: ${talks.length} talks.`);
+  }
+  const dir = ideaDir(s.open.id);
+  const got = readJson<{ rows: C.IdeaRow[] } | null>(`${dir}/out_1.json`, null);
+  if (!got) {
+    say(`\nNOW: one NEW agent does this job:\n  Read ${dir}/BRIEF.md and do that job for pack_1.json in the same folder. The code is in ${REPO}. Write out_1.json there.`);
+    return say(job ? "Then run the same command again." : "Then run `think` again.");
+  }
+  if (!Array.isArray(got.rows)) throw new Error(`${dir}/out_1.json has no rows`);
+  const g = C.mergeIdeas(s.ideas, got.rows, person, m.issues, new Date().toISOString());
+  const of = (ids: string[]) => s.ideas.filter((i) => ids.includes(i.id));
+  // An idea the owner said no to is counted, and not shown again.
+  const text = [`# Ideas after ${s.open.rounds.join(", ")}`, "", "Only ideas. Nothing was changed. Answer: `idea N1 yes`, `idea N1 no --why \"...\"`, `idea N1 done`.", ...listIdeas(of(g.fresh)), "",
+    "## Seen again", ...(of(g.again).filter((i) => i.state !== "no").map((i) => `- ${i.id} [${i.state}] ${i.title} (${askedText(i)})`)), ...(g.refused.length ? ["", "## Refused by code", ...g.refused.map((x) => `- ${x}`)] : []), ""].join("\n");
+  writeText(`${dir}/REPORT.md`, text);
+  s.thought.push(...s.open.rounds); s.open = null;
+  writeJson(IDEAS, s);
+  say(text); say(`(saved: ${dir}/REPORT.md)`);
+}
+/** Beside the memory, before a command that changes many rows at once. */
+function backup(...keys: (keyof Memory)[]): string {
+  const kept = `${HOME}/backup/${new Date().toISOString().replace(/[:.]/g, "-")}`;
+  for (const k of keys) writeJson(`${kept}/${k}.json`, m[k]);
+  return kept;
 }
 
 // ── Commands ────────────────────────────────────────────────────────────────
@@ -377,8 +462,8 @@ switch (cmd) {
   case "job": {
     // One scheduled job, one step. When the app opens late, all three start
     // together, so a job waits for the step before it.
-    if (!["truth", "judge", "cause"].includes(words[0])) throw new Error("job truth|judge|cause");
-    job = words[0] as C.Stage;
+    if (!["truth", "judge", "cause", "ideas"].includes(words[0])) throw new Error("job truth|judge|cause|ideas");
+    job = words[0] as C.Job;
     const end = Date.now() + Number(flag("wait") ?? 540) * 1000;
     let turn = C.turnOf(job, open()?.stage ?? null);
     // "nothing" can also mean that the truth job has not started its round yet.
@@ -387,17 +472,46 @@ switch (cmd) {
       Object.assign(m, load());
       turn = C.turnOf(job, open()?.stage ?? null);
     }
-    if (turn === "run") await next();
+    if (turn === "run") { if (job === "ideas") think(); else await next(); }
     else if (turn === "wait") { say(`WAIT. The ${open()!.stage} step is not finished. Run this same command again (6 times at most, then stop).`); }
     else say(`NOTHING TO DO for the ${job} job. Stop here.`);
+    break;
+  }
+  case "think":
+    think();
+    break;
+  case "ideas": {
+    const all = loadIdeas().ideas;
+    listIdeas(has("all") ? all : all.filter((i) => i.state === "new" || i.state === "yes")).forEach((x) => say(x));
+    break;
+  }
+  case "idea": {
+    const s = loadIdeas(), i = s.ideas.find((x) => x.id === words[0]);
+    if (!i) throw new Error(`no idea ${words[0]}. See \`ideas\``);
+    if (words[1]) {
+      if (!["yes", "no", "done"].includes(words[1])) throw new Error("idea <id> yes|no|done --why \"...\"");
+      i.state = words[1] as C.Idea["state"];
+      if (flag("why")) i.owner_why = flag("why")!;
+      writeJson(IDEAS, s);
+    }
+    ideaLines(i).forEach((x) => say(x));
+    say(`    proof: ${i.proof}`);
+    break;
+  }
+  case "split": {
+    // More than one cause in one issue: split I10 parts.json
+    const kept = backup("issues", "cases");
+    const made = C.splitIssue(m.issues, m.cases, words[0], readJson<C.IssuePart[]>(words[1]));
+    save(m);
+    for (const id of made) say(`${id} ${issueOf(id).title}: ${issueOf(id).seen.length} messages, ${m.cases.filter((c) => c.issues.includes(id)).length} cases`);
+    say(`${words[0]} is ${issueOf(words[0]).state}, with ${issueOf(words[0]).seen.length} messages left. The old lists are in ${kept}`);
     break;
   }
   case "recase": {
     // After a change in how a case is frozen or graded: make them all again.
     // Old runs hold other cases then, so they cannot be compared any more.
     // The old ones are kept beside them.
-    const kept = `${HOME}/backup/${new Date().toISOString().replace(/[:.]/g, "-")}`;
-    writeJson(`${kept}/cases.json`, m.cases); writeJson(`${kept}/runs.json`, m.runs);
+    const kept = backup("cases", "runs");
     // People edit their diary later, so the first picture of it is the true one.
     const was = new Map(m.cases.map((c) => [c.id, c.memory]));
     m.cases = []; m.runs = [];
@@ -578,6 +692,6 @@ switch (cmd) {
     break;
   }
   default:
-    say("next | job truth|judge|cause | status | issues | issue <id> | replay <name> [--issue I1] [--dry] | read <name> | gate <id> <before> <after> | fixed <id> <PR> | check | owner truth|mark ...");
+    say("next | job truth|judge|cause|ideas | think | ideas [--all] | idea <id> yes|no|done | split <issue> <file> | status | issues | issue <id> | replay <name> [--issue I1] [--dry] | read <name> | gate <id> <before> <after> | fixed <id> <PR> | check | owner truth|mark ...");
     Deno.exitCode = 1;
 }

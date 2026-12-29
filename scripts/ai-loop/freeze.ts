@@ -1,6 +1,6 @@
 // Turns one real message into a replay case: the words, the card on screen, and
 // the person's saved foods and diary as they were at that second.
-import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, readsHome, type ReplayCase, sameFood, type ServedItem, type TraceRow, type TrueTalk, zoneAt } from "./core.ts";
+import { gradeCase, type JudgedLine, type JudgedMessage, midOf, nameKey, readsHome, type ReplayCase, sameFood, type ServedItem, type TraceRow, type TrueTalk, wantOf, zoneAt } from "./core.ts";
 import { rows, rpc } from "./store.ts";
 import { mealForHour } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -79,21 +79,15 @@ export async function freeze(r: TraceRow, realUser: string, person: string, trut
   const hour = typeof q.local_hour === "number" ? q.local_hour : null;
   const date = typeof q.local_date === "string" ? q.local_date : null;
   const zone = zoneAt(r.created_at, await savedZone(realUser), hour, date);
-  const foods = lines.filter((l) => l.fault !== "extra" && l.true_low !== null && l.true_high !== null).map((l) => {
-    const t = truth?.foods.find((f) => f.mid === l.mid && f.food === l.food);
-    // The app's own name is a good second name, but not when it was the wrong food.
-    const wrong = l.fault === "identity";
-    return { names: [...new Set([l.food, t?.said, wrong ? null : l.app_name].filter((x): x is string => !!x))], low: l.true_low!, high: l.true_high!, ...(wrong && l.app_name ? { not: l.app_name } : {}) };
-  });
-  // The whole card is graded only on a fresh card: on an open one the other lines are not this message's.
-  const total = !before.length && foods.length ? { low: foods.reduce((a, f) => a + f.low, 0), high: foods.reduce((a, f) => a + f.high, 0) } : null;
+  const wanted = wantOf(mid, truth, lines, before, r.served?.items ?? []);
+  if (typeof wanted === "string" && !o.look) return wanted;
+  const want = typeof wanted === "string" ? { kind: "reply" as const, foods: [], total: null } : wanted;
   // A test must fail on the answer it came from. When code sees no fault in
   // that answer, an agent has to read the new one.
-  const want = { kind: foods.length ? "log" as const : "reply" as const, foods, total };
   const first = gradeCase({ want }, { kind: r.served?.items?.length ? "log" : "reply", items: r.served?.items ?? [] }, before.length > 0);
   if (o.role === "control" && first.length) return "a good answer that our own check would fail";
-  // For a corrected card the reader also needs the true numbers of the whole talk.
-  const facts = before.length ? (truth?.foods ?? []).filter((f) => f.in_final && f.kcal.low !== null && f.kcal.high !== null).map((f) => `${f.food} ${Math.round(f.kcal.low!)} to ${Math.round(f.kcal.high!)} kcal`) : [];
+  // For a corrected card, or one with a food that has no mark, the reader also needs the true numbers of the whole talk.
+  const facts = before.length || (want.kind === "log" && !want.total) ? (truth?.foods ?? []).filter((f) => f.in_final && f.kcal.low !== null && f.kcal.high !== null).map((f) => `${f.food} ${Math.round(f.kcal.low!)} to ${Math.round(f.kcal.high!)} kcal`) : [];
   const good = [truth?.right_reply, facts.length ? `True foods of this talk: ${facts.join("; ")}.` : null].filter(Boolean).join(" ") || null;
   const read = want.kind === "reply" || (o.role === "fault" && !first.length);
   return {

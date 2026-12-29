@@ -31,6 +31,17 @@ import { tmpdir } from "node:os";
 // failure - which reads as a regression in parse_meal and is not one.
 const CLI_TIMEOUT_MS = Math.max(30_000, Number(process.env.EVAL_CLI_TIMEOUT_MS || "") || 180_000);
 
+// No tool of the CLI's own, no MCP server. A list of names to deny was not
+// enough: the owner's connectors still came along, about 20,000 tokens of them,
+// and a call to one ends the run at --max-turns 1 with no answer.
+// Works with CLI 2.1.353. One that does not know --tools stops with that error.
+const NO_TOOLS = ["--tools", "", "--strict-mcp-config"];
+
+/** Why the CLI gave no answer. A run that ends at --max-turns has no `result`,
+ *  only a subtype. */
+const cliError = (e: { result?: string; subtype?: string; errors?: unknown }): string =>
+  String(e.result ?? `${e.subtype ?? "no reason given"} ${e.errors ? JSON.stringify(e.errors) : ""}`).slice(0, 400);
+
 interface ToolDef {
   name: string;
   description?: string;
@@ -218,7 +229,7 @@ export function makeClaudeCliFetch(model: string, opts: CliFetchOptions = {}): t
       "--model", callModel,
       "--system-prompt", system,
       "--max-turns", "1",
-      "--disallowed-tools", "Bash,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch,Task,TodoWrite",
+      ...NO_TOOLS,
     ];
 
     const { code, stdout, stderr } = await runClaude(args, messagesToText(payload.messages ?? []));
@@ -227,7 +238,7 @@ export function makeClaudeCliFetch(model: string, opts: CliFetchOptions = {}): t
     // failures in the JSON envelope's `result` and leaves stderr empty, so
     // going by exit code alone turns every such failure into a bare
     // "exited 1:" with nothing to debug.
-    let envelope: { result?: string; usage?: { input_tokens?: number; output_tokens?: number }; is_error?: boolean } | null = null;
+    let envelope: { result?: string; usage?: { input_tokens?: number; output_tokens?: number }; is_error?: boolean; subtype?: string; errors?: unknown } | null = null;
     try {
       envelope = JSON.parse(stdout);
     } catch { /* fall through to the raw-output error below */ }
@@ -237,7 +248,7 @@ export function makeClaudeCliFetch(model: string, opts: CliFetchOptions = {}): t
       return new Response(`claude -p exited ${code} with no JSON envelope: ${detail}`, { status: 502 });
     }
     if (envelope.is_error || code !== 0) {
-      return new Response(`claude -p failed (exit ${code}): ${String(envelope.result).slice(0, 400)}`, { status: 502 });
+      return new Response(`claude -p failed (exit ${code}): ${cliError(envelope)}`, { status: 502 });
     }
 
     let input: unknown;
@@ -313,10 +324,10 @@ async function freeChoiceCall(
     "--model", model,
     "--system-prompt", system,
     "--max-turns", "1",
-    "--disallowed-tools", "Bash,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch,Task,TodoWrite",
+    ...NO_TOOLS,
   ];
   const { code, stdout, stderr } = await runClaude(args, messagesToText(payload.messages ?? []));
-  let envelope: { result?: string; usage?: { input_tokens?: number; output_tokens?: number }; is_error?: boolean } | null = null;
+  let envelope: { result?: string; usage?: { input_tokens?: number; output_tokens?: number }; is_error?: boolean; subtype?: string; errors?: unknown } | null = null;
   try {
     envelope = JSON.parse(stdout);
   } catch { /* below */ }
@@ -324,7 +335,7 @@ async function freeChoiceCall(
     return new Response(`claude -p exited ${code} with no JSON envelope: ${(stdout || stderr).slice(0, 400) || "(no output)"}`, { status: 502 });
   }
   if (envelope.is_error || code !== 0) {
-    return new Response(`claude -p failed (exit ${code}): ${String(envelope.result).slice(0, 400)}`, { status: 502 });
+    return new Response(`claude -p failed (exit ${code}): ${cliError(envelope)}`, { status: 502 });
   }
   const raw = String(envelope.result ?? "");
   let content: unknown[];

@@ -45,6 +45,18 @@ export function save(m: Memory): void {
 }
 export const roundDir = (id: string) => `${HOME}/rounds/${id}`;
 
+/** Runs a command and gives up after `ms`: a dead connection once held a job for over an hour. */
+export async function runFor(ms: number, cwd: string, cmd: string, ...args: string[]): Promise<{ code: number; out: string; err: string }> {
+  const p = new Deno.Command(cmd, { cwd, args, stdin: "null", stdout: "piped", stderr: "piped" }).spawn();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Not only the kill: a child of the command can keep the pipe open.
+  const late = new Promise<null>((ok) => { timer = setTimeout(() => { try { p.kill("SIGKILL"); } catch { /* it just ended */ } p.unref(); ok(null); }, ms); });
+  const o = await Promise.race([p.output(), late]);
+  clearTimeout(timer);
+  if (!o) return { code: 124, out: "", err: `${cmd} ${args[0] ?? ""} gave no answer in ${Math.round(ms / 1000)} seconds, so it was stopped` };
+  return { code: o.code, out: new TextDecoder().decode(o.stdout), err: new TextDecoder().decode(o.stderr) };
+}
+
 // ── The live database, read only ────────────────────────────────────────────
 
 /** KEY=value lines: with `export`, with quotes, with a comment behind. */
