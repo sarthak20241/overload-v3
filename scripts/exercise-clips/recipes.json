@@ -4636,5 +4636,101 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "30ae4d63-0c27-4b63-be8b-1a8f3d3beb2d": {
+  "name": "Barbell Shrug Behind The Back",
+  "style": "gen",
+  "src": "gen/pairs/p-behind-shrug_palms-in-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "49",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5482c5e9-efa2-406f-95dd-0d73af9e5099": {
+  "name": "Standing Palms-In Dumbbell Press",
+  "style": "gen",
+  "src": "gen/pairs/p-behind-shrug_palms-in-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "40",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6e3a0527-24d5-4945-ac42-dba543a6113c": {
+  "name": "Mixed Grip Chin",
+  "style": "gen",
+  "src": "gen/pairs/p-mixed-chin_bar-rollout.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "76",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d3fc5f74-17ec-48e9-ac28-9d6983f9886f": {
+  "name": "Barbell Ab Rollout",
+  "style": "gen",
+  "src": "gen/pairs/p-mixed-chin_bar-rollout.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "99ba86d1-f9fe-4c52-a705-319a33809c7f": {
+  "name": "Seated Palms-Down Barbell Wrist Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-wrist-down_plate-twist.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "32",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "59eb7820-3e91-4424-a261-e8bbb4b53258": {
+  "name": "Plate Twist",
+  "style": "gen",
+  "src": "gen/pairs/p-wrist-down_plate-twist.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a801a503-e0fc-4827-bc7b-b68871ac95fe": {
+  "name": "Star Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_star-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "58",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "72e1c5ee-a50a-46c5-9f15-94dbd2f6a377": {
+  "name": "Weighted Jump Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-star-jump_jump-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "122",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
