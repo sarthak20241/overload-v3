@@ -12,8 +12,10 @@
  * object's own clean-up runs after the lock is free, so it can never wait for itself.
  *
  * The file is in node_modules, so this changes it at `expo prebuild`, before the pods are
- * built. On a version of Expo that has the fix it does nothing. On one it does not know, it
- * stops the build. Delete this file after the upgrade to SDK 55.
+ * built. After a new `npm install`, run prebuild again: `pod install` alone builds the old file.
+ * On SDK 55's own fix (NSLock, no lockQueue) it does nothing. On any other version it stops
+ * the build, on purpose: a quiet skip would bring the crash back. Delete this file after the
+ * upgrade to SDK 55.
  */
 const fs = require('fs');
 const path = require('path');

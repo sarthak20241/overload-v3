@@ -19,7 +19,7 @@ const END = '    // @generated withSplashExitFix end';
 const SUPER = /^ *super\.onCreate\((?:null|savedInstanceState)\)\n/m;
 
 const CLEAR = `${START}
-    if (android.os.Build.VERSION.SDK_INT in 31..33) {
+    if (android.os.Build.VERSION.SDK_INT >= 31 && android.os.Build.VERSION.SDK_INT <= 33) {
       getSplashScreen().clearOnExitAnimationListener()
     }
 ${END}

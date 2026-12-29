@@ -58,7 +58,7 @@ const REGISTRY = `public final class SharedObjectRegistry {
 Deno.test('Android 12 and 13 hide the launch picture themselves, after Expo has asked for it', () => {
   const out = splashExitFix(MAIN);
   assert(out.indexOf('clearOnExitAnimationListener()') > out.indexOf('super.onCreate(null)'));
-  assert(out.includes('SDK_INT in 31..33'));
+  assert(/SDK_INT >= 31 && \S+SDK_INT <= 33/.test(out));
 });
 
 Deno.test('a second prebuild changes nothing, and a MainActivity we do not know stops the build', () => {
