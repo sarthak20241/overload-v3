@@ -83,3 +83,13 @@ Deno.test('iPhone: a second prebuild changes nothing, and a file we do not know 
   assertEquals(reloadCrashFix(reloadCrashFix(REGISTRY)), reloadCrashFix(REGISTRY));
   assertThrows(() => reloadCrashFix(REGISTRY.replace('removeAll()', 'removeAll(keepingCapacity: true)')), Error, 'not the one this knows');
 });
+
+// Runs in the OTA workflow's check of every app PR, after `npm ci`, so an Expo upgrade that needs a look fails there
+// and not in the store build.
+const INSTALLED = new URL('../node_modules/expo-modules-core/ios/Core/SharedObjects/SharedObjectRegistry.swift', import.meta.url);
+const installed = (() => {
+  try { return Deno.readTextFileSync(INSTALLED); } catch { return null; }
+})();
+Deno.test({ name: 'iPhone: the installed Expo is one the plugin knows', ignore: installed === null, fn: () => {
+  assert(!reloadCrashFix(installed!).includes('lockQueue'));
+} });
