@@ -1262,6 +1262,11 @@ Deno.test("unread label: two packs, one read: only the unread one is looked up",
   assertEquals(photoToText(read, "").forParse.lookup, [{ name: "murukku", brand: "A2B" }]);
 });
 
+Deno.test("two packs and a note with one number: both go to the agent, which knows whose number it is", () => {
+  const read = parsePhotoRead(labelJson([labelItem(blank, { name: "masala peanuts", brand: "A2B" }), labelItem(blank, { name: "murukku", brand: "A2B" })]))!;
+  assertEquals(photoToText(read, "the peanuts are 150 kcal").forParse.lookup.map((p) => p.name), ["masala peanuts", "murukku"]);
+});
+
 Deno.test("front of a pack: looked up by name, and the line says why", () => {
   const read = parsePhotoRead(labelJson([labelItem({}, { name: "masala peanuts", brand: "A2B", label: null })]))!;
   assertEquals(photoDecline(read), null);

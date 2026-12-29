@@ -949,13 +949,15 @@ export interface PhotoProduct {
   brand: string | null;
 }
 
-/** The packs and branded foods with no calories read off them and none in the
+/** The packs and branded foods with no calories read off them, or in the
  *  note: the food agent looks these up. Plain food on a plate is not here. */
 function productsToLookUp(read: PhotoRead, note: string): PhotoProduct[] {
-  if (noteGivesNumbers(note)) return [];
-  return read.items
+  const products = read.items
     .filter((i) => (read.kind === "label" || !!i.brand) && (i.label?.kcal ?? null) === null)
     .map((i) => ({ name: i.name, brand: i.brand }));
+  // Numbers in the note are for the one product. With more, only the agent can
+  // tell whose they are, so it gets them all.
+  return products.length === 1 && noteGivesNumbers(note) ? [] : products;
 }
 
 export interface PhotoText {
