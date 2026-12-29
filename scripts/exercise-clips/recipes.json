@@ -4924,5 +4924,53 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "3f733e33-e0bf-4a3e-bd9a-5c9caa845db4": {
+  "name": "Single Dumbbell Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-single-dumbbell-raise_jerk-dip-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "86",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "840d9134-677d-47d1-adce-d81f6e52c812": {
+  "name": "Jerk Dip Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-single-dumbbell-raise_jerk-dip-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "aa7ebcbe-c7c9-4266-bcc7-20d70773bea6": {
+  "name": "Reverse Triceps Bench Press",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-triceps-bench-press_seated-barbell-twist.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6e7a9578-c80a-468f-abcc-89185baf5c10": {
+  "name": "Seated Barbell Twist",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-triceps-bench-press_seated-barbell-twist.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "234",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
