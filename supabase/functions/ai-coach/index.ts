@@ -240,6 +240,15 @@ import {
   servedView,
   summarize,
 } from "./foodBarTrace.ts";
+import { installClaudeBackup } from "../_shared/claudeBackup.ts";
+import { backupSearch } from "./backupSearch.ts";
+
+// Gemini answers when Claude is down (CLAUDE_BACKUP=off stops it). Before any call.
+// Where Claude would search the web itself, Gemini searches with Exa.
+const BACKUP_EXA_KEY = (Deno.env.get("EXA_API_KEY") ?? "").trim();
+installClaudeBackup("ai-coach", BACKUP_EXA_KEY
+  ? { search: (q, signal) => backupSearch(q, { apiKey: BACKUP_EXA_KEY, timeoutMs: 8_000, abortSignal: signal, log: (m) => console.log(m) }) }
+  : {});
 
 // Chat sends a short user summary and reads the big sections on demand
 // (userContextLean.ts). LEAN_CHAT_CONTEXT=off sends the whole context again.

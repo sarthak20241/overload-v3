@@ -5,6 +5,10 @@ import { VOICE_LIMITS } from "../_shared/aiLimits.ts";
 import { CLEANUP_MODEL, haikuCleanup, haikuTransliterate } from "./cleanup.ts";
 import { handleTranscribe } from "./handler.ts";
 import { pickProvider } from "./stt.ts";
+import { installClaudeBackup } from "../_shared/claudeBackup.ts";
+
+// Gemini answers when Claude is down (CLAUDE_BACKUP=off stops it). Before any call.
+installClaudeBackup("transcribe");
 
 // Voice input for the food box and Drona chat. The rules are in handler.ts;
 // this file wires them to Clerk, Supabase and the speech engine.
