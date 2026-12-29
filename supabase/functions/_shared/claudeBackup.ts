@@ -207,9 +207,10 @@ export function asEvents(m: Json): string {
 /** Is this Claude being unavailable to us, and not a fault in our request?
  *  "account": the key or the credit, so the next call fails the same way. */
 export function claudeIsOut(status: number, body: string): "account" | "busy" | null {
-  if (status === 401 || status === 402 || status === 403) return "account";
+  if (status === 401 || status === 402) return "account";
   if (status === 400) return /credit balance/i.test(body) ? "account" : null;
-  return status === 429 || status >= 500 ? "busy" : null;
+  // A 403 can be about one model or feature: Gemini answers, Claude is asked next time.
+  return status === 403 || status === 429 || status >= 500 ? "busy" : null;
 }
 
 /** After an account fault, how long Claude is not asked at all. */

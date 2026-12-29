@@ -156,6 +156,7 @@ Deno.test("cut off at the cap is max_tokens, with a tool call too", async () => 
 Deno.test("the switch is off unless it says on; other calls pass through", async () => {
   assertEquals([undefined, "", "off", "true", "on", " ON "].map(backupOn), [false, false, false, false, true, true]);
   assertEquals([claudeIsOut(404, ""), claudeIsOut(413, "")], [null, null]);
+  assertEquals([claudeIsOut(401, ""), claudeIsOut(402, ""), claudeIsOut(403, "")], ["account", "account", "busy"]);
   let seen = "";
   const f = withClaudeBackup(((u: string) => { seen = u; return Promise.resolve(new Response("x", { status: 500 })); }) as any, { geminiKey: "k" });
   assertEquals((await f("https://example.com", { method: "POST", body: "{}" })).status, 500);
