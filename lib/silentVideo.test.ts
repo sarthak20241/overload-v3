@@ -1,18 +1,18 @@
 // deno test --allow-all lib/silentVideo.test.ts
 import { assertEquals } from 'jsr:@std/assert';
-import { startSilentLoop } from './silentVideo.ts';
+import { startSilentLoop, type SilentPlayer } from './silentVideo.ts';
 
 /** A player that starts the way expo-video 3 does on iPhone: it stops other sound. */
 function iphonePlayer() {
   const order: string[] = [];
-  let mode = 'doNotMix';
+  let mode: SilentPlayer['audioMixingMode'] = 'doNotMix';
   return {
     order,
     modeAtPlay: '' as string,
     loop: false,
     muted: false,
     get audioMixingMode() { return mode; },
-    set audioMixingMode(m: string) { mode = m; order.push('mode'); },
+    set audioMixingMode(m: SilentPlayer['audioMixingMode']) { mode = m; order.push('mode'); },
     play() { this.modeAtPlay = mode; order.push('play'); },
   };
 }
@@ -43,6 +43,6 @@ Deno.test('every video player in the app starts with startSilentLoop', async () 
     }
   }
   for (const d of ['app', 'components', 'hooks', 'lib']) await walk(new URL(`../${d}/`, import.meta.url));
-  assertEquals(bad, []);
+  assertEquals(bad, [], 'pass startSilentLoop on the same line as the call');
   assertEquals(players >= 3, true, 'the search found no players: did the call change its name?');
 });

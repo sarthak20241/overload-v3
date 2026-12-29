@@ -10,7 +10,7 @@
  * The mode is set first: the sound is taken at play().
  */
 export interface SilentPlayer {
-  audioMixingMode: string;
+  audioMixingMode: 'mixWithOthers' | 'duckOthers' | 'auto' | 'doNotMix';
   loop: boolean;
   muted: boolean;
   play(): void;
