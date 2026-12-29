@@ -19,8 +19,8 @@
  * temperature, top_p, stop_sequences and an answer begun for the model are not
  * translated: no call of ours sends one. Add them here before a call does.
  * These calls are not in the shared count of Gemini's limits (ai-coach
- * geminiBudget.ts), so in a long outage photo reads can meet a 429 sooner;
- * they then go to Haiku.
+ * geminiBudget.ts), so in a long outage a photo read can meet a 429 sooner,
+ * and with Claude out too that photo fails.
  *
  * Secret CLAUDE_BACKUP: unset = off, "on" = on. Needs GEMINI_API_KEY, on
  * Google's PAID tier: on the free tier Google may use what people write.
