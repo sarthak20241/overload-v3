@@ -2,7 +2,9 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   AI_APPS,
+  APP_URL,
   connectFirstAfterPurchase,
+  COPY_TEXT,
   MCP_URL,
   MUSE_CLIENT_ID,
   MUSE_PROMPT,
@@ -30,9 +32,10 @@ Deno.test('every app has three short steps; no long dashes in any copy', () => {
 
 const plugin = { kind: 'plugin' as const, copied: false, copyFailed: false, opened: false, needsPlan: false };
 const prompt = { ...plugin, kind: 'prompt' as const };
+const link = { ...plugin, kind: 'link' as const };
 
 Deno.test('ChatGPT and Claude need no copy: opening our page is step 1', () => {
-  assertEquals(SETUP_KIND, { chatgpt: 'plugin', claude: 'plugin', muse: 'prompt' });
+  assertEquals(SETUP_KIND, { chatgpt: 'plugin', claude: 'plugin', grok: 'link', muse: 'prompt' });
   assertEquals(stepMarks(plugin), ['next', 'todo', 'todo']);
   assertEquals(stepMarks({ ...plugin, opened: true }), ['done', 'next', 'todo']);
 });
@@ -41,6 +44,22 @@ Deno.test('Muse: copy the prompt, send it, sign in', () => {
   assertEquals(stepMarks(prompt), ['next', 'todo', 'todo']);
   assertEquals(stepMarks({ ...prompt, copied: true }), ['done', 'next', 'todo']);
   assertEquals(stepMarks({ ...prompt, copied: true, opened: true }), ['done', 'done', 'next']);
+});
+
+Deno.test('Grok: copy the link, add it, sign in', () => {
+  assertEquals(COPY_TEXT[SETUP_KIND.grok], MCP_URL);
+  assertEquals(stepMarks(link), ['next', 'todo', 'todo']);
+  assertEquals(stepMarks({ ...link, copied: true }), ['done', 'next', 'todo']);
+  assertEquals(stepMarks({ ...link, copied: true, opened: true }), ['done', 'done', 'next']);
+  assertEquals(stepMarks({ ...link, copyFailed: true }), ['todo', 'next', 'todo']);
+});
+
+Deno.test('the Grok steps use the words on its page, and its link stays in the browser', () => {
+  const words = SHORT_STEPS.grok.flatMap((s) => [s.title, s.detail]).join(' ');
+  for (const w of ['Add a custom connector', 'Name', 'Server URL', 'Add MCP']) assert(words.includes(w), w);
+  // Its app takes every grok.com link but those with this in it.
+  assertEquals(new URL(openUrl('grok')).searchParams.get('stay_in_browser'), 'true');
+  assertEquals(openUrl('grok'), APP_URL.grok);
 });
 
 Deno.test('a failed copy still moves on to step 2, but never claims step 1', () => {

@@ -56,13 +56,13 @@ export function ConnectNudgeCard({
           activeOpacity={0.7}
           onPress={() => { track('connect_nudge_tapped'); router.push('/connect-ai' as any); }}
           accessibilityRole="button"
-          accessibilityLabel="Connect ChatGPT, Claude or Muse. Takes 2 minutes."
+          accessibilityLabel="Connect ChatGPT, Claude, Grok or Muse. Takes 2 minutes."
         >
           <View style={[s.icon, { backgroundColor: g.selectedPill }]}>
             <Icon name="link" size={14} color={g.C.foreground} />
           </View>
           <View style={s.text}>
-            <Text style={[s.title, { color: g.C.foreground }]}>Connect ChatGPT, Claude or Muse</Text>
+            <Text style={[s.title, { color: g.C.foreground }]}>Connect ChatGPT, Claude, Grok or Muse</Text>
             <Text style={[s.sub, { color: g.C.textSecondary }]}>Log and ask from your own AI. 2 minutes.</Text>
           </View>
           <Icon name="chevron-right" size={16} color={g.C.textSecondary} />
