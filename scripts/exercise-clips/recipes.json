@@ -5056,5 +5056,41 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "04440056-c1f5-4206-a346-13931ee4472f": {
+  "name": "Two-Arm Kettlebell Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_two-arm-kettlebell-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "109",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "59a17ab8-976c-48d7-b466-4fdc24b18e4c": {
+  "name": "Lying One-Arm Lateral Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-one-arm-lateral_ball-side-bend.mp4",
+  "side": "L",
+  "env": {
+   "T0": "174",
+   "T1": "223",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a21bb48f-158c-498f-a95b-255853c3fde0": {
+  "name": "Weighted Ball Side Bend",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-one-arm-lateral_ball-side-bend.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "120",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
