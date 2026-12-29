@@ -1,8 +1,9 @@
-// Use Overload in ChatGPT, Claude or Muse, in the paywall's glass
+// Use Overload in ChatGPT, Claude, Grok or Muse, in the paywall's glass
 // (components/paywall/PaywallParts.tsx): a chat card shows what it does, three
 // short step cards show how, and one button does the next step. ChatGPT and
-// Claude: open our page in their directory. Muse: copy a prompt, then open
-// Muse. Things to try and the fine print sit behind one row, closed.
+// Claude: open our page in their directory. Grok: copy our link, then open its
+// connectors. Muse: copy a prompt, then open Muse. Things to try and the fine
+// print sit behind one row, closed.
 //
 // The connector itself is supabase/functions/mcp. It serves Pro, trial and
 // Connect accounts (hasConnectorAccess in supabase/functions/mcp/access.ts),
@@ -24,8 +25,8 @@ import { track } from '@/lib/analytics';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
   AI_APPS,
+  COPY_TEXT,
   MUSE_CLIENT_ID,
-  MUSE_PROMPT,
   openUrl,
   SETUP_KIND,
   SHORT_STEPS,
@@ -50,7 +51,9 @@ export default function ConnectAiScreen() {
   const [opened, setOpened] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const kind = SETUP_KIND[app];
-  // Copy failed: scroll to the selectable prompt in the row below the steps. Its
+  const copyText = COPY_TEXT[kind];
+  const copyWord = kind === 'link' ? 'link' : 'prompt';
+  // Copy failed: scroll to the selectable text in the row below the steps. Its
   // y comes from that block's onLayout; if the row is closed, the scroll
   // waits until it has opened and laid out.
   const linkY = useRef<number | null>(null);
@@ -84,15 +87,16 @@ export default function ConnectAiScreen() {
     track('ai_connect_app_switched', { app: id });
   };
 
-  // Muse only: the others have nothing to copy.
+  // Grok's link or Muse's prompt: the others have nothing to copy.
   const copy = async () => {
-    const ok = await copyToClipboard(MUSE_PROMPT);
-    track('ai_connect_link_copied', { ok, app, what: 'prompt' });
+    if (!copyText) return;
+    const ok = await copyToClipboard(copyText);
+    track('ai_connect_link_copied', { ok, app, what: copyWord });
     if (ok) {
       setCopied(true);
-      toast.success('Prompt copied');
+      toast.success(kind === 'link' ? 'Link copied' : 'Prompt copied');
     } else {
-      // The prompt is selectable in the row below, so open that.
+      // The text is selectable in the row below, so open that.
       setCopyFailed(true);
       if (details && linkY.current != null) {
         scrollRef.current?.scrollTo({ y: Math.max(0, linkY.current - 16), animated: true });
@@ -100,7 +104,7 @@ export default function ConnectAiScreen() {
         scrollToLink.current = true;
         setDetails(true);
       }
-      toast.error('Could not copy. Press and hold the prompt below to copy it.');
+      toast.error(`Could not copy. Press and hold the ${copyWord} below to copy it.`);
     }
   };
 
@@ -127,11 +131,11 @@ export default function ConnectAiScreen() {
       .catch(() => toast.error(`Could not open ${APP_LABEL[app]}.`));
   };
 
-  // Step looks: lib/aiConnect.ts stepMarks (tested). Muse needs the prompt
+  // Step looks: lib/aiConnect.ts stepMarks (tested). Grok and Muse need
   // first; the button is "Open" once it is copied (or copying failed).
   const marks = stepMarks({ kind, copied, copyFailed, opened, needsPlan });
-  const canOpen = kind === 'plugin' || copied || copyFailed;
-  const cta = !canOpen ? 'Copy setup prompt' : kind === 'plugin' ? `Open Overload in ${APP_LABEL[app]}` : `Open ${APP_LABEL[app]}`;
+  const canOpen = !copyText || copied || copyFailed;
+  const cta = !canOpen ? (kind === 'link' ? 'Copy your link' : 'Copy setup prompt') : kind === 'plugin' ? `Open Overload in ${APP_LABEL[app]}` : `Open ${APP_LABEL[app]}`;
 
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
@@ -176,7 +180,9 @@ export default function ConnectAiScreen() {
                 style={[s.switchItem, on && { backgroundColor: g.selectedPill }]}
               >
                 <Text
-                  maxFontSizeMultiplier={1.3}
+                  // Four names share one row: at 360 px "ChatGPT" just fits.
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.15}
                   style={[
                     s.switchText,
                     { color: on ? C.foreground : C.textSecondary },
@@ -209,15 +215,15 @@ export default function ConnectAiScreen() {
             return (
               <TouchableOpacity
                 key={step.title}
-                // Step 1 does its own job on a tap: copies the prompt (again,
+                // Step 1 does its own job on a tap: copies the text (again,
                 // once the button says Open), or opens our plugin page.
                 disabled={i !== 0 || needsPlan}
-                onPress={kind === 'prompt' ? copy : openApp}
+                onPress={copyText ? copy : openApp}
                 activeOpacity={0.7}
                 accessible
                 accessibilityRole={i === 0 && !needsPlan ? 'button' : undefined}
                 accessibilityLabel={`Step ${i + 1}${done ? ', done' : ''}. ${step.title}. ${step.detail}`}
-                accessibilityHint={i !== 0 || needsPlan ? undefined : kind === 'prompt' ? 'Copies the prompt' : `Opens ${APP_LABEL[app]}`}
+                accessibilityHint={i !== 0 || needsPlan ? undefined : copyText ? `Copies the ${copyWord}` : `Opens ${APP_LABEL[app]}`}
                 style={[s.step, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}
               >
                 <View style={[s.stepDot, { backgroundColor: next || done ? g.lime : g.selectedPill }]}>
@@ -231,7 +237,7 @@ export default function ConnectAiScreen() {
                   <Text style={[s.stepTitle, { color: C.foreground }]}>{step.title}</Text>
                   <Text style={[s.stepDetail, { color: C.textSecondary }]}>{step.detail}</Text>
                 </View>
-                {i === 0 && kind === 'prompt' && copied && !needsPlan && (
+                {i === 0 && !!copyText && copied && !needsPlan && (
                   <Icon name="copy" size={IconSize.sm} color={C.textSecondary} />
                 )}
               </TouchableOpacity>
@@ -261,7 +267,7 @@ export default function ConnectAiScreen() {
           style={[s.moreRow, { borderColor: g.quietEdge }]}
         >
           <Text style={[s.moreText, { color: C.foreground }]}>
-            {kind === 'prompt' ? 'The prompt and what it can change' : 'What to ask and what it can change'}
+            {copyText ? `The ${copyWord} and what it can change` : 'What to ask and what it can change'}
           </Text>
           <Icon name={details ? 'chevron-up' : 'chevron-down'} size={IconSize.md} color={C.textSecondary} />
         </TouchableOpacity>
@@ -270,7 +276,7 @@ export default function ConnectAiScreen() {
           <View
             style={s.details}
             onLayout={(e) => {
-              // For Muse, the text to copy by hand is at the top of this block.
+              // For Grok and Muse, the text to copy by hand is at the top of this block.
               // This y is only right while this View is a direct child of the
               // ScrollView content; keep it there.
               linkY.current = e.nativeEvent.layout.y;
@@ -280,10 +286,10 @@ export default function ConnectAiScreen() {
               }
             }}
           >
-            {kind === 'prompt' && (
+            {!!copyText && (
               <>
-                <Text style={[s.detailHead, { color: C.textSecondary }]}>The prompt</Text>
-                <Text selectable style={[s.detailText, { color: C.foreground }]}>{MUSE_PROMPT}</Text>
+                <Text style={[s.detailHead, { color: C.textSecondary }]}>The {copyWord}</Text>
+                <Text selectable style={[s.detailText, { color: C.foreground }]}>{copyText}</Text>
               </>
             )}
 
