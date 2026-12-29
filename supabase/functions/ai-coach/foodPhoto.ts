@@ -821,7 +821,8 @@ export async function readMealPhoto(deps: MealPhotoDeps, images: PhotoImage[], n
     if (!labelUnread(first.read, note) || left < (deps.minTryMs ?? 5_000)) return first;
     const look = await readFoodPhoto({ ...fallbackDeps, budgetMs: left }, images, note);
     const ms = Date.now() - t0;
-    if (look.ok && look.read.kind === "label" && look.read.items.length > 0 && !labelUnread(look.read, note)) {
+    // A read with fewer foods would drop one from the card.
+    if (look.ok && look.read.kind === "label" && look.read.items.length >= first.read.items.length && !labelUnread(look.read, note)) {
       return { ...look, ms, fallback: { from: deps.model, error: "label_unread", usage: first.usage } };
     }
     return { ...first, ms, fallback: { from: look.model, error: look.ok ? "label_unread" : look.error, usage: look.usage } };

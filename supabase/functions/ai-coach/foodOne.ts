@@ -1723,15 +1723,18 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     // up: back once, so the app finds it and does not make it up.
     if (input.photo?.lookup?.length && !lookupAsked && offered.has(LOOKUP_FOOD_TOOL.name)) {
       const part = (of: Set<string>, seen: Set<string>) => [...of].filter((w) => seen.has(w)).length / Math.max(1, of.size);
-      const guessed = input.photo.lookup.filter((p) => {
-        const name = words(p.name);
-        const brand = words(p.brand ?? "");
-        const all = new Set([...brand, ...name]);
-        // One shared word is not the product: "protein bar" has many brands,
-        // and one brand has many products.
-        const looked = lookedUp.some((l) => part(all, l) > 0.5 && (!brand.size || part(brand, l) > 0));
-        return !looked && touched.some((it) => it.source === "estimate" && part(name, words(it.food_name)) >= 0.5);
-      });
+      const products = input.photo.lookup.map((p) => ({ p, name: words(p.name), brand: words(p.brand ?? "") }));
+      type Product = (typeof products)[number];
+      const fit = (x: Product, said: Set<string>) => part(x.name, said) + part(x.brand, said);
+      // The brand and most of the name, each on its own: "protein bar" has many
+      // brands, and one brand has many products.
+      const looked = (x: Product) => lookedUp.some((l) => part(x.name, l) > 0.5 && (!x.brand.size || part(x.brand, l) > 0));
+      // A line is the product it fits best: a guess for one brand's bar says
+      // nothing about the other brand's.
+      const isLineOf = (x: Product, said: Set<string>) => part(x.name, said) >= 0.5 && products.every((o) => fit(o, said) <= fit(x, said));
+      const guessed = products
+        .filter((x) => !looked(x) && touched.some((it) => it.source === "estimate" && isLineOf(x, words(it.food_name))))
+        .map((x) => x.p);
       if (guessed.length) {
         lookupAsked = true;
         steps.push({ iter: turns.length, tool: "one_check", result: { not_looked_up: guessed.map((p) => p.name) } });

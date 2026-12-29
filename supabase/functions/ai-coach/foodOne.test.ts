@@ -1457,6 +1457,23 @@ Deno.test("a photo of two packs: a lookup of one does not count for the other", 
   assertStringIncludes(JSON.stringify(m.bodies[2].messages), "then send the card again: A2B murukku.");
 });
 
+Deno.test("a photo of a pack: words of a long brand are not the product", async () => {
+  const photo = { note: "", read: [], lookup: [{ name: "protein bar", brand: "The Whole Truth" }] };
+  const card = { name: "log_meal", input: { lines: [est({ name: "The Whole Truth protein bar", quantity: 50, grams: 50, kcal: 400, protein_g: 40, carb_g: 40, fat_g: 9 })] } };
+  const m = scripted([[{ name: "lookup_food", input: { name: "peanut butter", brand: "The Whole Truth", web: true } }], [card], [card], [card]]);
+  await runFoodOne(input({ text: "bar", photo }), deps(m, { findLabel: () => Promise.resolve(null) }));
+  assertStringIncludes(JSON.stringify(m.bodies[2].messages), "then send the card again: The Whole Truth protein bar.");
+});
+
+Deno.test("a photo of two packs: a guess for one brand does not ask for the other, which has its own numbers", async () => {
+  const photo = { note: "", read: [], lookup: [{ name: "protein bar", brand: "Yogabar" }, { name: "protein bar", brand: "RiteBite" }] };
+  const bar = { quantity: 50, grams: 50, kcal: 400, protein_g: 40, carb_g: 40, fat_g: 9 };
+  const card = { name: "log_meal", input: { lines: [est({ name: "Yogabar protein bar", ...bar }), est({ name: "RiteBite protein bar", ...bar, source: "user_typed" })] } };
+  const m = scripted([[{ name: "lookup_food", input: { name: "protein bar", brand: "Yogabar", web: true } }], [card], [card], [card]]);
+  await runFoodOne(input({ text: "two bars", photo }), deps(m, { findLabel: () => Promise.resolve(null) }));
+  assertFalse(JSON.stringify(m.bodies.map((b) => b.messages)).includes("Look these up with lookup_food first"));
+});
+
 Deno.test("FOOD_PHOTO_WEB off: a photo is not looked up online, except in Precise", () => {
   const on = { precise: false, auto: true, superOn: true, freeTier: false };
   assertEquals(oneRunMode("auto", { ...on, photoWeb: false }), { mode: "auto", web: false });

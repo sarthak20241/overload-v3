@@ -1223,6 +1223,16 @@ Deno.test("unread label: Haiku reads none either, or fails: the product goes to 
   }
 });
 
+Deno.test("unread label: Haiku's read is not used when it lost a food", async () => {
+  const g = labelPhoto();
+  const two = labelJson([labelItem(blank), labelItem(blank, { name: "murukku", brand: "A2B" })]);
+  const net = twoServices(() => geminiAnswer(two), () => okAnswer(readJson));
+  const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+  assert(res.ok);
+  assertEquals([res.model, res.read.items.length], ["gemini-3.1-flash-lite", 2]);
+  assertEquals(res.fallback?.from, "claude-haiku-5-5");
+});
+
 Deno.test("unread label: a label with its calories is one read, also when another field is missing", async () => {
   const g = labelPhoto();
   const net = twoServices(() => geminiAnswer(labelJson([labelItem({ fat_g: null, unread: ["fat"] })])), () => okAnswer(readJson));
