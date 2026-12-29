@@ -1008,14 +1008,14 @@ function ProfileScreen() {
                 activeOpacity={0.85}
                 onPress={() => router.push('/connect-ai' as any)}
                 accessibilityRole="button"
-                accessibilityLabel="Connect to ChatGPT or Claude"
+                accessibilityLabel="Connect ChatGPT, Claude or Muse"
                 style={[styles.infoCard, styles.connectRow, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
               >
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
                     <Icon name="message-circle" size={11} color={C.mutedFg} />
                   </View>
-                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Connect to ChatGPT / Claude</Text>
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Connect ChatGPT, Claude or Muse</Text>
                   <Icon name="chevron-right" size={14} color={C.textDim} />
                 </View>
               </TouchableOpacity>

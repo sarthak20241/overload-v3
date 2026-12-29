@@ -2,11 +2,13 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   AI_APPS,
-  browserUrl,
-  CONNECT_STEPS,
   connectFirstAfterPurchase,
-  MCP_HOST,
+  LINK_STEPS,
   MCP_URL,
+  MUSE_CLIENT_ID,
+  MUSE_PROMPT,
+  openUrl,
+  SETUP_KIND,
   SHORT_STEPS,
   showConnectNudge,
   stepMarks,
@@ -17,59 +19,59 @@ Deno.test('the connector link uses the public Overload MCP URL', () => {
   assertEquals(MCP_URL, 'https://mcp.tryoverload.app');
 });
 
-Deno.test('every app has three steps, long and short; no long dashes in any copy', () => {
-  for (const a of AI_APPS) {
-    assertEquals(CONNECT_STEPS[a.id].length, 3, a.id);
-    assertEquals(SHORT_STEPS[a.id].length, 3, a.id);
-  }
+Deno.test('every app has three short steps; no long dashes in any copy', () => {
+  for (const a of AI_APPS) assertEquals(SHORT_STEPS[a.id].length, 3, a.id);
   const all = [
-    ...Object.values(CONNECT_STEPS).flat(),
-    ...Object.values(SHORT_STEPS).flat().flatMap((s) => [
-      s.title,
-      s.detail,
-      ...(s.fields ?? []).flatMap((f) => [f.label, f.value]),
-    ]),
+    ...Object.values(LINK_STEPS).flat(),
+    ...Object.values(SHORT_STEPS).flat().flatMap((s) => [s.title, s.detail]),
     ...TRY_ASKING,
+    MUSE_PROMPT,
   ];
-  for (const line of all) assert(!/[—–]/.test(line), line);
+  for (const line of all) assert(!/[\u2014\u2013]/.test(line), line);
 });
 
-const base = { copied: false, copyFailed: false, opened: false, needsPlan: false };
+const plugin = { kind: 'plugin' as const, copied: false, copyFailed: false, opened: false, needsPlan: false };
+const prompt = { ...plugin, kind: 'prompt' as const };
 
-Deno.test('a fresh screen lights step 1 only', () => {
-  assertEquals(stepMarks(base), ['next', 'todo', 'todo']);
+Deno.test('ChatGPT and Claude need no copy: opening our page is step 1', () => {
+  assertEquals(SETUP_KIND, { chatgpt: 'plugin', claude: 'plugin', muse: 'prompt' });
+  assertEquals(stepMarks(plugin), ['next', 'todo', 'todo']);
+  assertEquals(stepMarks({ ...plugin, opened: true }), ['done', 'next', 'todo']);
+  // Copying the fallback link is not a step.
+  assertEquals(stepMarks({ ...plugin, copied: true }), ['next', 'todo', 'todo']);
 });
 
-Deno.test('a copy marks step 1 done and lights step 2', () => {
-  assertEquals(stepMarks({ ...base, copied: true }), ['done', 'next', 'todo']);
+Deno.test('Muse: copy the prompt, send it, sign in', () => {
+  assertEquals(stepMarks(prompt), ['next', 'todo', 'todo']);
+  assertEquals(stepMarks({ ...prompt, copied: true }), ['done', 'next', 'todo']);
+  assertEquals(stepMarks({ ...prompt, copied: true, opened: true }), ['done', 'done', 'next']);
 });
 
 Deno.test('a failed copy still moves on to step 2, but never claims step 1', () => {
-  assertEquals(stepMarks({ ...base, copyFailed: true }), ['todo', 'next', 'todo']);
-});
-
-Deno.test('opening the app lights step 3', () => {
-  assertEquals(stepMarks({ ...base, copied: true, opened: true }), ['done', 'done', 'next']);
+  assertEquals(stepMarks({ ...prompt, copyFailed: true }), ['todo', 'next', 'todo']);
 });
 
 Deno.test('with no plan no step is lit', () => {
-  assertEquals(stepMarks({ ...base, needsPlan: true }), ['todo', 'todo', 'todo']);
+  assertEquals(stepMarks({ ...plugin, needsPlan: true }), ['todo', 'todo', 'todo']);
+  assertEquals(stepMarks({ ...prompt, needsPlan: true }), ['todo', 'todo', 'todo']);
 });
 
-Deno.test('the step 1 card shows the same link that is copied', () => {
-  assertEquals(`https://${MCP_HOST}`, MCP_URL);
-  assertEquals(SHORT_STEPS.chatgpt[0].detail, MCP_HOST);
-  assertEquals(SHORT_STEPS.claude[0].detail, MCP_HOST);
+Deno.test('the Muse prompt carries all it needs to sign in, and no secret', () => {
+  assert(MUSE_PROMPT.includes(`Server URL: ${MCP_URL}\n`));
+  assert(MUSE_PROMPT.includes(`Client ID: ${MUSE_CLIENT_ID}\n`));
+  assert(MUSE_PROMPT.includes('Client secret: none'));
+  assert(MUSE_PROMPT.includes('offline_access'));
 });
 
-Deno.test('step 2 says what to type: the name Overload and the link as the URL', () => {
-  for (const a of AI_APPS) {
-    const fields = SHORT_STEPS[a.id][1].fields ?? [];
-    assertEquals(fields.map((f) => f.label), ['Name', 'URL'], a.id);
-    assertEquals(fields[0].value, 'Overload', a.id);
-    // The long steps say the same name.
-    assert(CONNECT_STEPS[a.id][1].includes('Overload'), a.id);
+Deno.test('every tool the Muse prompt names is a real connector tool', () => {
+  const dir = new URL('../supabase/functions/mcp/', import.meta.url);
+  let src = '';
+  for (const f of Deno.readDirSync(dir)) {
+    if (f.name.endsWith('.ts') && !f.name.endsWith('.test.ts')) src += Deno.readTextFileSync(new URL(f.name, dir));
   }
+  const named = new Set(MUSE_PROMPT.match(/\b(?:get|list|log|search|update|delete|save|create|end)_[a-z_]+/g));
+  assert(named.size > 15, String(named.size));
+  for (const tool of named) assert(new RegExp(`name: ["']${tool}["']`).test(src), tool);
 });
 
 Deno.test('the success screen leads with connecting for Connect, and for anyone who came for it', () => {
@@ -89,28 +91,17 @@ Deno.test('the dashboard card shows only after Do it later, while the plan lasts
   assertEquals(showConnectNudge(null, true), false);
 });
 
-Deno.test("ChatGPT's steps use its own words: Plugins, +, Add custom MCP server, Create, Allow", () => {
-  const long = CONNECT_STEPS.chatgpt.join(' ');
-  const short = SHORT_STEPS.chatgpt.flatMap((s) => [s.title, s.detail]).join(' ');
-  for (const text of [long, short]) {
-    assert(text.includes('Plugins'), text);
-    assert(text.includes('Add custom MCP server'), text);
-    assert(text.includes('Create'), text);
-    assert(text.includes('Allow'), text);
-    // Old words ChatGPT no longer shows.
-    assert(!/custom connector|developer mode|Settings, then Apps/i.test(text), text);
+Deno.test('adding by link keeps the words each site shows', () => {
+  const chatgpt = LINK_STEPS.chatgpt.join(' ');
+  for (const w of ['Plugins', '+', 'Add custom MCP server', 'OAuth', 'I understand', 'Create', 'Allow']) {
+    assert(chatgpt.includes(w), w);
   }
-  assert(long.includes('+'), long);
-  assert(long.includes('OAuth') && long.includes('I understand'), long);
+  assert(LINK_STEPS.claude.join(' ').includes('Add custom connector'));
 });
 
-Deno.test("Claude's steps still say Add custom connector", () => {
-  assert(SHORT_STEPS.claude[1].detail.includes('Add custom connector'));
-});
-
-Deno.test('Open goes to the website in the phone browser, never the ChatGPT or Claude app', () => {
-  // Both sites list /plugins and /customize paths as app links; this fragment
-  // is the one both apple-app-site-association files exclude.
-  assertEquals(browserUrl('chatgpt'), 'https://chatgpt.com/plugins#no_universal_links');
-  assertEquals(browserUrl('claude'), 'https://claude.ai/customize/connectors#no_universal_links');
+Deno.test('Open goes to our own page, in the browser; Muse to a chat', () => {
+  // Another ChatGPT plugin is called Overload too, so the link names ours by id.
+  assertEquals(openUrl('chatgpt'), 'https://chatgpt.com/plugins/plugin_asdk_app_6af43b7bad188191b95117122a3e7796#no_universal_links');
+  assertEquals(openUrl('claude'), 'https://claude.ai/directory/c9d71fc9-fea8-4c2a-9de4-0ea1d321ecbe#no_universal_links');
+  assertEquals(openUrl('muse'), 'https://muse.ai/chat');
 });
