@@ -18,7 +18,7 @@
 # Bundle size: python3 render.py 400 28, then copy renders/400 to assets/exercise-clips, make each
 # clip's poster (a 200 px JPEG, which gen-bundled.mjs requires), then run gen-bundled.mjs:
 #   ffmpeg -v error -y -i assets/exercise-clips/<id>.mp4 -vf "select=eq(n\,19),scale=200:200:flags=lanczos" \
-#     -frames:v 1 -q:v 5 assets/exercise-clips/posters/<id>.jpg
+#     -frames:v 1 -q:v 5 scripts/exercise-clips/stills/<id>.jpg
 # The warm-up's moves and poses (lib/warmup.ts) fill the whole screen in the timer, so their bundled copy is the
 # 720 px one: python3 render.py 720 23 <ids>, then copy renders/720 for those ids.
 # The 200 px still of every "gen" clip goes to scripts/exercise-clips/stills, not to assets: gen-bundled.mjs
