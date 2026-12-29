@@ -53,7 +53,7 @@ import {
 } from "./parseMeal.ts";
 import { type FoodAgentWarm, type RecallFood, recallFoods } from "./foodWarmMemory.ts";
 import type { MemoryEntry } from "./userFoodMemory.ts";
-import { type FoodOneMode, type FoodOneOutcome, ownFoodsFrom, runFoodOne } from "./foodOne.ts";
+import { type FoodOneInput, type FoodOneMode, type FoodOneOutcome, ownFoodsFrom, runFoodOne } from "./foodOne.ts";
 import type { AppTopic } from "./foodOneApp.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import type { ThreadHit, ThreadLine, ThreadTurn, WarmThread } from "./foodThreads.ts";
@@ -1181,7 +1181,7 @@ export async function runOneMessage(args: {
   memory?: () => Promise<{ entries: MemoryEntry[]; timeZone?: string | null }>;
   byOrigin?: boolean;
   /** A photo message: the vision read and the note, apart (foodPhoto.ts forParse). */
-  photo?: { note: string; read: string[] } | null;
+  photo?: FoodOneInput["photo"];
   /** The catalog text search for one piece of the message. */
   searchText: (piece: string) => Promise<CandidateFood[]>;
   /** The parser's deps, for the full catalog search and the label lookup. */

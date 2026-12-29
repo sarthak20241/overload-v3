@@ -1415,6 +1415,37 @@ Deno.test("a photo: a question instead of the meal goes back to the model once",
   assertEquals((await runFoodOne(input(), deps(typed))).kind, "reply");
 });
 
+const PACK = { note: "", read: ["A2B masala peanuts (~25 g)"], lookup: [{ name: "masala peanuts", brand: "A2B" }] };
+const guess = est({ name: "A2B masala peanuts", quantity: 25, grams: 25, kcal: 560, protein_g: 20, carb_g: 30, fat_g: 40 });
+const findIt = { name: "lookup_food", input: { name: "masala peanuts", brand: "A2B", web: true } };
+
+Deno.test("a photo of a pack with no numbers: the agent is told to look it up, and the label's numbers are used", async () => {
+  const m = scripted([[findIt], [{ name: "log_meal", input: { lines: [est({ name: "A2B masala peanuts", quantity: 25, grams: 25, source: "label", ref: "W1", per: null, kcal: null })] } }]]);
+  const [it] = logged(await runFoodOne(input({ text: PACK.read[0], photo: PACK }), deps(m, { findLabel: () => Promise.resolve(LABEL) })));
+  assertStringIncludes(openingOf(m.bodies[0]), "Products to look up (no nutrition numbers were read off them):\n- masala peanuts (brand: A2B)");
+  assertEquals([it.kcal, it.source], [24, "web"]);
+  assertEquals(m.calls(), 2);
+});
+
+Deno.test("a photo of a pack: a guess with no lookup goes back once; after an empty lookup the estimate is logged", async () => {
+  let web = 0;
+  const m = scripted([[{ name: "log_meal", input: { lines: [guess] } }], [findIt], [{ name: "log_meal", input: { lines: [guess] } }]]);
+  const out = await runFoodOne(input({ text: PACK.read[0], photo: PACK }), deps(m, { findLabel: () => { web++; return Promise.resolve(null); } }));
+  assertEquals(logged(out)[0].source, "estimate");
+  assertEquals([web, m.calls()], [1, 3]);
+  assertStringIncludes(JSON.stringify(m.bodies[1].messages), "Look these up with lookup_food first");
+  // A second guess is not sent back again: no loop.
+  const stubborn = scripted([[{ name: "log_meal", input: { lines: [guess] } }], [{ name: "log_meal", input: { lines: [guess] } }]]);
+  assertEquals(logged(await runFoodOne(input({ text: PACK.read[0], photo: PACK }), deps(stubborn, { findLabel: () => Promise.resolve(null) }))).length, 1);
+});
+
+Deno.test("a photo of plain food: one call, no lookup asked for", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Banana", quantity: 90, grams: 90, kcal: 89, protein_g: 1.1, carb_g: 23, fat_g: 0.3 })] } }]]);
+  await runFoodOne(input({ text: "banana (~90 g)", photo: { note: "", read: ["banana (~90 g)"], lookup: [] } }), deps(m, { findLabel: () => Promise.resolve(LABEL) }));
+  assertEquals(m.calls(), 1);
+  assertFalse(openingOf(m.bodies[0]).includes("Products to look up"));
+});
+
 Deno.test("a photo: a long line keeps its printed panel", async () => {
   const m = scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]);
   const long = `${"Very long product name ".repeat(14)}(~85 g). Per 100 g: 75 kcal, 9 g protein, 5 g carbs, 2 g fat.`;
