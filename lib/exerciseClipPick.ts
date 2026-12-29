@@ -294,6 +294,10 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Elevated Back Lunge': ['Deficit Reverse Lunge', 'Barbell Deficit Reverse Lunge'],
   'Double Kettlebell Jerk': ['Kettlebell Double Jerk'],
   'Standing Palm-In One-Arm Dumbbell Press': ['Standing Neutral Grip One Arm Dumbbell Press'],
+  'Snatch Deadlift': ['Snatch Grip Deadlift', 'Barbell Snatch Grip Deadlift'],
+  'Standing Bradford Press': ['Bradford Press', 'Barbell Bradford Press'],
+  'Side Laterals to Front Raise': ['Front Raise to Lateral Raise'],
+  'Middle Back Shrug': ['Incline Dumbbell Middle Back Shrug'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry', 'Farmers Walk'],
   // The names Strong and Hevy write, which come in with an import: "Lateral Raise (Dumbbell)".
   'Lat Pulldown': ['Lat Pulldown (Cable)'],

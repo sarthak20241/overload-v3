@@ -5008,5 +5008,53 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "10b7eecc-9271-4459-97dc-b2f1f71406f0": {
+  "name": "Snatch Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-deadlift_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5523a8be-18cc-4105-a00b-b3e48ad55071": {
+  "name": "Standing Bradford Press",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_bradford-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "46",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "030aea06-7cf2-46df-b291-a05449c087a7": {
+  "name": "Side Laterals to Front Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-side-lateral-front_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "121",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5038569b-2d5f-42a9-aa9e-614ba4bb051d": {
+  "name": "Middle Back Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_middle-back-shrug.mp4",
+  "side": "R",
+  "env": {
+   "T0": "48",
+   "T1": "95",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
