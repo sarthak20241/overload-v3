@@ -13,6 +13,14 @@
  *   - a call the caller itself cut off (its own time limit, or the person left)
  *   - a call that uses Claude's own web search: Gemini has no such tool here
  *   - a Gemini answer we cannot use: the caller gets Claude's own error
+ *   - a Claude stream that opened and then broke: the person may have read half
+ *
+ * A streamed answer from Gemini arrives all at once, with no typing effect.
+ * temperature, top_p, stop_sequences and an answer begun for the model are not
+ * translated: no call of ours sends one. Add them here before a call does.
+ * These calls are not in the shared count of Gemini's limits (ai-coach
+ * geminiBudget.ts), so in a long outage photo reads can meet a 429 sooner;
+ * they then go to Haiku.
  *
  * Secret CLAUDE_BACKUP: unset = off, "on" = on. Needs GEMINI_API_KEY, on
  * Google's PAID tier: on the free tier Google may use what people write.
