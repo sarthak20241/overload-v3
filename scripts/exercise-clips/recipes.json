@@ -4732,5 +4732,41 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "64d63376-b65b-47c2-a848-d310302f6f30": {
+  "name": "Clean Pull",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_clean-pull.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "180",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "03a214f4-9214-4696-9639-2d9581a9eb82": {
+  "name": "Romanian Deadlift from Deficit",
+  "style": "gen",
+  "src": "gen/pairs/p-deficit-rdl_double-kb-push-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "196",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "888b0b67-d653-4758-9199-ae01e3d91039": {
+  "name": "Double Kettlebell Push Press",
+  "style": "gen",
+  "src": "gen/pairs/p-deficit-rdl_double-kb-push-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "102",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
