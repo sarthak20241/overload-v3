@@ -116,7 +116,7 @@ if (needsClaude && !apiKey) {
  *  thinking tokens. 3.8 Flash doubles on 2027-01-01. */
 const PRICE: Record<string, [number, number]> = {
   "claude-haiku-5-5": [0.10, 0.50],
-  "claude-sonnet-5-5": [2.00, 10.00],
+  "claude-sonnet-5-6": [2.00, 10.00],
   "gemini-2.5-flash-lite": [0.10, 0.40],
   "gemini-3.1-flash-lite": [0.25, 1.50],
   "gemini-3.5-flash-lite": [0.30, 2.50],

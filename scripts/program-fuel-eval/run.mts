@@ -25,7 +25,7 @@
 import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
 import { fuelDaysFromCoach, fuelDaysText, type FuelDay } from "../../supabase/functions/_shared/fuelDays.ts";
 import { makeClaudeCliFetch } from "../parse-meal-eval/claude-cli-fetch.ts";
-import { requireTool, SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { requireTool, SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 
 const MODEL = SONNET_MODEL; // ai-coach's MODEL
 const VIA_CLI = process.env.EVAL_VIA_CLI === "1";
@@ -216,7 +216,7 @@ async function runCase(c: Case): Promise<{ ok: boolean; note: string }> {
       headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: 8000, // GENERATE_PROGRAM_MAX_TOKENS
+        max_tokens: 8000 + THINKING_ROOM, // GENERATE_PROGRAM_MAX_TOKENS
         system,
         tools,
         // Required, not forced, exactly as ai-coach sends it.

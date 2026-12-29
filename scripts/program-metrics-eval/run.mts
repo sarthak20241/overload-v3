@@ -24,7 +24,7 @@
 import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
 import { buildAnonProgramMessage, sanitizeAnonIntake, type AnonIntake } from "../../supabase/functions/ai-coach/anonOnboarding.ts";
 import { makeClaudeCliFetch } from "../parse-meal-eval/claude-cli-fetch.ts";
-import { requireTool, SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { requireTool, SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 import { chartKindOf, heroOf, normalizeMetrics, type MetricKind } from "../../supabase/functions/_shared/phaseMetrics.ts";
 
 const MODEL = SONNET_MODEL;
@@ -137,7 +137,7 @@ async function runCase(c: Case): Promise<Verdict> {
     headers: { "content-type": "application/json", "x-api-key": API_KEY, "anthropic-version": "2023-06-01" },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 8000,
+      max_tokens: 8000 + THINKING_ROOM,
       system,
       tools,
       messages: [...turns, requireTool("generate_program")],

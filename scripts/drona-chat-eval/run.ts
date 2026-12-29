@@ -11,7 +11,7 @@
  *                  arms side by side and says which is better, or no real difference
  *
  * Grading: the card, its fields and the em dash rule in code; everything else by
- * Claude Opus 5.5 against the written `good` lines of cases.ts, with the user's
+ * Claude Opus 5.6 against the written `good` lines of cases.ts, with the user's
  * data and what Drona looked up in front of it.
  *
  * Cost is counted from the API's own token numbers and shown for a message that
@@ -23,7 +23,7 @@
  */
 import { buildSystemPrompt, STRUCTURED_TOOLS } from "../../supabase/functions/ai-coach/prompt.ts";
 import { hidesOpening, OnDemandLoader, OpeningLine } from "../../supabase/functions/ai-coach/onDemandTools.ts";
-import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 import { readHeldSections } from "../../supabase/functions/ai-coach/userContextLean.ts";
 import { type Case, CASES } from "./cases.ts";
 import { HELD, makeWorld, ROUTINE_CARD_STORE, USER_CONTEXT, OWN_DAY_USER_CONTEXT, WEEK_HELD, WEEK_USER_CONTEXT } from "./world.ts";
@@ -42,8 +42,8 @@ const REPEAT = Math.max(1, Number(Deno.env.get("REPEAT") ?? 1) || 1);
 const WORKERS = Math.max(1, Number(Deno.env.get("EVAL_CONCURRENCY") ?? 5) || 5);
 const SHOW = Deno.env.get("SHOW") === "1";
 const RESULTS = new URL("./results/", import.meta.url).pathname;
-const JUDGE = "claude-opus-5-5";
-const MAX_STEPS = 8; // MAX_TOOL_ITERATIONS in ai-coach/index.ts; 1400 below is its CHAT_MAX_TOKENS
+const JUDGE = "claude-opus-5-6";
+const MAX_STEPS = 8; // MAX_TOOL_ITERATIONS in ai-coach/index.ts; 1400 + THINKING_ROOM below is its CHAT_MAX_TOKENS
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
@@ -66,7 +66,7 @@ async function api(body: Json): Promise<Json> {
 }
 
 const usageOf = (u: Json): Usage => ({ input: u.input_tokens ?? 0, output: u.output_tokens ?? 0, write: u.cache_creation_input_tokens ?? 0, read: u.cache_read_input_tokens ?? 0 });
-// Sonnet 5.5, dollars per million tokens.
+// Sonnet 5.6, dollars per million tokens.
 const price = (s: Usage) => (s.input * 2 + s.output * 10 + s.write * 2.5 + s.read * 0.1) / 1e6;
 /** The same reply when its first call finds nothing in the cache, or everything. */
 const cold = (steps: Usage[]) => steps.reduce((t, s, i) => t + price(i ? s : { ...s, write: s.write + s.read, read: 0 }), 0);
@@ -88,7 +88,7 @@ async function ask(c: Case): Promise<Result> {
   const started = Date.now();
   let backs = 0;
   for (let step = 0; step < MAX_STEPS; step++) {
-    const data = await api({ model: SONNET_MODEL, max_tokens: 1400, system: built.system, tools: built.tools, messages, ...SONNET_SETTINGS });
+    const data = await api({ model: SONNET_MODEL, max_tokens: 1400 + THINKING_ROOM, system: built.system, tools: built.tools, messages, ...SONNET_SETTINGS });
     r.steps.push(usageOf(data.usage));
     let said = "";
     const opening = new OpeningLine(true, (t) => { said += t; }); // chat holds every call's first line (index.ts)

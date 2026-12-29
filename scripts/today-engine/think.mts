@@ -38,7 +38,7 @@ for (let at = 0; ; at += 1000) {
   if (data.length < 1000) break;
 }
 
-// Sonnet 5.5, dollars per million tokens.
+// Sonnet 5.6, dollars per million tokens.
 let spent = 0;
 const usage: string[] = [];
 const deps = {
