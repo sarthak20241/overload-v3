@@ -4876,5 +4876,53 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "eeff8e9c-6dee-4072-97c6-803205acff6d": {
+  "name": "Alternating Kettlebell Press",
+  "style": "gen",
+  "src": "gen/pairs/p-alternating-kettlebell-press_frankenstein-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f1c125e8-b0c5-4751-a795-5be7944a1bdd": {
+  "name": "Frankenstein Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-alternating-kettlebell-press_frankenstein-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "128",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0e29a5ff-a056-42a3-8560-e918c1a5c9a2": {
+  "name": "Power Snatch from Blocks",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_snatch-from-blocks.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "22cef3b1-53ca-4f9d-acba-f375d0f31048": {
+  "name": "One Arm Floor Press",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-floor-press_snatch-from-blocks.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "136",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
