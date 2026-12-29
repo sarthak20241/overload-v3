@@ -16,6 +16,7 @@
 import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Image, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { startSilentLoop } from '@/lib/silentVideo';
 
 // 14.2 s, 720 x 1560, 1.5 MB, made in Remotion from simulator recordings
 // (2026-12-12, the app's dark theme) and encoded with ffmpeg. The Remotion
@@ -50,11 +51,7 @@ const Video: VideoModule | null = (() => {
 
 /** Only mounted when expo-video resolved, so its hooks are never conditional. */
 function VideoLoop() {
-  const player = Video!.useVideoPlayer(DEMO, (p) => {
-    p.loop = true;
-    p.muted = true;
-    p.play();
-  });
+  const player = Video!.useVideoPlayer(DEMO, startSilentLoop);
   const View_ = Video!.VideoView;
   return (
     <View_

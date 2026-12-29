@@ -126,6 +126,7 @@ import {
   type PhotoRead,
   photoRefusal,
   photoToText,
+  type PhotoText,
   photoTraceView,
   photoOneOn,
   photoWebOn,
@@ -3853,7 +3854,7 @@ async function handleParseMealRequest(args: {
   // The photo read: ONE vision call, after the slot (it is a parse like any
   // other, under the same caps and cooldown). Its words replace the note as
   // this message's text; the note went into the read as ground truth.
-  let photoMark: { read: PhotoRead; assumed: AssumedFat[]; ask: HiddenName[]; forParse: { note: string; read: string[] } } | null = null;
+  let photoMark: { read: PhotoRead; assumed: AssumedFat[]; ask: HiddenName[]; forParse: PhotoText["forParse"] } | null = null;
   if (photoReq) {
     const photoReading = readMealPhoto(
       // One 30 s deadline for everything: Gemini's share, then the fallback's
@@ -3872,7 +3873,8 @@ async function handleParseMealRequest(args: {
       keepAlive(keepFoodPhotos(admin.storage.from(FOOD_PHOTO_BUCKET), userId, requestId, photoReq.images));
     }
     const photoRes = await photoReading;
-    // A Gemini try that failed before the fallback answered is billed too.
+    // A Gemini try that failed before the fallback answered is billed too, and
+    // so is a second look at a label whose read was not used.
     // One skipped for its limits was never sent, so there is nothing to bill.
     if (photoRes.fallback && !photoRes.fallback.skipped) {
       void logTokenUsage(admin, {
@@ -4413,6 +4415,7 @@ async function handleParseMealRequest(args: {
     (coachContextP ??= Promise.resolve(userClient.rpc("get_user_coach_context"))
       .then((r: { data: unknown; error: { message: string } | null }) => (r.error ? null : r.data ?? null), () => null));
   const oneMode = oneRunMode(parseMode, {
+    ...(photoMark ? { photoWeb: FOOD_PHOTO_WEB } : {}),
     precise: preciseReq, auto: foodAutoFor(FOOD_AUTO, userId), superOn: PARSE_SUPER_MODE !== "off", freeTier: parseFreeTier,
   });
   const runOne = (o: { savedMealsP: Promise<SavedMealForParse[]>; supportsCreate: boolean; coach: FoodBarCoach | null; onStatus?: (label: string) => void }) =>
