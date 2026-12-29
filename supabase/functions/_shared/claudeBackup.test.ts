@@ -243,6 +243,15 @@ Deno.test("a picture given by link is not answered blind, also inside a tool res
   }
 });
 
+Deno.test("a call with a setting we do not translate gets no backup, never a different answer", async () => {
+  const begun = [{ role: "user", content: "hi" }, { role: "assistant", content: "{" }];
+  for (const over of [{ temperature: 0 }, { top_p: 0.5 }, { top_k: 5 }, { stop_sequences: ["x"] }, { messages: begun }, { messages: [...begun, { role: "system", content: "short" }] }]) {
+    const w = world(down(529));
+    assertEquals((await w.send(ask(over))).status, 529, JSON.stringify(over));
+    assertEquals(w.to(), ["claude"]);
+  }
+});
+
 Deno.test("a small cap leaves room for Gemini's thinking", () => {
   assertEquals(toGemini(ask({ max_tokens: 130 })).generationConfig.maxOutputTokens, 1130);
 });

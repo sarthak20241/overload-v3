@@ -20,8 +20,8 @@
  * Claude is asked once more, then Gemini.
  *
  * A streamed answer from Gemini arrives all at once, with no typing effect.
- * temperature, top_p, stop_sequences and an answer begun for the model are not
- * translated: no call of ours sends one. Add them here before a call does.
+ * temperature, top_p, top_k, stop_sequences and an answer begun for the model
+ * are not translated, so a call with one gets no backup. No call of ours has one.
  * These calls are not in the shared count of Gemini's limits (ai-coach
  * geminiBudget.ts), so in a long outage a photo read can meet a 429 sooner,
  * and with Claude out too that photo fails.
@@ -58,9 +58,14 @@ const textOf = (content: Json): string =>
 
 const isWebSearch = (t: Json) => String(t?.type ?? "").startsWith("web_search_");
 
+const UNTRANSLATED = ["temperature", "top_p", "top_k", "stop_sequences"];
+
 /** Tools that run on Claude's servers have no counterpart, but for the web
  *  search when the function gives us one. */
 export function canTranslate(body: Json, hasSearch = false): boolean {
+  // Dropped without a word, these would change the answer in an outage only.
+  if (UNTRANSLATED.some((k) => body[k] != null)) return false;
+  if ((body.messages ?? []).filter((m: Json) => m.role !== "system").at(-1)?.role === "assistant") return false;
   // A picture or file given by link would be left out, and Gemini would answer
   // about something it never saw.
   const unseen = (b: Json): boolean =>
