@@ -265,6 +265,11 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Dumbbell One-Arm Shoulder Press': ['Single-Arm Dumbbell Shoulder Press', 'One-Arm Dumbbell Shoulder Press'],
   'Alternating Renegade Row': ['Kettlebell Renegade Row'],
   'Pallof Press With Rotation': ['Pallof Press with Twist'],
+  'Floor Glute-Ham Raise': ['Partner Glute-Ham Raise'],
+  'Standing Towel Triceps Extension': ['Towel Triceps Extension'],
+  'Monster Walk': ['Banded Monster Walk'],
+  'Cable Russian Twists': ['Stability Ball Cable Russian Twist'],
+  'Isometric Chest Squeezes': ['Standing Palm Press'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry', 'Farmers Walk'],
   // The names Strong and Hevy write, which come in with an import: "Lateral Raise (Dumbbell)".
   'Lat Pulldown': ['Lat Pulldown (Cable)'],

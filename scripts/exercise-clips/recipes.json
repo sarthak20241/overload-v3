@@ -4540,5 +4540,101 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "7ecfe6c1-e7a9-4734-a3bd-3bd89889d45f": {
+  "name": "Body-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-body-up_floor-ghr.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "108",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3b7f765b-704f-4888-b3d1-fa04621bbc7e": {
+  "name": "Floor Glute-Ham Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-ham-slide_floor-ghr.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "214",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "56898474-54d5-4bf4-81a1-84b948e9b8dc": {
+  "name": "Platform Hamstring Slides",
+  "style": "gen",
+  "src": "gen/pairs/p-ham-slide_floor-ghr.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "132",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3ca1bcac-5202-40d0-82d9-d3f9d46aaeff": {
+  "name": "Standing Towel Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-towel-tri_monster-walk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "157",
+   "T1": "238",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d8a5a9a7-48b3-45dd-8281-b9e1f3ac450c": {
+  "name": "Monster Walk",
+  "style": "gen",
+  "src": "gen/pairs/p-towel-tri_monster-walk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "77",
+   "T1": "151",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f4cb3eb9-2607-41e8-9160-cf860c7c5a7e": {
+  "name": "Cable Russian Twists",
+  "style": "gen",
+  "src": "gen/pairs/p-cable-twist_bear-sled.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "84af0b0e-184b-46a0-9eef-39312a7fe33b": {
+  "name": "Bear Crawl Sled Drags",
+  "style": "gen",
+  "src": "gen/pairs/p-cable-twist_bear-sled.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "56",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b5caf9d2-26fb-4ec6-b6d0-45a1814c7f70": {
+  "name": "Isometric Chest Squeezes",
+  "style": "gen",
+  "src": "gen/pairs/p-chest-squeeze_chest-squeeze.mp4",
+  "side": "L",
+  "env": {
+   "T0": "78",
+   "T1": "190",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
