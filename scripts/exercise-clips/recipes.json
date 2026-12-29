@@ -4972,5 +4972,41 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "62b61f2e-46a0-4de7-bacd-a4d466b4f494": {
+  "name": "Elevated Back Lunge",
+  "style": "gen",
+  "src": "gen/pairs/p-elevated-back-lunge_double-kettlebell-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6fdba01d-531a-4c29-a80f-5461a9235e87": {
+  "name": "Double Kettlebell Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_double-kettlebell-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "85",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ad8a5603-5d4f-4ef9-a3c7-567eabcc6657": {
+  "name": "Standing Palm-In One-Arm Dumbbell Press",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-palm-in-press_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "1",
+   "T1": "55",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
