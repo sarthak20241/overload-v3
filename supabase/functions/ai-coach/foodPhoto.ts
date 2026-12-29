@@ -31,6 +31,7 @@
 //
 // No Deno globals and no IO except the injected fetch in readFoodPhoto.
 
+import { thinkingRoom } from "../_shared/sonnet.ts";
 import { assumedAmount } from "./recipe.ts";
 import { geminiBackoff, type GeminiBackoff, type GeminiGate, photoTokenEstimate } from "./geminiBudget.ts";
 
@@ -370,7 +371,7 @@ export function buildPhotoPayload(
   return {
     model,
     // Thinking tokens count against this. A read is a few hundred tokens.
-    max_tokens: opts.maxTokens ?? 6000,
+    max_tokens: (opts.maxTokens ?? 6000) + thinkingRoom(model),
     system: PHOTO_SYSTEM,
     output_config: {
       effort: opts.effort ?? "medium",
