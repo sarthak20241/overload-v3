@@ -3,7 +3,6 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
   AI_APPS,
   connectFirstAfterPurchase,
-  LINK_STEPS,
   MCP_URL,
   MUSE_CLIENT_ID,
   MUSE_PROMPT,
@@ -22,7 +21,6 @@ Deno.test('the connector link uses the public Overload MCP URL', () => {
 Deno.test('every app has three short steps; no long dashes in any copy', () => {
   for (const a of AI_APPS) assertEquals(SHORT_STEPS[a.id].length, 3, a.id);
   const all = [
-    ...Object.values(LINK_STEPS).flat(),
     ...Object.values(SHORT_STEPS).flat().flatMap((s) => [s.title, s.detail]),
     ...TRY_ASKING,
     MUSE_PROMPT,
@@ -37,8 +35,6 @@ Deno.test('ChatGPT and Claude need no copy: opening our page is step 1', () => {
   assertEquals(SETUP_KIND, { chatgpt: 'plugin', claude: 'plugin', muse: 'prompt' });
   assertEquals(stepMarks(plugin), ['next', 'todo', 'todo']);
   assertEquals(stepMarks({ ...plugin, opened: true }), ['done', 'next', 'todo']);
-  // Copying the fallback link is not a step.
-  assertEquals(stepMarks({ ...plugin, copied: true }), ['next', 'todo', 'todo']);
 });
 
 Deno.test('Muse: copy the prompt, send it, sign in', () => {
@@ -89,14 +85,6 @@ Deno.test('the dashboard card shows only after Do it later, while the plan lasts
   assertEquals(showConnectNudge('done', true), false);
   assertEquals(showConnectNudge('dismissed', true), false);
   assertEquals(showConnectNudge(null, true), false);
-});
-
-Deno.test('adding by link keeps the words each site shows', () => {
-  const chatgpt = LINK_STEPS.chatgpt.join(' ');
-  for (const w of ['Plugins', '+', 'Add custom MCP server', 'OAuth', 'I understand', 'Create', 'Allow']) {
-    assert(chatgpt.includes(w), w);
-  }
-  assert(LINK_STEPS.claude.join(' ').includes('Add custom connector'));
 });
 
 Deno.test('Open goes to our own page, in the browser; Muse to a chat', () => {

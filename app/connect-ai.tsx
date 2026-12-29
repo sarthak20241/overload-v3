@@ -2,7 +2,7 @@
 // (components/paywall/PaywallParts.tsx): a chat card shows what it does, three
 // short step cards show how, and one button does the next step. ChatGPT and
 // Claude: open our page in their directory. Muse: copy a prompt, then open
-// Muse. Adding by link and the fine print sit behind one row, closed.
+// Muse. Things to try and the fine print sit behind one row, closed.
 //
 // The connector itself is supabase/functions/mcp. It serves Pro, trial and
 // Connect accounts (hasConnectorAccess in supabase/functions/mcp/access.ts),
@@ -24,8 +24,6 @@ import { track } from '@/lib/analytics';
 import { copyToClipboard } from '@/lib/clipboard';
 import {
   AI_APPS,
-  LINK_STEPS,
-  MCP_URL,
   MUSE_CLIENT_ID,
   MUSE_PROMPT,
   openUrl,
@@ -52,8 +50,8 @@ export default function ConnectAiScreen() {
   const [opened, setOpened] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const kind = SETUP_KIND[app];
-  // Copy failed: scroll to the selectable text at the top of Full steps. Its
-  // y comes from that block's onLayout; if Full steps is closed, the scroll
+  // Copy failed: scroll to the selectable prompt in the row below the steps. Its
+  // y comes from that block's onLayout; if the row is closed, the scroll
   // waits until it has opened and laid out.
   const linkY = useRef<number | null>(null);
   const scrollToLink = useRef(false);
@@ -86,16 +84,15 @@ export default function ConnectAiScreen() {
     track('ai_connect_app_switched', { app: id });
   };
 
-  // The prompt for Muse; for the others the link, from Full steps.
+  // Muse only: the others have nothing to copy.
   const copy = async () => {
-    const what = kind === 'prompt' ? 'prompt' : 'link';
-    const ok = await copyToClipboard(kind === 'prompt' ? MUSE_PROMPT : MCP_URL);
-    track('ai_connect_link_copied', { ok, app, what });
+    const ok = await copyToClipboard(MUSE_PROMPT);
+    track('ai_connect_link_copied', { ok, app, what: 'prompt' });
     if (ok) {
       setCopied(true);
-      toast.success(kind === 'prompt' ? 'Prompt copied' : 'Link copied');
+      toast.success('Prompt copied');
     } else {
-      // The text is selectable in "Full steps", so open that.
+      // The prompt is selectable in the row below, so open that.
       setCopyFailed(true);
       if (details && linkY.current != null) {
         scrollRef.current?.scrollTo({ y: Math.max(0, linkY.current - 16), animated: true });
@@ -103,8 +100,17 @@ export default function ConnectAiScreen() {
         scrollToLink.current = true;
         setDetails(true);
       }
-      toast.error(`Could not copy. Press and hold the ${what} below to copy it.`);
+      toast.error('Could not copy. Press and hold the prompt below to copy it.');
     }
+  };
+
+  // Muse asks for this after the prompt is sent, so it is not a step: the
+  // step marks stay as they are.
+  const copyClientId = async () => {
+    const ok = await copyToClipboard(MUSE_CLIENT_ID);
+    track('ai_connect_link_copied', { ok, app, what: 'client_id' });
+    if (ok) toast.success('Client ID copied');
+    else toast.error('Could not copy. Press and hold the Client ID to copy it.');
   };
 
   // Where each app opens, and why: lib/aiConnect.ts openUrl (tested).
@@ -232,6 +238,20 @@ export default function ConnectAiScreen() {
           })}
         </View>
 
+        {/* Muse nearly always asks for this, so it is never behind the row below */}
+        {kind === 'prompt' && (
+          <View style={[s.step, s.idCard, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}>
+            <View style={s.stepTextWrap}>
+              <Text style={[s.stepDetail, { color: C.textSecondary }]}>Client ID, when Muse asks for it</Text>
+              <Text selectable style={[s.link, { color: C.foreground }]}>{MUSE_CLIENT_ID}</Text>
+              <Text style={[s.stepDetail, { color: C.textSecondary }]}>Leave the client secret empty.</Text>
+            </View>
+            <TouchableOpacity onPress={copyClientId} style={s.copyHit} accessibilityRole="button" accessibilityLabel="Copy Client ID">
+              <Icon name="copy" size={IconSize.md} color={C.textSecondary} />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* The long version, closed by default */}
         <TouchableOpacity
           onPress={() => { if (details) linkY.current = null; setDetails((d) => !d); track('ai_connect_details_toggled', { open: !details, app }); }}
@@ -239,7 +259,9 @@ export default function ConnectAiScreen() {
           accessibilityState={{ expanded: details }}
           style={[s.moreRow, { borderColor: g.quietEdge }]}
         >
-          <Text style={[s.moreText, { color: C.foreground }]}>Full steps and what it can change</Text>
+          <Text style={[s.moreText, { color: C.foreground }]}>
+            {kind === 'prompt' ? 'The prompt and what it can change' : 'What to ask and what it can change'}
+          </Text>
           <Icon name={details ? 'chevron-up' : 'chevron-down'} size={IconSize.md} color={C.textSecondary} />
         </TouchableOpacity>
 
@@ -247,7 +269,7 @@ export default function ConnectAiScreen() {
           <View
             style={s.details}
             onLayout={(e) => {
-              // The text to copy by hand is the first thing in Full steps.
+              // For Muse, the text to copy by hand is at the top of this block.
               // This y is only right while this View is a direct child of the
               // ScrollView content; keep it there.
               linkY.current = e.nativeEvent.layout.y;
@@ -257,33 +279,14 @@ export default function ConnectAiScreen() {
               }
             }}
           >
-            {app === 'muse' ? (
+            {kind === 'prompt' && (
               <>
-                <Text style={[s.detailHead, { color: C.textSecondary }]}>If Muse asks for a Client ID</Text>
-                <Text selectable style={[s.link, { color: C.foreground }]}>{MUSE_CLIENT_ID}</Text>
-                <Text style={[s.detailText, { color: C.foreground }]}>Leave the client secret empty.</Text>
-
                 <Text style={[s.detailHead, { color: C.textSecondary }]}>The prompt</Text>
                 <Text selectable style={[s.detailText, { color: C.foreground }]}>{MUSE_PROMPT}</Text>
               </>
-            ) : (
-              <>
-                <Text style={[s.detailHead, { color: C.textSecondary }]}>Page not opening? Add it with this link</Text>
-                <View style={s.linkRow}>
-                  <Text selectable style={[s.link, s.linkText, { color: C.foreground }]}>{MCP_URL}</Text>
-                  {!needsPlan && (
-                    <TouchableOpacity onPress={copy} style={s.copyHit} accessibilityRole="button" accessibilityLabel="Copy link">
-                      <Icon name="copy" size={IconSize.md} color={C.textSecondary} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-                {LINK_STEPS[app].map((step, i) => (
-                  <Text key={i} style={[s.detailText, { color: C.foreground }]}>{i + 1}. {step}</Text>
-                ))}
-              </>
             )}
 
-            <Text style={[s.detailHead, { color: C.textSecondary }]}>Then try</Text>
+            <Text style={[s.detailHead, { color: C.textSecondary }]}>Try asking</Text>
             {TRY_ASKING.map((q) => (
               <Text key={q} style={[s.detailText, { color: C.foreground }]}>“{q}”</Text>
             ))}
@@ -368,9 +371,8 @@ const s = StyleSheet.create({
   details: { paddingTop: 4 },
   detailHead: { fontSize: 12, fontFamily: FontFamily.onboardingHeading, marginTop: 16, marginBottom: 6 },
   detailText: { fontSize: 13, lineHeight: 19, fontFamily: FontFamily.onboardingBody, marginBottom: 4 },
-  link: { fontSize: 14, fontFamily: FontFamily.onboardingHeading },
-  linkRow: { flexDirection: 'row', alignItems: 'center' },
-  linkText: { flex: 1 },
+  link: { fontSize: 14, fontFamily: FontFamily.onboardingHeading, marginVertical: 2 },
+  idCard: { marginTop: 6 },
   copyHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   footer: { paddingHorizontal: 20, paddingBottom: 10, paddingTop: 8 },
   cta: { alignItems: 'center', justifyContent: 'center', minHeight: 48, paddingVertical: 12, borderRadius: 999 },

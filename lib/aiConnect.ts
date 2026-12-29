@@ -4,8 +4,7 @@
  *
  * ChatGPT and Claude list Overload in their own directories (checked
  * 2026-12-29), so the person opens our page there, taps Connect and signs in.
- * No link to copy. Adding it by link still works and sits in "Full steps"
- * (LINK_STEPS), for a workspace that hides the directory.
+ * No link to copy, and no steps for adding a custom server.
  *
  * Meta Muse has no page to add a server on: the person sends it a prompt and
  * Muse builds the connector. Its connector cannot register itself with our
@@ -45,7 +44,7 @@ export const MUSE_CLIENT_ID = 'jKS0Ahm1rWxQfqmi';
 export const MUSE_PROMPT = [
   "Please add a custom connector for my fitness app Overload.",
   "",
-  "Server URL: https://mcp.tryoverload.app",
+  `Server URL: ${MCP_URL}`,
   "Auth: OAuth with PKCE, public client",
   `Client ID: ${MUSE_CLIENT_ID}`,
   "Client secret: none, leave it empty",
@@ -80,23 +79,6 @@ export const SHORT_STEPS: Record<AiApp, ShortStep[]> = {
     { title: 'Copy the setup prompt', detail: 'It tells Muse how to connect.' },
     { title: 'Send it to Muse', detail: 'Paste it into a new chat.' },
     { title: 'Sign in to Overload', detail: 'Use the account you have in this app, then tap Allow.' },
-  ],
-};
-
-/**
- * The way in with no directory: add the server by its link. ChatGPT's words
- * are from chatgpt.com on 2026-11-30, Claude's from claude.ai on 2026-11-11.
- */
-export const LINK_STEPS: Record<'chatgpt' | 'claude', string[]> = {
-  chatgpt: [
-    'On chatgpt.com, open Plugins, then tap +.',
-    'Tap Add custom MCP server. Name it My Overload and paste your link as the URL.',
-    'Keep OAuth, tick I understand, then tap Create. Sign in with your Overload account and tap Allow.',
-  ],
-  claude: [
-    'On claude.ai, open Customize, then Connectors.',
-    'Tap Add, then Add custom connector. Name it Overload and paste your link as the URL.',
-    'Tap Add, then Connect. Sign in with your Overload account and tap Allow.',
   ],
 };
 
