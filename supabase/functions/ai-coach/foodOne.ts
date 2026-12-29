@@ -145,14 +145,16 @@ export function catalogTextSearch(
  * here, so null is Auto only where Auto is on for the account and the paid
  * lookups are on (the same two conditions parseModeOf puts on Auto), else
  * Quick. The web read follows PARSE_SUPER_MODE in every mode: Quick can read
- * the web too, when the person asks.
+ * the web too, when the person asks. `photoWeb` is FOOD_PHOTO_WEB, given for a
+ * photo only: false stops its web read, and Precise keeps it (Precise looks
+ * products up for typed food too).
  */
 export function oneRunMode(
   parseMode: FoodOneMode | null,
-  o: { precise: boolean; auto: boolean; superOn: boolean; freeTier: boolean },
+  o: { precise: boolean; auto: boolean; superOn: boolean; freeTier: boolean; photoWeb?: boolean },
 ): { mode: FoodOneMode; web: boolean } {
   const mode: FoodOneMode = o.precise ? "super" : parseMode ?? (o.auto && o.superOn ? "auto" : "fast");
-  return { mode, web: !o.freeTier && o.superOn };
+  return { mode, web: !o.freeTier && o.superOn && (o.photoWeb !== false || mode === "super") };
 }
 
 export function foodOneFor(s: FoodOneSwitch, userId: string | null | undefined): boolean {
@@ -188,7 +190,7 @@ export interface FoodOneInput {
   answering?: { text: string; question: string } | null;
   /** The message is a photo: what the vision read saw, one line per food, and
    *  the person's own note. `text` is the same two parts as one text. */
-  photo?: { note: string; read: string[] } | null;
+  photo?: { note: string; read: string[]; lookup?: { name: string; brand: string | null }[] } | null;
   timeZone?: string | null;
 }
 
@@ -1187,6 +1189,9 @@ export const PHOTO_RULE =
   "- Every food once. A food only in the photo is a line too. Leave out what the note says they did not eat.\n" +
   "- A printed panel is the food's own label: source user_typed, per \"100g\" for a panel per 100 g or 100 ml, per \"piece\" with " +
   "piece_grams for a panel per serving. Copy its numbers. With no panel on the line, the usual rules for numbers hold.\n" +
+  "- Do not guess a product. When a list of products to look up is below, call lookup_food for each one first, with web true when you " +
+  "have the web, in every mode, Quick too. Skip one only when it is their own food (O) or their note gives its calories. Nothing found under the full name: try once more " +
+  "with a shorter or corrected name. Still nothing: estimate it, and say so in note. A plain or home food needs no lookup.\n" +
   "- Log it. Do not use ask_user: the app adds the question about the photo. If the note asks something, answer it in say.]";
 
 /** The opening user message: day, mode, card, lists, then their words. */
@@ -1215,6 +1220,10 @@ export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolea
   if (input.photo) {
     parts.push(PHOTO_RULE);
     parts.push(`photo_read:\n${input.photo.read.map((l) => `- ${flat(l).slice(0, 600)}`).join("\n")}`);
+    const toFind = input.photo.lookup ?? [];
+    if (toFind.length) {
+      parts.push(`Products to look up (no nutrition numbers were read off them):\n${toFind.map((p) => `- ${flat(p.name)}${p.brand ? ` (brand: ${flat(p.brand)})` : ""}`).join("\n")}`);
+    }
     parts.push(`Their note:\n${input.photo.note.trim() || "(none)"}`);
   } else {
     parts.push(`Their message:\n${input.text}`);
@@ -1297,6 +1306,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const warmCalls = new Map<string, number>();
   let warned = false;
   let photoAsked = false;
+  let lookupAsked = false;
+  /** The words of every name looked up in this run. */
+  const lookedUp: Set<string>[] = [];
   let savedList: SavedMealForParse[] | null = null;
 
   const result = (items: ParsedItem[], say: string, corrects: boolean): ParseMealResult => {
@@ -1405,6 +1417,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       const brand = clean(a.brand, 60) || null;
       if (stats.lookups >= FOOD_ONE_MAX_LOOKUPS) return { error: `lookup_food was already called ${FOOD_ONE_MAX_LOOKUPS} times for this message. Use what you have, or estimate.` };
       stats.lookups++;
+      lookedUp.push(words(`${brand ?? ""} ${name}`));
       deps.onStatus?.(`Looking up ${name}`);
       const wantWeb = a.web === true && !!deps.findLabel && stats.web_lookups < FOOD_ONE_MAX_WEB;
       if (wantWeb) stats.web_lookups++;
@@ -1705,6 +1718,28 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         };
       }
       return { again: { error: "The card has no lines. Give at least one line, or use reply or ask_user." } };
+    }
+    // A product in the photo that is about to be a guess, and was never looked
+    // up: back once, so the app finds it and does not make it up.
+    if (input.photo?.lookup?.length && !lookupAsked && offered.has(LOOKUP_FOOD_TOOL.name)) {
+      const part = (of: Set<string>, seen: Set<string>) => [...of].filter((w) => seen.has(w)).length / Math.max(1, of.size);
+      const products = input.photo.lookup.map((p) => ({ p, name: words(p.name), brand: words(p.brand ?? "") }));
+      type Product = (typeof products)[number];
+      const fit = (x: Product, said: Set<string>) => part(x.name, said) + part(x.brand, said);
+      // The brand and most of the name, each on its own: "protein bar" has many
+      // brands, and one brand has many products.
+      const looked = (x: Product) => lookedUp.some((l) => part(x.name, l) > 0.5 && (!x.brand.size || part(x.brand, l) > 0));
+      // A line is the product it fits best: a guess for one brand's bar says
+      // nothing about the other brand's.
+      const isLineOf = (x: Product, said: Set<string>) => part(x.name, said) >= 0.5 && products.every((o) => fit(o, said) <= fit(x, said));
+      const guessed = products
+        .filter((x) => !looked(x) && touched.some((it) => it.source === "estimate" && isLineOf(x, words(it.food_name))))
+        .map((x) => x.p);
+      if (guessed.length) {
+        lookupAsked = true;
+        steps.push({ iter: turns.length, tool: "one_check", result: { not_looked_up: guessed.map((p) => p.name) } });
+        return { again: { error: `Not shown yet. Look these up with lookup_food first, then send the card again: ${guessed.map((p) => flat(p.brand ? `${p.brand} ${p.name}` : p.name)).join("; ")}. Estimate one only when nothing is found.` } };
+      }
     }
     if (!warned) {
       const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, typed, all: items,

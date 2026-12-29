@@ -138,7 +138,9 @@ async function readGeminiOnly(model: string, images: PhotoImage[], note: string)
       { anthropicApiKey: "none", geminiApiKey: geminiKey, model, timeoutMs: 60_000, budgetMs: 120_000, geminiShareMs: 60_000, fetchFn: noClaude },
       images, note,
     );
-    const gem = res.fallback ?? null;
+    // A read that is ok is Gemini's own (Claude is refused here). It can still
+    // carry a fallback: the refused second look at a label with no numbers.
+    const gem = res.ok ? null : res.fallback ?? null;
     if (!gem || !gem.error.includes("gemini_http_429") || wait === 4) {
       // The real number of Gemini calls, rate-limit waits included.
       return gem ? { ok: false, error: gem.error, status: 502, usage: gem.usage, model, ms: res.ms, tries } : { ...res, tries };
@@ -298,7 +300,9 @@ for (const model of models) {
           { anthropicApiKey: apiKey, geminiApiKey: geminiKey || null, model, timeoutMs: 60_000, budgetMs: 120_000, geminiShareMs: 60_000, effort },
           images, note,
         );
-      if (res.fallback) console.log(`  ${model} ${c.id}: Gemini failed (${res.fallback.error.slice(0, 60)}), ${res.model} answered`);
+      if (res.fallback && res.fallback.from !== model) {
+        console.log(`  ${model} ${c.id}: second look by ${res.fallback.from} not used (${res.fallback.error.slice(0, 60)})`);
+      } else if (res.fallback) console.log(`  ${model} ${c.id}: Gemini failed (${res.fallback.error.slice(0, 60)}), ${res.model} answered`);
       calls++;
       inTok += res.usage.input_tokens;
       outTok += res.usage.output_tokens;

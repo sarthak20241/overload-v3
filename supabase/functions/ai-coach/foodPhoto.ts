@@ -282,7 +282,7 @@ export const PHOTO_READ_SCHEMA: Record<string, unknown> = obj({
   kind: {
     type: "string",
     enum: ["plate", "label", "not_food", "unclear"],
-    description: "plate: prepared or served food or drink. label: a package with printed nutrition values. not_food: nothing to log. unclear: too dark, blurred or cropped to read.",
+    description: "plate: prepared or served food or drink. label: a packaged product, from any side, with or without its nutrition table. not_food: nothing to log. unclear: too dark, blurred or cropped to read.",
   },
   meal: nullable({ type: "string", enum: ["breakfast", "lunch", "dinner", "snack"], description: "Only when the note names the meal." }),
   items: {
@@ -330,7 +330,7 @@ The note is the truth. The person knows what they cooked and ate; the camera doe
 
 First decide what the picture is:
 - plate: prepared or served food or drink.
-- label: a package showing printed nutrition values.
+- label: a packaged product, from any side. The nutrition table may be in the picture or not: the front of a pack is a label too, never unclear.
 - not_food: nothing edible to log.
 - unclear: there may be food, but the picture is too dark, blurred or cropped to read.
 Two images show the same meal from a second angle, or a product and its label. Read them together and list each food once.
@@ -346,7 +346,8 @@ For a label:
 - Copy the printed values exactly as printed. If you cannot read a value, leave it null and list it in unread. Never write 0 for a value you could not read; write 0 only where the label prints 0.
 - Give the basis the label prints (per 100 g, per 100 ml, or per serving) and the printed serving weight when there is one. Prefer the per 100 g column when both are printed.
 - The amount eaten comes from the note. If the note gives none, leave the weight null.
-- Name and brand as printed.
+- Name and brand as printed, with the flavour or variety: the app looks the product up by them when the numbers are missing.
+- When no nutrition table is in the picture, set label to null. Never fill in numbers you know from elsewhere.
 
 If one thing you cannot tell would change the log a lot (paneer or tofu, regular or diet, how much of a shared dish was theirs) and the note does not answer it, ask one short question. Otherwise leave the question null.`;
 
@@ -488,6 +489,23 @@ export function parsePhotoRead(raw: unknown): PhotoRead | null {
   return { kind, meal, items: kind === "plate" || kind === "label" ? items : [], question: question || null };
 }
 
+/** The note itself gives the numbers: calories, or two of protein, carbs and
+ *  fat. One macro alone is often a name ("20 g protein bar"). */
+function noteGivesNumbers(note: string): boolean {
+  if (/\d\s*(?:k?cals?\b|calories\b)|\b(?:k?cals?|calories)\s*[:=-]?\s*\d/i.test(note)) return true;
+  const given = ["protein", "carb(?:s|ohydrates?)?", "fats?"].filter((m) =>
+    new RegExp(`\\d\\s*(?:g|gm|gms|grams?)?\\s*(?:of\\s+)?${m}\\b|\\b${m}\\s*[:=-]?\\s*\\d`, "i").test(note)
+  );
+  return given.length >= 2;
+}
+
+/** A pack photo with no calories read for any food in it (the table was not
+ *  readable, or only the front was shown), and none in the note. */
+export function labelUnread(read: PhotoRead, note: string): boolean {
+  return read.kind === "label" && read.items.length > 0 &&
+    read.items.every((i) => !i.label || i.label.kcal === null) && !noteGivesNumbers(note);
+}
+
 // ── The call ────────────────────────────────────────────────────────────────
 
 export interface PhotoReadDeps {
@@ -511,8 +529,9 @@ export interface PhotoUsage {
   output_tokens: number;
 }
 
-/** Set when the first model failed and the fallback read the photo: what
- *  failed, why, and what that try used (for the usage log). */
+/** The try whose read was not used, why, and what it used (for the usage log).
+ *  Mostly the first model's, when it failed or read no numbers off a label;
+ *  the fallback's own when it could not read that label either. */
 export interface PhotoFallback {
   from: string;
   error: string;
@@ -761,6 +780,9 @@ function quietly(run: () => unknown): void {
  * Claude model setting reads with Claude only. One deadline covers it all.
  * With a gate, Gemini is asked for first: near one of its limits, or after a
  * 429, Haiku reads at once and Gemini is not called.
+ * A label Gemini read no calories on is looked at once more by Haiku, when the
+ * deadline leaves time for it. If Haiku has none either, the food agent looks
+ * the product up (PhotoText lookup); the person is not asked.
  * Never throws, never returns a guess, never logs image data or a key.
  */
 export async function readMealPhoto(deps: MealPhotoDeps, images: PhotoImage[], note: string): Promise<PhotoReadResult> {
@@ -794,8 +816,17 @@ export async function readMealPhoto(deps: MealPhotoDeps, images: PhotoImage[], n
     const wait = first.ok ? null : first.backoff;
     if (wait) quietly(() => gate.limited(deps.model, wait.seconds, wait.reason));
   }
-  if (first.ok) return first;
   const left = Math.max(1, budget - (Date.now() - t0));
+  if (first.ok) {
+    if (!labelUnread(first.read, note) || left < (deps.minTryMs ?? 5_000)) return first;
+    const look = await readFoodPhoto({ ...fallbackDeps, budgetMs: left }, images, note);
+    const ms = Date.now() - t0;
+    // A read with fewer foods would drop one from the card.
+    if (look.ok && look.read.kind === "label" && look.read.items.length >= first.read.items.length && !labelUnread(look.read, note)) {
+      return { ...look, ms, fallback: { from: deps.model, error: "label_unread", usage: first.usage } };
+    }
+    return { ...first, ms, fallback: { from: look.model, error: look.ok ? "label_unread" : look.error, usage: look.usage } };
+  }
   const second = await readFoodPhoto({ ...fallbackDeps, budgetMs: left }, images, note);
   return {
     ...second,
@@ -913,6 +944,23 @@ function panelOf(l: PhotoLabel): string {
   return `. ${head}: ${parts.join(", ")}.`;
 }
 
+/** A product in the photo whose numbers nobody has yet. */
+export interface PhotoProduct {
+  name: string;
+  brand: string | null;
+}
+
+/** The packs and branded foods with no calories read off them, or in the
+ *  note: the food agent looks these up. Plain food on a plate is not here. */
+function productsToLookUp(read: PhotoRead, note: string): PhotoProduct[] {
+  const products = read.items
+    .filter((i) => (read.kind === "label" || !!i.brand) && (i.label?.kcal ?? null) === null)
+    .map((i) => ({ name: i.name, brand: i.brand }));
+  // Numbers in the note are for the one product. With more, only the agent can
+  // tell whose they are, so it gets them all.
+  return products.length === 1 && noteGivesNumbers(note) ? [] : products;
+}
+
 export interface PhotoText {
   /** The card's text: the user's note, then what the photo read. Everything
    *  that reads a food message's words (router, corrections, threads) reads
@@ -920,7 +968,7 @@ export interface PhotoText {
   text: string;
   /** The same two parts, apart, for the parse's own model call
    *  (parseMeal.ts PHOTO_EXTRACT_NOTE): the note decides what the foods are. */
-  forParse: { note: string; read: string[] };
+  forParse: { note: string; read: string[]; lookup: PhotoProduct[] };
   assumed: AssumedFat[];
   /** Hidden additions that are asked about, never assumed. */
   ask: HiddenName[];
@@ -940,7 +988,7 @@ export function photoToText(read: PhotoRead, note: string): PhotoText {
   for (const a of assumed) plain.push(`${a.name} (~${g(a.grams)} g)`);
   const seen = [...labelled, plain.join(", ")].filter(Boolean).join(" ");
   const said = note.trim();
-  const forParse = { note: said, read: [...labelled, ...plain] };
+  const forParse = { note: said, read: [...labelled, ...plain], lookup: productsToLookUp(read, said) };
   if (!seen) return { text: "", forParse, assumed, ask };
   // With a note, its own words name the meal; without one, the read does.
   if (said) return { text: `${said}${/[.!?]$/.test(said) ? "" : "."} From my photo: ${seen}`, forParse, assumed, ask };
@@ -981,7 +1029,7 @@ const capConfidence = (c: Confidence, max: Confidence): Confidence => {
 };
 
 type Target =
-  | { type: "item"; name: string; grams: number | null; item: PhotoItem }
+  | { type: "item"; name: string; grams: number | null; item: PhotoItem; pack: boolean }
   | { type: "fat"; name: string; grams: number; fat: AssumedFat };
 
 function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confidence } {
@@ -989,15 +1037,17 @@ function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confid
     return { text: `Assumed, not seen: ${t.fat.label} ${t.fat.name} for cooking. Remove it if there was none.`, max: "low" };
   }
   const it = t.item;
-  if (it.label && it.label.kcal === null) {
+  if (t.pack && (it.label?.kcal ?? null) === null) {
     // No panel went to the parse (panelOf), so the numbers are not the label's.
-    // Quick mode gives the model's own estimate; Precise may read a web page;
-    // the other tiers a food row.
+    // They are from the web, a food row, the person, or an estimate.
+    const why = it.label ? "I could not read the label's numbers" : "The photo shows no nutrition numbers";
     const said = line.source === "estimate"
-      ? "I could not read the label's numbers, so these are my estimate."
+      ? `${why}, so these are my estimate.`
       : line.source === "web"
-      ? "I could not read the label's numbers, so these are from the web."
-      : "I could not read the label's numbers, so these are from our food list.";
+      ? `${why}, so these are from the web.`
+      : line.source === "manual"
+      ? `${why}, so these are the ones you typed or logged before.`
+      : `${why}, so these are from our food list.`;
     return { text: assumesOneServing(it) ? `${said} I assumed 1 serving.` : said, max: "medium" };
   }
   if (it.label) {
@@ -1035,6 +1085,7 @@ export function markPhotoLines<T extends PhotoLine>(lines: T[], read: PhotoRead,
       name: item.brand ? `${item.brand} ${item.name}` : item.name,
       grams: item.grams?.best ?? (assumesOneServing(item) ? item.label!.serving_g : null),
       item,
+      pack: read.kind === "label",
     })),
     ...assumed.map((fat): Target => ({ type: "fat", name: fat.name, grams: fat.grams, fat })),
   ];

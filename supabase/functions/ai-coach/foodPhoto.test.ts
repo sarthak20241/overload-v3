@@ -796,6 +796,7 @@ Deno.test("for the parse: the note and the photo read go as two parts, the note 
   assertEquals(out.forParse, {
     note: "yogabar high protein oats with milk",
     read: ["oats porridge (~250 g)", "banana - 1 piece (~60 g)"],
+    lookup: [],
   });
   // The card's text holds both, the user's words first.
   assertEquals(out.text, "yogabar high protein oats with milk. From my photo: oats porridge (~250 g), banana - 1 piece (~60 g)");
@@ -805,7 +806,7 @@ Deno.test("for the parse: with no note the text is the read alone, as before", (
   const read = plate([item()]);
   const out = photoToText(read, "");
   assertEquals(out.text, "grilled chicken breast (~150 g)");
-  assertEquals(out.forParse, { note: "", read: ["grilled chicken breast (~150 g)"] });
+  assertEquals(out.forParse, { note: "", read: ["grilled chicken breast (~150 g)"], lookup: [] });
 });
 
 /** A parse whose model call is captured. The model answers one estimated item. */
@@ -1171,4 +1172,126 @@ Deno.test("a photo beside a card: a card line the agent renamed or changed is no
   assertStringIncludes(banana.assumption!, "from your photo");
   // A new line no photo food matched still says so.
   assertStringIncludes(curd.assumption!, "from your photo");
+});
+
+// ── a label nobody could read ───────────────────────────────────────────────
+// Real case, 2026-12-09 and 12-21: Gemini gave the pack's name and weight and
+// no nutrition numbers. That counted as a good read, so Haiku never looked and
+// the card held a guess.
+
+const blank = { basis: "per_serving", serving_g: 25, kcal: null, protein_g: null, carb_g: null, fat_g: null, fiber_g: null, unread: ["calories", "protein", "carbs", "fat"] };
+const labelJson = (items: unknown[]) => ({ kind: "label", meal: null, items, question: null });
+const blankJson = labelJson([labelItem(blank)]);
+const readJson = labelJson([labelItem({})]);
+const labelPhoto = (text = "") => {
+  const g = readPhotoRequest(photoBody({ text }), { mode: "on" });
+  assert(g.kind === "photo");
+  return g;
+};
+
+Deno.test("unread label: Gemini read no numbers, so Haiku looks, and its numbers are used", async () => {
+  const g = labelPhoto();
+  for (const none of [blankJson, labelJson([labelItem({}, { label: null })])]) {
+    const net = twoServices(() => geminiAnswer(none), () => okAnswer(readJson));
+    const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+    assert(res.ok);
+    assertEquals(who(net.sent), ["gemini", "claude"]);
+    assertEquals(res.model, "claude-haiku-5-5");
+    assertEquals(res.read.items[0].label!.kcal, 201);
+    // Both reads are billed: Gemini's tokens ride on the fallback.
+    assertEquals(res.fallback, { from: "gemini-3.1-flash-lite", error: "label_unread", usage: { input_tokens: 1900, output_tokens: 500 } });
+    assertEquals(photoToText(res.read, g.note).forParse.lookup, []);
+  }
+});
+
+Deno.test("unread label: Haiku reads none either, or fails: the product goes to the lookup, and nobody is asked", async () => {
+  const g = labelPhoto();
+  for (const claude of [
+    () => okAnswer(blankJson),
+    () => okAnswer({ kind: "plate", meal: null, items: [item()], question: null }),
+    () => new Response("bad", { status: 400 }),
+  ]) {
+    const net = twoServices(() => geminiAnswer(blankJson), claude);
+    const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+    assert(res.ok, "the photo was read, only its numbers were not");
+    assertEquals(who(net.sent), ["gemini", "claude"]);
+    assertEquals(res.read.kind, "label");
+    assertEquals(res.fallback?.from, "claude-haiku-5-5");
+    assertEquals(photoDecline(res.read), null);
+    const { name, brand } = res.read.items[0];
+    assertEquals(photoToText(res.read, g.note).forParse.lookup, [{ name, brand }]);
+  }
+});
+
+Deno.test("unread label: Haiku's read is not used when it lost a food", async () => {
+  const g = labelPhoto();
+  const two = labelJson([labelItem(blank), labelItem(blank, { name: "murukku", brand: "A2B" })]);
+  const net = twoServices(() => geminiAnswer(two), () => okAnswer(readJson));
+  const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+  assert(res.ok);
+  assertEquals([res.model, res.read.items.length], ["gemini-3.1-flash-lite", 2]);
+  assertEquals(res.fallback?.from, "claude-haiku-5-5");
+});
+
+Deno.test("unread label: a label with its calories is one read, also when another field is missing", async () => {
+  const g = labelPhoto();
+  const net = twoServices(() => geminiAnswer(labelJson([labelItem({ fat_g: null, unread: ["fat"] })])), () => okAnswer(readJson));
+  const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+  assert(res.ok);
+  assertEquals(who(net.sent), ["gemini"]);
+  assertEquals(photoToText(res.read, g.note).forParse.lookup, []);
+});
+
+Deno.test("unread label: no second look that the deadline would cut short", async () => {
+  const g = labelPhoto();
+  const net = twoServices(() => geminiAnswer(blankJson), () => okAnswer(readJson));
+  const res = await readMealPhoto({ ...mealDeps(net.fetchFn), budgetMs: 3000 }, g.images, g.note);
+  assert(res.ok);
+  assertEquals(who(net.sent), ["gemini"]);
+  assertEquals(photoToText(res.read, g.note).forParse.lookup.length, 1);
+});
+
+Deno.test("unread label: numbers typed in the note are the numbers, so nobody looks again, here or online", async () => {
+  for (const note of ["150 kcal", "calories 150, ate all", "3 g protein 14g carbs 9 g fat"]) {
+    const g = labelPhoto(note);
+    const net = twoServices(() => geminiAnswer(blankJson), () => okAnswer(readJson));
+    const res = await readMealPhoto(mealDeps(net.fetchFn), g.images, g.note);
+    assert(res.ok);
+    assertEquals(who(net.sent), ["gemini"], note);
+    assertEquals(photoToText(res.read, note).forParse.lookup, [], note);
+  }
+  // An amount, or a name with one macro in it, is not a label's numbers.
+  const read = parsePhotoRead(blankJson)!;
+  for (const note of ["ate 2 packs, 25 g", "20 g protein bar", "low calorie snack"]) {
+    assertEquals(photoToText(read, note).forParse.lookup.length, 1, note);
+  }
+});
+
+Deno.test("unread label: two packs, one read: only the unread one is looked up", () => {
+  const read = parsePhotoRead(labelJson([labelItem({}), labelItem(blank, { name: "murukku", brand: "A2B" })]))!;
+  assertEquals(photoToText(read, "").forParse.lookup, [{ name: "murukku", brand: "A2B" }]);
+});
+
+Deno.test("two packs and a note with one number: both go to the agent, which knows whose number it is", () => {
+  const read = parsePhotoRead(labelJson([labelItem(blank, { name: "masala peanuts", brand: "A2B" }), labelItem(blank, { name: "murukku", brand: "A2B" })]))!;
+  assertEquals(photoToText(read, "the peanuts are 150 kcal").forParse.lookup.map((p) => p.name), ["masala peanuts", "murukku"]);
+});
+
+Deno.test("front of a pack: looked up by name, and the line says why", () => {
+  const read = parsePhotoRead(labelJson([labelItem({}, { name: "masala peanuts", brand: "A2B", label: null })]))!;
+  assertEquals(photoDecline(read), null);
+  assertEquals(photoToText(read, "").forParse.lookup, [{ name: "masala peanuts", brand: "A2B" }]);
+  const [web] = markPhotoLines([line({ food_name: "A2B masala peanuts", grams: 25, source: "web" })], read, []);
+  assertStringIncludes(web.assumption!, "The photo shows no nutrition numbers, so these are from the web.");
+});
+
+Deno.test("food on a plate: a plain food is not looked up, a branded one is", () => {
+  const read = parsePhotoRead({ kind: "plate", meal: null, items: [item({ name: "dal", brand: null }), item({ name: "Coke Zero", brand: "Coca-Cola" })], question: null })!;
+  assertEquals(photoToText(read, "").forParse.lookup, [{ name: "Coke Zero", brand: "Coca-Cola" }]);
+});
+
+Deno.test("unread label: a line with the person's own numbers does not claim our food list", () => {
+  const [l] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 25, source: "manual" })], parsePhotoRead(blankJson)!, []);
+  assert(!l.assumption!.includes("food list"), l.assumption!);
+  assertStringIncludes(l.assumption!, "you typed or logged before");
 });
