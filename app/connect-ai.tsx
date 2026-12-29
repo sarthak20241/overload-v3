@@ -179,7 +179,9 @@ export default function ConnectAiScreen() {
                 style={[s.switchItem, on && { backgroundColor: g.selectedPill }]}
               >
                 <Text
-                  maxFontSizeMultiplier={1.3}
+                  // Four names share one row: at 360 px "ChatGPT" just fits.
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={1.15}
                   style={[
                     s.switchText,
                     { color: on ? C.foreground : C.textSecondary },
