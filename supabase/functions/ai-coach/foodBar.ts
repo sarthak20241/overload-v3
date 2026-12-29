@@ -1154,8 +1154,10 @@ export async function runLaterMessage(args: {
  *  the same cap. */
 export const ONE_AGENT_CALL_MS = 15000;
 
-/** The one agent's time limit for a photo, over FOOD_ONE_TOTAL_MS. */
-const PHOTO_ONE_TOTAL_MS = 50_000;
+/** The one agent's time limit for a photo, over FOOD_ONE_TOTAL_MS. The vision
+ *  read (30 s at most) runs before it and the parse may run after it, all in
+ *  the 150 s a request has before its first byte. */
+const PHOTO_ONE_TOTAL_MS = 40_000;
 
 /**
  * The message answered by the one agent (foodOne.ts): context from code, one

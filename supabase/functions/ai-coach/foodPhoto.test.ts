@@ -1157,3 +1157,18 @@ Deno.test("a photo beside a card: only the new lines say they are from the photo
 Deno.test("FOOD_PHOTO_ONE: on unless it says off", () => {
   assertEquals([undefined, "", "on", "off", " OFF "].map(photoOneOn), [true, true, true, false, false]);
 });
+
+Deno.test("a photo beside a card: a card line the agent renamed or changed is not from the photo", () => {
+  const read = {
+    kind: "plate", meal: null, question: null,
+    items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], label: null }],
+  } as Parameters<typeof markNewPhotoLines>[2];
+  const l = (food_name: string, grams: number, kcal: number) => ({ food_name, grams, kcal, assumption: null as string | null, confidence: "high" as "high" | "medium" | "low" });
+  const before = [{ food_name: "Roti", grams: 80, kcal: 225 }];
+  // 90 g is the banana's weight too: the weight alone must not make it the photo's.
+  const [roti, banana, curd] = markNewPhotoLines([l("Roti (wheat)", 90, 253), l("Banana", 90, 80), l("Curd", 100, 60)], before, read, []);
+  assertEquals([roti.assumption, roti.confidence], [null, "high"]);
+  assertStringIncludes(banana.assumption!, "from your photo");
+  // A new line no photo food matched still says so.
+  assertStringIncludes(curd.assumption!, "from your photo");
+});

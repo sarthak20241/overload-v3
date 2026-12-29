@@ -1405,3 +1405,19 @@ Deno.test("a photo's printed panel: the label's numbers, multiplied by code", as
   // No question about the panel's numbers: one call.
   assertEquals(m.calls(), 1);
 });
+
+Deno.test("a photo: a question instead of the meal goes back to the model once", async () => {
+  const m = scripted([[{ name: "ask_user", input: { question: "How much oats?" } }], [{ name: "log_meal", input: { lines: [est({})] } }]]);
+  assertEquals(logged(await runFoodOne(input({ photo: PHOTO }), deps(m))).length, 1);
+  assertEquals(m.calls(), 2);
+  // A typed message may still ask.
+  const typed = scripted([[{ name: "ask_user", input: { question: "Which one?" } }]]);
+  assertEquals((await runFoodOne(input(), deps(typed))).kind, "reply");
+});
+
+Deno.test("a photo: a long line keeps its printed panel", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]);
+  const long = `${"Very long product name ".repeat(14)}(~85 g). Per 100 g: 75 kcal, 9 g protein, 5 g carbs, 2 g fat.`;
+  await runFoodOne(input({ photo: { note: "", read: [long] } }), deps(m));
+  assertStringIncludes(openingOf(m.bodies[0]), "5 g carbs, 2 g fat.");
+});
