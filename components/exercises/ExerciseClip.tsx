@@ -33,6 +33,7 @@ import {
 import type { ClipSource } from '@/lib/exerciseClipPick';
 import { CLIP_SETTLE_MS } from '@/lib/clipWindow';
 import { openExerciseClip, type ClipSubject } from '@/lib/exerciseClipViewer';
+import { startSilentLoop } from '@/lib/silentVideo';
 
 type VideoModule = typeof import('expo-video');
 
@@ -75,11 +76,7 @@ const REMOTE_LOAD_TIMEOUT_MS = 6000;
 
 /** Only mounted when expo-video resolved, so its hooks are never conditional. */
 function Player({ source, slow, paused, onError }: { source: ClipSource; slow: boolean; paused: boolean; onError: () => void }) {
-  const player = Video!.useVideoPlayer(toVideoSource(source), (p) => {
-    p.loop = true;
-    p.muted = true;
-    p.play();
-  });
+  const player = Video!.useVideoPlayer(toVideoSource(source), startSilentLoop);
   useEffect(() => {
     try { player.playbackRate = slow ? 0.5 : 1; } catch { /* player released */ }
   }, [player, slow]);
