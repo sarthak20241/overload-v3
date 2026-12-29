@@ -14,7 +14,9 @@ import {
   FOOD_PHOTO_DEFAULT_MODEL,
   FOOD_PHOTO_MAX_BYTES,
   foodPhotoModel,
+  markNewPhotoLines,
   markPhotoLines,
+  photoOneOn,
   parseFoodPhotoMode,
   parsePhotoRead,
   PHOTO_READ_SCHEMA,
@@ -1134,4 +1136,20 @@ Deno.test("photo web: a Quick photo runs as Auto, so a packet in it is looked up
   assertEquals(photoParseMode("fast", { ...on, auto: false }), "fast");
   assertEquals(photoParseMode("fast", { ...on, freeTier: true }), "fast");
   assertEquals([photoWebOn(undefined), photoWebOn(""), photoWebOn("on"), photoWebOn(" OFF ")], [true, true, true, false]);
+});
+
+Deno.test("a photo beside a card: only the new lines say they are from the photo", () => {
+  const read = {
+    kind: "plate", meal: null, question: null,
+    items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], label: null }],
+  } as Parameters<typeof markNewPhotoLines>[2];
+  const l = (food_name: string, grams: number, kcal: number) => ({ food_name, grams, kcal, assumption: null as string | null, confidence: "high" as "high" | "medium" | "low" });
+  const [roti, banana] = markNewPhotoLines([l("Roti", 80, 225), l("Banana", 90, 80)], [{ food_name: "Roti", grams: 80, kcal: 225 }], read, []);
+  assertEquals([roti.assumption, roti.confidence], [null, "high"]);
+  assertStringIncludes(banana.assumption!, "from your photo");
+  assertEquals(banana.confidence, "medium");
+});
+
+Deno.test("FOOD_PHOTO_ONE: on unless it says off", () => {
+  assertEquals([undefined, "", "on", "off", " OFF "].map(photoOneOn), [true, true, true, false, false]);
 });

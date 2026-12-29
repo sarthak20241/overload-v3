@@ -186,6 +186,9 @@ export interface FoodOneInput {
   threadIndex?: string | null;
   /** A question Drona asked about an earlier message, which this one answers. */
   answering?: { text: string; question: string } | null;
+  /** The message is a photo: what the vision read saw, one line per food, and
+   *  the person's own note. `text` is the same two parts as one text. */
+  photo?: { note: string; read: string[] } | null;
   timeZone?: string | null;
 }
 
@@ -405,6 +408,12 @@ function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
+/** What a photo message gives the text search: the note, and each food of the
+ *  read without its printed panel ("Per 100 g: 130 kcal" is no food). */
+function photoSearchText(photo: { note: string; read: string[] }): string {
+  return [photo.note, ...photo.read.map((l) => l.replace(/\. Per (?:100|serving)\b.*$/s, ""))].join("\n");
+}
+
 export interface FoodOneContext {
   refs: Refs;
   /** The blocks of the opening message, in order. */
@@ -429,7 +438,7 @@ export async function buildContext(
 ): Promise<FoodOneContext> {
   const t0 = Date.now();
   const refs = new Refs();
-  const pieces = cutMessage(input.text);
+  const pieces = cutMessage(input.photo ? photoSearchText(input.photo) : input.text);
   const [own, saved, hints] = await Promise.all([
     deps.ownFoods ? within(deps.ownFoods(), ownMs) : Promise.resolve(null),
     deps.savedMeals ? within(deps.savedMeals(), ownMs) : Promise.resolve(null),
@@ -1155,6 +1164,22 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
   return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card. For such a doubt, call lookup_food (web true) first, then correct the line." + noWeb;
 }
 
+/** For a photo message only, beside the read: how the note and the read go
+ *  together. The same rule as today's path (parseMeal.ts PHOTO_EXTRACT_NOTE),
+ *  in this agent's own fields. In the user turn, so the cached system prompt
+ *  is the same for every message. */
+export const PHOTO_RULE =
+  "[This message is a photo. photo_read is what a vision model saw: one food a line, its weight as \"(~150 g)\", sometimes a count " +
+  "before it, and sometimes the nutrition panel printed on the package.\n" +
+  "- They know what they ate, the camera does not. Their note decides WHAT each food is: when it names a food the photo shows too, " +
+  "make one line, with the name, brand and cooking of the note. An amount in the note replaces the photo's.\n" +
+  "- The photo decides HOW MUCH where the note gives no amount: put its weight in grams and leave amount_assumed false. With a " +
+  "count, quantity and unit are the count.\n" +
+  "- Every food once. A food only in the photo is a line too. Leave out what the note says they did not eat.\n" +
+  "- A printed panel is the food's own label: source user_typed, per \"100g\" for a panel per 100 g or 100 ml, per \"piece\" with " +
+  "piece_grams for a panel per serving. Copy its numbers. With no panel on the line, the usual rules for numbers hold.\n" +
+  "- Log it. Do not use ask_user: the app adds the question about the photo. If the note asks something, answer it in say.]";
+
 /** The opening user message: day, mode, card, lists, then their words. */
 export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolean): string {
   const parts: string[] = [];
@@ -1178,7 +1203,13 @@ export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolea
     );
   }
   parts.push(...ctx.blocks);
-  parts.push(`Their message:\n${input.text}`);
+  if (input.photo) {
+    parts.push(PHOTO_RULE);
+    parts.push(`photo_read:\n${input.photo.read.map((l) => `- ${flat(l).slice(0, 300)}`).join("\n")}`);
+    parts.push(`Their note:\n${input.photo.note.trim() || "(none)"}`);
+  } else {
+    parts.push(`Their message:\n${input.text}`);
+  }
   return parts.join("\n\n");
 }
 
@@ -1248,7 +1279,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   stats.hint_pieces = ctx.pieces.length;
   stats.hint_rows = ctx.hintRows;
   stats.hints_late = ctx.hintsLate;
-  steps.push({ iter: 0, tool: "one_context", input: { pieces: ctx.pieces }, result: { own_foods: ctx.ownShown, hint_rows: ctx.hintRows, hints_late: ctx.hintsLate, ms: ctx.ms } });
+  steps.push({ iter: 0, tool: "one_context", input: { pieces: ctx.pieces, ...(input.photo ? { photo_lines: input.photo.read.length, note_chars: input.photo.note.length } : {}) }, result: { own_foods: ctx.ownShown, hint_rows: ctx.hintRows, hints_late: ctx.hintsLate, ms: ctx.ms } });
 
   const tools = toolsForOne(deps, cardOpen);
   const offered = new Set(tools.map((t) => t.name));

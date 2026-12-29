@@ -43,6 +43,13 @@ export function parseFoodPhotoMode(raw: string | undefined): FoodPhotoMode {
   return raw?.trim().toLowerCase() === "on" ? "on" : "off";
 }
 
+/** FOOD_PHOTO_ONE: a photo message is answered by the one food agent
+ *  (foodOne.ts), like a typed one. On by default; "off" sends photos back to
+ *  the parse, with no deploy. */
+export function photoOneOn(raw: string | undefined): boolean {
+  return (raw ?? "").trim().toLowerCase() !== "off";
+}
+
 /** FOOD_PHOTO_WEB: look a photo's branded foods up on the web. On by default;
  *  "off" stops it. */
 export function photoWebOn(raw: string | undefined): boolean {
@@ -1058,6 +1065,29 @@ export function markPhotoLines<T extends PhotoLine>(lines: T[], read: PhotoRead,
     const assumption = [mark.text, line.assumption].filter(Boolean).join(" ").slice(0, ASSUMPTION_MAX).trim();
     return { ...line, assumption, confidence: capConfidence(line.confidence, mark.max) };
   });
+}
+
+/**
+ * markPhotoLines for a card that was on screen before the photo: the lines
+ * that did not change since are not from this photo, so they keep their own
+ * note and confidence.
+ */
+export function markNewPhotoLines<T extends PhotoLine & { kcal: number }>(
+  lines: T[],
+  before: { food_name: string; grams: number; kcal?: number | null }[],
+  read: PhotoRead,
+  assumed: AssumedFat[],
+): T[] {
+  const left = [...before];
+  const isOld = lines.map((l) => {
+    const i = left.findIndex((b) => b.food_name === l.food_name && Math.abs(b.grams - l.grams) < 0.5 && Math.abs((b.kcal ?? 0) - l.kcal) < 1);
+    if (i < 0) return false;
+    left.splice(i, 1);
+    return true;
+  });
+  const marked = markPhotoLines(lines.filter((_, i) => !isOld[i]), read, assumed);
+  let n = 0;
+  return lines.map((l, i) => (isOld[i] ? l : marked[n++]));
 }
 
 const HIDDEN_SAID: Partial<Record<HiddenName, string>> = { dressing: "dressing", sugar: "sugar", cream: "cream", mayonnaise: "mayo" };

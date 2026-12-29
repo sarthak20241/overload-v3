@@ -118,7 +118,7 @@ import {
   type AssumedFat,
   foodPhotoModel,
   type HiddenName,
-  markPhotoLines,
+  markNewPhotoLines,
   parseFoodPhotoMode,
   photoDecline,
   photoDronaLine,
@@ -127,6 +127,7 @@ import {
   photoRefusal,
   photoToText,
   photoTraceView,
+  photoOneOn,
   photoWebOn,
   readMealPhoto,
   readPhotoRequest,
@@ -429,6 +430,9 @@ const FOOD_BUILD_RECIPE = parseFoodBuildRecipeMode(Deno.env.get("FOOD_BUILD_RECI
  *  request with images gets a plain "type it" reply and costs nothing; a
  *  request without images is exactly today's either way. */
 const FOOD_PHOTO = parseFoodPhotoMode(Deno.env.get("FOOD_PHOTO"));
+/** Where the one food agent is on, it answers photos too. FOOD_PHOTO_ONE=off:
+ *  photos go to the parse again. */
+const FOOD_PHOTO_ONE = photoOneOn(Deno.env.get("FOOD_PHOTO_ONE"));
 /** A photo's branded foods are looked up on the web, in Quick too, with a second
  *  search when the first finds no label (Pro). FOOD_PHOTO_WEB=off stops both. */
 const FOOD_PHOTO_WEB = photoWebOn(Deno.env.get("FOOD_PHOTO_WEB"));
@@ -4386,8 +4390,11 @@ async function handleParseMealRequest(args: {
     () => readTimezone(userClient),
   );
   // FOOD_ONE_AGENT: this message is answered by the one agent (foodOne.ts).
-  // Not a photo: its read and the note go to the parse apart from each other.
-  const oneAgent = foodOneFor(FOOD_ONE_AGENT, userId) && !photoMark && !!ANTHROPIC_API_KEY;
+  // A photo too: the vision model reads it first, and the agent gets that read
+  // and the note apart (foodOne.ts PHOTO_RULE). FOOD_PHOTO_ONE=off: the parse.
+  const oneAgent = foodOneFor(FOOD_ONE_AGENT, userId) && (!photoMark || FOOD_PHOTO_ONE) && !!ANTHROPIC_API_KEY;
+  // One count of second web looks for the whole photo, whichever path asks.
+  const photoLook = photoMark && FOOD_PHOTO_WEB && !parseFreeTier ? { webSecondLook: { left: PHOTO_SECOND_LOOKS } } : {};
   // One memory read for the message: the agent's, and the parse's if the
   // agent fails and today's path answers.
   if (oneAgent && USER_FOOD_MEMORY) sharedMemoryClients.add(userClient);
@@ -4415,8 +4422,9 @@ async function handleParseMealRequest(args: {
       ...(USER_FOOD_MEMORY ? { memory: memoryEntriesOnce, byOrigin: FOOD_ORIGIN_TRUST === "on" } : {}),
       // The server's own client: as the person, the row rules make it too slow
       // for its wait. It shows rows with no owner only (catalogTextSearch).
+      ...(photoMark ? { photo: photoMark.forParse } : {}),
       searchText: catalogTextSearch(admin, catalogRowToCandidate),
-      parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
+      parseDeps: (fb) => ({ ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }), ...photoLook }),
       web: oneMode.web,
       supportsCreate: o.supportsCreate,
       thread: threadP,
@@ -4809,7 +4817,7 @@ async function handleParseMealRequest(args: {
       return await runParseMeal(
         {
           ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
-          ...(photoMark && FOOD_PHOTO_WEB && !parseFreeTier ? { webSecondLook: { left: PHOTO_SECOND_LOOKS } } : {}),
+          ...photoLook,
         },
         {
           text,
@@ -4890,7 +4898,7 @@ async function handleParseMealRequest(args: {
     if (photoMark && outcome.action === "log" && result.parsed) {
       result.parsed = {
         ...result.parsed,
-        items: markPhotoLines(result.parsed.items, photoMark.read, photoMark.assumed),
+        items: markNewPhotoLines(result.parsed.items, previousItems, photoMark.read, photoMark.assumed),
         drona_line: photoDronaLine(result.parsed.drona_line, photoMark.read, photoMark.assumed, photoMark.ask),
       };
     }
