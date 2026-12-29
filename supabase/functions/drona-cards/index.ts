@@ -39,7 +39,7 @@ import { retried } from "../_shared/retried.ts";
 import { type Db as MetricsDb, dueReadFailure, metricsPassBlocked, metricsStep } from "./metrics.ts";
 import { installClaudeBackup } from "../_shared/claudeBackup.ts";
 
-// Gemini answers when Claude is down (secret CLAUDE_BACKUP=on). Before any call.
+// Gemini answers when Claude is down (CLAUDE_BACKUP=off stops it). Before any call.
 installClaudeBackup("drona-cards");
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";

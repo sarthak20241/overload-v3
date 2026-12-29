@@ -18,7 +18,7 @@ import type { EngineExercise } from "../_shared/weekPlan.ts";
 import { type DayRow, type Person, type Step, stepFor, type Store, type WeekRow } from "./run.ts";
 import { installClaudeBackup } from "../_shared/claudeBackup.ts";
 
-// Gemini answers when Claude is down (secret CLAUDE_BACKUP=on). Before any call.
+// Gemini answers when Claude is down (CLAUDE_BACKUP=off stops it). Before any call.
 installClaudeBackup("drona-today");
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";

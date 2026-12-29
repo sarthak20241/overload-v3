@@ -20,7 +20,7 @@ function world(claude: (n: number) => Response | Error, gemini: any = said([{ te
     const r = claude(calls.length);
     return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
   }) as any;
-  const f = withClaudeBackup(real, { geminiKey: "k", log: (r) => logs.push(r), now, search, logSearch: (usd) => spent.push(usd) });
+  const f = withClaudeBackup(real, { geminiKey: "k", log: (r) => logs.push(r), now, search, logSearch: (usd) => spent.push(usd), idleMs: 60 });
   const send = (body: any, signal?: AbortSignal) => f(URL_, { method: "POST", body: JSON.stringify(body), signal });
   return { calls, logs, send, to: () => calls.map((c) => c.to) };
 }
@@ -153,8 +153,8 @@ Deno.test("cut off at the cap is max_tokens, with a tool call too", async () => 
   assertEquals((await (await w.send(ask({ tools: [TOOL] }))).json()).stop_reason, "max_tokens");
 });
 
-Deno.test("the switch is off unless it says on; other calls pass through", async () => {
-  assertEquals([undefined, "", "off", "true", "on", " ON "].map(backupOn), [false, false, false, false, true, true]);
+Deno.test("the switch is on unless it says off; other calls pass through", async () => {
+  assertEquals([undefined, "", "on", "off", " OFF "].map(backupOn), [true, true, true, false, false]);
   assertEquals([claudeIsOut(404, ""), claudeIsOut(413, "")], [null, null]);
   assertEquals([claudeIsOut(401, ""), claudeIsOut(402, ""), claudeIsOut(403, "")], ["account", "account", "busy"]);
   let seen = "";
@@ -244,4 +244,128 @@ Deno.test("a picture given by link is not answered blind, also inside a tool res
 
 Deno.test("a small cap leaves room for Gemini's thinking", () => {
   assertEquals(toGemini(ask({ max_tokens: 130 })).generationConfig.maxOutputTokens, 1130);
+});
+
+// ── A reply that breaks half way ─────────────────────────────────────────────
+
+const start = { type: "message_start", message: { usage: { input_tokens: 10 } } };
+const block = (index: number, content_block: any, ...deltas: any[]) => [
+  { type: "content_block_start", index, content_block },
+  ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })),
+];
+const words = (...t: string[]) => t.map((text) => ({ type: "text_delta", text }));
+const stop = (index: number) => ({ type: "content_block_stop", index });
+const end = (stop_reason = "end_turn") => [{ type: "message_delta", delta: { stop_reason }, usage: { output_tokens: 5 } }, { type: "message_stop" }];
+const tool = (index: number, json: string) => block(index, { type: "tool_use", id: `toolu_${index}`, name: "log_meal", input: {} }, { type: "input_json_delta", partial_json: json });
+/** `how` the stream ends: closed, a dropped connection, or no more bytes. */
+const stream = (events: any[], how: "close" | "drop" | "hang" = "close") => {
+  const text = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+  let sent = false;
+  return new Response(new ReadableStream({
+    pull(c) {
+      if (!sent) { sent = true; c.enqueue(new TextEncoder().encode(text)); return; }
+      if (how === "close") c.close();
+      else if (how === "drop") c.error(new TypeError("connection reset"));
+      else return new Promise(() => {});
+    },
+  }), { headers: { "content-type": "text/event-stream" } });
+};
+/** What ai-coach makes of the events: blocks by index, all text, the stop reason. */
+async function read(res: Response) {
+  const ev = (await res.text()).split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)));
+  const blocks: any[] = [];
+  for (const e of ev) {
+    if (e.type === "content_block_start") { assertEquals(blocks[e.index], undefined); blocks[e.index] = { type: e.content_block.type, text: "", closed: false }; }
+    if (e.type === "content_block_delta") blocks[e.index].text += e.delta.text ?? e.delta.partial_json ?? "";
+    if (e.type === "content_block_stop") blocks[e.index].closed = true;
+  }
+  return { blocks: blocks.map((b) => [b.type, b.text]), closed: blocks.every((b) => b.closed), text: blocks.filter((b) => b.type === "text").map((b) => b.text).join(""), stop: ev.find((e) => e.type === "message_delta")?.delta.stop_reason, error: ev.some((e) => e.type === "error"), types: ev.map((e) => e.type) };
+}
+const seq = (...r: (Response | Error)[]) => { let n = 0; return () => r[Math.min(n++, r.length - 1)]; };
+const text0 = { type: "text", text: "" };
+
+Deno.test("a whole reply passes through as it was", async () => {
+  const w = world(seq(stream([start, ...block(0, { type: "thinking", thinking: "" }, { type: "signature_delta", signature: "s" }), stop(0), ...block(1, text0, ...words("Eat ", "more pro", "tein.")), stop(1), ...tool(2, '{"kcal":1}'), stop(2), ...end("tool_use")])));
+  const r = await read(await w.send(ask({ stream: true })));
+  assertEquals([r.blocks, r.closed, r.stop, r.error], [[["thinking", ""], ["text", "Eat more protein."], ["tool_use", '{"kcal":1}']], true, "tool_use", false]);
+  assertEquals(w.to(), ["claude"]);
+});
+
+Deno.test("a reply that breaks: Claude goes on from the last whole word, in the same block", async () => {
+  const half = [start, ...block(0, text0, ...words("You should eat ", "more pro"))];
+  const breaks: [Response, string][] = [[stream(half), "cut"], [stream(half, "drop"), "drop"], [stream(half, "hang"), "hang"], [stream([...half, { type: "error", error: { type: "overloaded_error" } }]), "error"]];
+  for (const [broken, name] of breaks) {
+    const w = world(seq(broken, stream([start, ...block(0, text0, ...words(" protein ", "each day.")), stop(0), ...end()])));
+    const r = await read(await w.send(ask({ stream: true })));
+    assertEquals([r.blocks, r.closed, r.stop, r.error], [[["text", "You should eat more protein each day."]], true, "end_turn", false], name);
+    assertEquals(w.to(), ["claude", "claude"], name);
+    const sent = w.calls[1].body.messages;
+    assertEquals(sent.at(-2), { role: "assistant", content: [{ type: "text", text: "You should eat more " }] });
+    assertStringIncludes(sent.at(-1).content, "Go on from that exact point");
+  }
+});
+
+Deno.test("Claude cannot go on, or breaks again: Gemini ends the reply", async () => {
+  const half = () => stream([start, ...block(0, text0, ...words("One two "))], "drop");
+  for (const [second, before] of [[new Response("{}", { status: 529 }), "One two "], [new TypeError("connect"), "One two "], [stream([start, ...block(0, text0, ...words("three fo"))], "drop"), "One two three "]] as [Response | Error, string][]) {
+    const w = world(seq(half(), second), said([{ text: "and done." }]));
+    const r = await read(await w.send(ask({ stream: true })));
+    assertEquals([r.text, r.closed, r.stop], [`${before}and done.`, true, "end_turn"]);
+    assertEquals(w.to(), ["claude", "claude", "gemini"]);
+    assertEquals(w.calls[2].body.contents.at(-2), { role: "model", parts: [{ text: before }] });
+  }
+});
+
+Deno.test("nothing was written yet: the same question again, its thinking kept", async () => {
+  const w = world(seq(stream([start, ...block(0, { type: "thinking", thinking: "" })], "drop"), stream([start, ...block(0, { type: "thinking", thinking: "" }, { type: "signature_delta", signature: "s" }), stop(0), ...block(1, text0, ...words("Hi.")), stop(1), ...end()])));
+  const r = await read(await w.send(ask({ stream: true })));
+  assertEquals(r.blocks, [["thinking", ""], ["text", "Hi."]]);
+  assertEquals(w.calls[1].body, w.calls[0].body);
+});
+
+Deno.test("half a tool call is not run; a whole one is, and is not asked for twice", async () => {
+  const cut = world(seq(stream([start, ...block(0, text0, ...words("Let me look.")), stop(0), ...tool(1, '{"kc')], "drop"), stream([start, ...block(0, { type: "thinking", thinking: "" }), stop(0), ...tool(1, '{"kcal":2}'), stop(1), ...end("tool_use")])));
+  const a = await read(await cut.send(ask({ stream: true })));
+  // The later thinking is left out: Claude would refuse it in the next turn.
+  assertEquals([a.blocks, a.stop], [[["text", "Let me look."], ["tool_use", '{"kcal":2}']], "tool_use"]);
+
+  const done = world(seq(stream([start, ...tool(0, '{"kcal":3}'), stop(0), ...tool(1, '{"k')], "drop")));
+  const b = await read(await done.send(ask({ stream: true })));
+  assertEquals([b.blocks, b.stop, b.closed], [[["tool_use", '{"kcal":3}']], "tool_use", true]);
+  assertEquals(done.to(), ["claude"]);
+});
+
+Deno.test("nobody can go on: the caller is told, never a half reply that looks whole", async () => {
+  const w = world(seq(stream([start, ...block(0, text0, ...words("One two "))]), new Response("{}", { status: 529 })), new Response("", { status: 503 }));
+  const r = await read(await w.send(ask({ stream: true })));
+  assertEquals([r.text, r.error, r.stop], ["One two ", true, undefined]);
+});
+
+Deno.test("the caller's own time limit is not a break", async () => {
+  const c = new AbortController();
+  const w = world(seq(new Response(new ReadableStream({ start(x) { c.signal.addEventListener("abort", () => x.error(new DOMException("x", "AbortError"))); } }))));
+  const res = await w.send(ask({ stream: true }), c.signal);
+  c.abort();
+  assertEquals((await res.text().catch((e) => e)).name, "AbortError");
+  assertEquals(w.to(), ["claude"]);
+});
+
+Deno.test("text with no spaces is not held back", async () => {
+  const long = "\u9ad8\u86cb\u767d".repeat(12);
+  const w = world(seq(stream([start, ...block(0, text0, ...words(long))], "drop"), stream([start, ...block(0, text0, ...words("\u3002")), stop(0), ...end()])));
+  assertEquals((await read(await w.send(ask({ stream: true })))).text, `${long}\u3002`);
+});
+
+Deno.test("an answer that is not streamed and is cut off: Claude once more, then Gemini", async () => {
+  const cut = () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"content":[')); }, pull(c) { c.error(new TypeError("reset")); } }));
+  const w = world(seq(cut(), Response.json({ content: "ok" })));
+  assertEquals((await (await w.send(ask())).json()).content, "ok");
+  const g = world(cut);
+  assertEquals((await (await g.send(ask())).json()).content[0].text, "ok");
+  assertEquals(g.to(), ["claude", "claude", "gemini"]);
+});
+
+Deno.test("a break after a finished paragraph: what follows is a new one", async () => {
+  const w = world(seq(stream([start, ...block(0, text0, ...words("Rest today.")), stop(0)], "drop"), stream([start, ...block(0, text0, ...words("Then squat.")), stop(0), ...end()])));
+  assertEquals((await read(await w.send(ask({ stream: true })))).text, "Rest today.\n\nThen squat.");
 });

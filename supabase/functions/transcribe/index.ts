@@ -7,7 +7,7 @@ import { handleTranscribe } from "./handler.ts";
 import { pickProvider } from "./stt.ts";
 import { installClaudeBackup } from "../_shared/claudeBackup.ts";
 
-// Gemini answers when Claude is down (secret CLAUDE_BACKUP=on). Before any call.
+// Gemini answers when Claude is down (CLAUDE_BACKUP=off stops it). Before any call.
 installClaudeBackup("transcribe");
 
 // Voice input for the food box and Drona chat. The rules are in handler.ts;

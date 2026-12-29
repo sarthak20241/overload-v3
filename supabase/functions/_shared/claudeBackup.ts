@@ -15,7 +15,9 @@
  *     `search` (ai-coach gives one: Exa, ai-coach/backupSearch.ts)
  *   - a picture or file given by link, which Gemini would not see
  *   - a Gemini answer we cannot use: the caller gets Claude's own error
- *   - a Claude stream that opened and then broke: the person may have read half
+ *
+ * A reply that breaks half way goes on from where it stopped (healStream.ts):
+ * Claude is asked once more, then Gemini.
  *
  * A streamed answer from Gemini arrives all at once, with no typing effect.
  * temperature, top_p, stop_sequences and an answer begun for the model are not
@@ -24,13 +26,15 @@
  * geminiBudget.ts), so in a long outage a photo read can meet a 429 sooner,
  * and with Claude out too that photo fails.
  *
- * Secret CLAUDE_BACKUP: unset = off, "on" = on. Needs GEMINI_API_KEY, on
+ * On by default. Secret CLAUDE_BACKUP=off stops it. Needs GEMINI_API_KEY, on
  * Google's PAID tier: on the free tier Google may use what people write.
  *
  * Cost: Claude's usage in a translated answer is 0, because Claude billed
  * nothing. Gemini's own tokens are one token_usage_log row (claude_backup).
  */
 // deno-lint-ignore-file no-explicit-any
+import { healStream, sse } from "./healStream.ts";
+
 type Json = any;
 
 const CLAUDE_URL = "https://api.anthropic.com/v1/messages";
@@ -225,7 +229,7 @@ export function asEvents(m: Json): string {
     );
   });
   events.push({ type: "message_delta", delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 0 } }, { type: "message_stop" });
-  return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
+  return events.map(sse).join("");
 }
 
 /** Is this Claude being unavailable to us, and not a fault in our request?
@@ -252,7 +256,7 @@ export interface BackupLog {
 
 export function withClaudeBackup(
   real: typeof fetch,
-  opts: { geminiKey: string; log?: (row: BackupLog) => void; now?: () => number; search?: BackupSearch; logSearch?: (usd: number) => void },
+  opts: { geminiKey: string; log?: (row: BackupLog) => void; now?: () => number; search?: BackupSearch; logSearch?: (usd: number) => void; note?: (what: string) => void; idleMs?: number },
 ): typeof fetch {
   const now = opts.now ?? Date.now;
   let skipUntil = 0;
@@ -336,6 +340,46 @@ export function withClaudeBackup(
       : new Response(JSON.stringify(m), { status: 200, headers: { "content-type": "application/json" } });
   }
 
+  /** Claude started to answer. If the answer breaks: Claude once more, then Gemini. */
+  async function whole(res: Response, url: string, init: RequestInit, body: Json): Promise<Response> {
+    const claude = (b: Json) => real(url, { ...init, body: JSON.stringify(b) });
+    if (body.stream && res.body) {
+      const stream = healStream(res.body, body, {
+        signal: init.signal,
+        idleMs: opts.idleMs,
+        onBreak: (what) => opts.note?.(`${body.model}: ${what}`),
+        next: [
+          async (b) => {
+            const r = await claude(b).catch((e) => { if (init.signal?.aborted) throw e; return null; });
+            if (r?.ok) return r.body;
+            await r?.body?.cancel().catch(() => {});
+            return null;
+          },
+          async (b) => (await gemini(b, "reply broke", init.signal))?.body ?? null,
+        ],
+      });
+      return new Response(stream, { status: res.status, headers: res.headers });
+    }
+    for (let r = res, tries = 0; ; tries++) {
+      try {
+        const text = await r.text();
+        return new Response(text, { status: r.status, headers: r.headers });
+      } catch (e) {
+        if (init.signal?.aborted) throw e;
+        opts.note?.(`${body.model}: answer cut off`);
+        const again = tries === 0 ? await claude(body).catch(() => null) : null;
+        if (again?.ok) {
+          r = again;
+          continue;
+        }
+        await again?.body?.cancel().catch(() => {});
+        const got = await gemini(body, "reply broke", init.signal);
+        if (got) return got;
+        throw e;
+      }
+    }
+  }
+
   return (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
     if (typeof url !== "string" || !url.startsWith(CLAUDE_URL) || typeof init?.body !== "string") return real(url, init);
     let body: Json;
@@ -359,7 +403,7 @@ export function withClaudeBackup(
       if (got) return got;
       throw e;
     }
-    if (res.ok) return res;
+    if (res.ok) return whole(res, url, init, body);
     const text = await res.text();
     const same = () => new Response(text, { status: res.status, headers: res.headers });
     const out = claudeIsOut(res.status, text);
@@ -369,8 +413,8 @@ export function withClaudeBackup(
   }) as typeof fetch;
 }
 
-/** CLAUDE_BACKUP: only "on" is on. */
-export const backupOn = (raw: string | undefined) => raw?.trim().toLowerCase() === "on";
+/** CLAUDE_BACKUP: on unless it says "off". */
+export const backupOn = (raw: string | undefined) => raw?.trim().toLowerCase() !== "off";
 
 /** Call once, at the top of a function's index.ts. */
 export function installClaudeBackup(fn: string, extra: { search?: BackupSearch } = {}): void {
@@ -395,6 +439,7 @@ export function installClaudeBackup(fn: string, extra: { search?: BackupSearch }
   globalThis.fetch = withClaudeBackup(real, {
     geminiKey,
     search: extra.search,
+    note: (what) => console.log(`[claude_backup] ${fn}: reply broke, ${what}`),
     logSearch: (usd) => logRow({ p_provider: "exa", p_model: "exa-search", p_metadata: { function: fn, exa_usd: usd } }),
     log: (r) => {
       console.log(`[claude_backup] ${fn}: ${r.asked} -> ${r.model} (${r.why}) ${r.ok ? "answered" : r.error} in ${r.latency_ms} ms`);

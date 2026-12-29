@@ -243,7 +243,7 @@ import {
 import { installClaudeBackup } from "../_shared/claudeBackup.ts";
 import { backupSearch } from "./backupSearch.ts";
 
-// Gemini answers when Claude is down (secret CLAUDE_BACKUP=on). Before any call.
+// Gemini answers when Claude is down (CLAUDE_BACKUP=off stops it). Before any call.
 // Where Claude would search the web itself, Gemini searches with Exa.
 const BACKUP_EXA_KEY = (Deno.env.get("EXA_API_KEY") ?? "").trim();
 installClaudeBackup("ai-coach", BACKUP_EXA_KEY
