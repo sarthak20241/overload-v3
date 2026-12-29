@@ -13,6 +13,7 @@
  *   - a call the caller itself cut off (its own time limit, or the person left)
  *   - a call that uses Claude's own web search, in a function that gives no
  *     `search` (ai-coach gives one: Exa, ai-coach/backupSearch.ts)
+ *   - a picture or file given by link, which Gemini would not see
  *   - a Gemini answer we cannot use: the caller gets Claude's own error
  *   - a Claude stream that opened and then broke: the person may have read half
  *
@@ -56,8 +57,18 @@ const isWebSearch = (t: Json) => String(t?.type ?? "").startsWith("web_search_")
 /** Tools that run on Claude's servers have no counterpart, but for the web
  *  search when the function gives us one. */
 export function canTranslate(body: Json, hasSearch = false): boolean {
+  // A picture or file given by link would be left out, and Gemini would answer
+  // about something it never saw.
+  const unseen = (b: Json): boolean =>
+    ((b?.type === "image" || b?.type === "document") && b.source?.type !== "base64") ||
+    (b?.type === "tool_result" && Array.isArray(b.content) && b.content.some(unseen));
+  if ((body.messages ?? []).some((m: Json) => Array.isArray(m.content) && m.content.some(unseen))) return false;
   return !(body.tools ?? []).some((t: Json) => !t.input_schema && !(hasSearch && isWebSearch(t)));
 }
+
+/** Gemini's thinking comes out of the same cap, also at its lowest level, and
+ *  some of our Haiku calls allow 130 tokens. A cap: only what is written is billed. */
+const GEMINI_THINKING_ROOM = 1000;
 
 /** One web search: the pages as text, and what it cost. Null when it failed. */
 export type BackupSearch = (query: string, signal?: AbortSignal) => Promise<{ text: string; usd: number } | null>;
@@ -144,7 +155,7 @@ export function toGemini(body: Json): Json {
       }
       : {}),
     generationConfig: {
-      maxOutputTokens: body.max_tokens,
+      maxOutputTokens: body.max_tokens + GEMINI_THINKING_ROOM,
       thinkingConfig: { thinkingLevel: backupModel(body.model) === BACKUP_FOR_HAIKU ? "minimal" : "low" },
       ...(format?.type === "json_schema" ? { responseMimeType: "application/json", responseJsonSchema: format.schema } : {}),
     },

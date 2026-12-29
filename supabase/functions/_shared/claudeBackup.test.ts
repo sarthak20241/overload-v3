@@ -232,3 +232,16 @@ Deno.test("a web search request that must report now does not search", async () 
   assertEquals(w.calls[1].body.tools[0].functionDeclarations.map((t: any) => t.name), ["report_labels"]);
   assertEquals(w.calls[1].body.toolConfig.functionCallingConfig.allowedFunctionNames, ["report_labels"]);
 });
+
+Deno.test("a picture given by link is not answered blind, also inside a tool result", async () => {
+  const link = { type: "image", source: { type: "url", url: "https://x.com/a.jpg" } };
+  for (const block of [link, { type: "tool_result", tool_use_id: "t", content: [link] }]) {
+    const w = world(down(529));
+    assertEquals((await w.send(ask({ messages: [{ role: "user", content: [block] }] }))).status, 529);
+    assertEquals(w.to(), ["claude"]);
+  }
+});
+
+Deno.test("a small cap leaves room for Gemini's thinking", () => {
+  assertEquals(toGemini(ask({ max_tokens: 130 })).generationConfig.maxOutputTokens, 1130);
+});
