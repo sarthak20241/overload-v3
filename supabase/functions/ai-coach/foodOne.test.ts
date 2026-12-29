@@ -1439,6 +1439,32 @@ Deno.test("a photo of a pack: a guess with no lookup goes back once; after an em
   assertEquals(logged(await runFoodOne(input({ text: PACK.read[0], photo: PACK }), deps(stubborn, { findLabel: () => Promise.resolve(null) }))).length, 1);
 });
 
+Deno.test("a photo of two packs: a lookup of one does not count for the other", async () => {
+  const line = (name: string) => est({ name, quantity: 25, grams: 25, kcal: 400, protein_g: 40, carb_g: 40, fat_g: 9 });
+  for (const [a, b] of [["Yogabar", "RiteBite"], ["RiteBite", "Yogabar"]]) {
+    const photo = { note: "", read: [], lookup: [{ name: "protein bar", brand: a }, { name: "protein bar", brand: b }] };
+    const card = { name: "log_meal", input: { lines: [line(`${a} protein bar`), line(`${b} protein bar`)] } };
+    const m = scripted([[{ name: "lookup_food", input: { name: "protein bar", brand: a, web: true } }], [card], [card], [card]]);
+    await runFoodOne(input({ text: "two bars", photo }), deps(m, { findLabel: () => Promise.resolve(null) }));
+    const sent = JSON.stringify(m.bodies[2].messages);
+    assertStringIncludes(sent, `then send the card again: ${b} protein bar.`);
+  }
+  // The same brand, another product.
+  const photo = { note: "", read: [], lookup: [{ name: "masala peanuts", brand: "A2B" }, { name: "murukku", brand: "A2B" }] };
+  const card = { name: "log_meal", input: { lines: [line("A2B masala peanuts"), line("A2B murukku")] } };
+  const m = scripted([[findIt], [card], [card], [card]]);
+  await runFoodOne(input({ text: "two packs", photo }), deps(m, { findLabel: () => Promise.resolve(null) }));
+  assertStringIncludes(JSON.stringify(m.bodies[2].messages), "then send the card again: A2B murukku.");
+});
+
+Deno.test("FOOD_PHOTO_WEB off: a photo is not looked up online, except in Precise", () => {
+  const on = { precise: false, auto: true, superOn: true, freeTier: false };
+  assertEquals(oneRunMode("auto", { ...on, photoWeb: false }), { mode: "auto", web: false });
+  assertEquals(oneRunMode("fast", { ...on, photoWeb: false }), { mode: "fast", web: false });
+  assertEquals(oneRunMode("auto", { ...on, photoWeb: true }), { mode: "auto", web: true });
+  assertEquals(oneRunMode("fast", { ...on, precise: true, photoWeb: false }), { mode: "super", web: true });
+});
+
 Deno.test("a photo of plain food: one call, no lookup asked for", async () => {
   const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Banana", quantity: 90, grams: 90, kcal: 89, protein_g: 1.1, carb_g: 23, fat_g: 0.3 })] } }]]);
   await runFoodOne(input({ text: "banana (~90 g)", photo: { note: "", read: ["banana (~90 g)"], lookup: [] } }), deps(m, { findLabel: () => Promise.resolve(LABEL) }));

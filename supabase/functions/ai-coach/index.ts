@@ -4415,6 +4415,7 @@ async function handleParseMealRequest(args: {
     (coachContextP ??= Promise.resolve(userClient.rpc("get_user_coach_context"))
       .then((r: { data: unknown; error: { message: string } | null }) => (r.error ? null : r.data ?? null), () => null));
   const oneMode = oneRunMode(parseMode, {
+    ...(photoMark ? { photoWeb: FOOD_PHOTO_WEB } : {}),
     precise: preciseReq, auto: foodAutoFor(FOOD_AUTO, userId), superOn: PARSE_SUPER_MODE !== "off", freeTier: parseFreeTier,
   });
   const runOne = (o: { savedMealsP: Promise<SavedMealForParse[]>; supportsCreate: boolean; coach: FoodBarCoach | null; onStatus?: (label: string) => void }) =>

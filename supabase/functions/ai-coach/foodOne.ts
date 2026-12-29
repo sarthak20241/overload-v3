@@ -145,14 +145,16 @@ export function catalogTextSearch(
  * here, so null is Auto only where Auto is on for the account and the paid
  * lookups are on (the same two conditions parseModeOf puts on Auto), else
  * Quick. The web read follows PARSE_SUPER_MODE in every mode: Quick can read
- * the web too, when the person asks.
+ * the web too, when the person asks. `photoWeb` is FOOD_PHOTO_WEB, given for a
+ * photo only: false stops its web read, and Precise keeps it (Precise looks
+ * products up for typed food too).
  */
 export function oneRunMode(
   parseMode: FoodOneMode | null,
-  o: { precise: boolean; auto: boolean; superOn: boolean; freeTier: boolean },
+  o: { precise: boolean; auto: boolean; superOn: boolean; freeTier: boolean; photoWeb?: boolean },
 ): { mode: FoodOneMode; web: boolean } {
   const mode: FoodOneMode = o.precise ? "super" : parseMode ?? (o.auto && o.superOn ? "auto" : "fast");
-  return { mode, web: !o.freeTier && o.superOn };
+  return { mode, web: !o.freeTier && o.superOn && (o.photoWeb !== false || mode === "super") };
 }
 
 export function foodOneFor(s: FoodOneSwitch, userId: string | null | undefined): boolean {
@@ -1720,10 +1722,15 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     // A product in the photo that is about to be a guess, and was never looked
     // up: back once, so the app finds it and does not make it up.
     if (input.photo?.lookup?.length && !lookupAsked && offered.has(LOOKUP_FOOD_TOOL.name)) {
-      const shares = (a: Set<string>, b: Set<string>) => [...a].some((w) => b.has(w));
+      const part = (of: Set<string>, seen: Set<string>) => [...of].filter((w) => seen.has(w)).length / Math.max(1, of.size);
       const guessed = input.photo.lookup.filter((p) => {
-        const product = words(`${p.brand ?? ""} ${p.name}`);
-        return !lookedUp.some((l) => shares(l, product)) && touched.some((it) => it.source === "estimate" && shares(words(it.food_name), product));
+        const name = words(p.name);
+        const brand = words(p.brand ?? "");
+        const all = new Set([...brand, ...name]);
+        // One shared word is not the product: "protein bar" has many brands,
+        // and one brand has many products.
+        const looked = lookedUp.some((l) => part(all, l) > 0.5 && (!brand.size || part(brand, l) > 0));
+        return !looked && touched.some((it) => it.source === "estimate" && part(name, words(it.food_name)) >= 0.5);
       });
       if (guessed.length) {
         lookupAsked = true;
