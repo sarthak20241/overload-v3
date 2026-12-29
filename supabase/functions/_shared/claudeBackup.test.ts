@@ -2,14 +2,14 @@
 // Fake answers only: no call leaves the machine.
 // deno-lint-ignore-file no-explicit-any
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
-import { type BackupLog, backupModel, backupOn, claudeIsOut, toGemini, withClaudeBackup } from "./claudeBackup.ts";
+import { type BackupLog, type BackupSearch, backupModel, backupOn, claudeIsOut, toGemini, withClaudeBackup } from "./claudeBackup.ts";
 
 const URL_ = "https://api.anthropic.com/v1/messages";
 const TOOL = { name: "log_meal", description: "Log it", input_schema: { type: "object", properties: { kcal: { type: "number" } } } };
 const ask = (over: any = {}) => ({ model: "claude-haiku-5-5", max_tokens: 500, messages: [{ role: "user", content: "2 eggs" }], ...over });
 const said = (parts: any[], finishReason = "STOP") => ({ candidates: [{ content: { parts }, finishReason }], usageMetadata: { promptTokenCount: 100, cachedContentTokenCount: 40, candidatesTokenCount: 10, thoughtsTokenCount: 5 } });
 
-function world(claude: (n: number) => Response | Error, gemini: any = said([{ text: "ok" }]), now?: () => number) {
+function world(claude: (n: number) => Response | Error, gemini: any = said([{ text: "ok" }]), now?: () => number, search?: BackupSearch, spent: number[] = []) {
   const calls: { to: "claude" | "gemini"; url: string; body: any }[] = [];
   const logs: BackupLog[] = [];
   const real = ((url: string, init: any) => {
@@ -20,7 +20,7 @@ function world(claude: (n: number) => Response | Error, gemini: any = said([{ te
     const r = claude(calls.length);
     return r instanceof Error ? Promise.reject(r) : Promise.resolve(r);
   }) as any;
-  const f = withClaudeBackup(real, { geminiKey: "k", log: (r) => logs.push(r), now });
+  const f = withClaudeBackup(real, { geminiKey: "k", log: (r) => logs.push(r), now, search, logSearch: (usd) => spent.push(usd) });
   const send = (body: any, signal?: AbortSignal) => f(URL_, { method: "POST", body: JSON.stringify(body), signal });
   return { calls, logs, send, to: () => calls.map((c) => c.to) };
 }
@@ -67,7 +67,7 @@ Deno.test("a call the caller cut off is not sent to Gemini", async () => {
   assertEquals(w.to(), ["claude"]);
 });
 
-Deno.test("Claude's own web search has no stand-in", async () => {
+Deno.test("Claude's own web search has no stand-in in a function that gives no search", async () => {
   const w = world(down(529));
   assertEquals((await w.send(ask({ tools: [{ type: "web_search_20250305", name: "web_search" }, TOOL] }))).status, 529);
   assertEquals(w.to(), ["claude"]);
@@ -177,7 +177,7 @@ Deno.test("every function that calls Claude installs the backup", async () => {
   for await (const d of Deno.readDir(root)) {
     if (!d.isDirectory || d.name === "_shared" || !(await uses(new URL(d.name + "/", root)))) continue;
     found.push(d.name);
-    assert((await Deno.readTextFile(new URL(d.name + "/index.ts", root))).includes(`installClaudeBackup("${d.name}")`), d.name);
+    assert((await Deno.readTextFile(new URL(d.name + "/index.ts", root))).includes(`installClaudeBackup("${d.name}"`), d.name);
   }
   assert(found.length >= 5, found.join());
 });
@@ -186,4 +186,49 @@ Deno.test("a Gemini call from another worker: the first of the step gets the sta
   const use = (id: string) => ({ type: "tool_use", id: `toolu_gemini_${id}`, name: "log_meal", input: {} });
   const g = toGemini(ask({ messages: [{ role: "user", content: "x" }, { role: "assistant", content: [use("a"), use("b")] }] }));
   assertEquals(g.contents[1].parts.map((p: any) => p.thoughtSignature), ["skip_thought_signature_validator", undefined]);
+});
+
+const WEB = { type: "web_search_20250305", name: "web_search", max_uses: 2 };
+const REPORT = { name: "report_labels", description: "Report", input_schema: { type: "object", properties: {} } };
+const call = (name: string, args: any) => ({ functionCall: { name, args } });
+/** Gemini's answers in order, one per call. */
+const script = (...turns: any[][]) => { let n = 0; return () => said(turns[Math.min(n++, turns.length - 1)]); };
+
+Deno.test("a web search: Gemini searches with ours, reads the pages, and the caller sees only the answer", async () => {
+  const asked: string[] = [];
+  const spent: number[] = [];
+  const w = world(down(529), script([call("web_search", { query: "epigamia yogurt nutrition" })], [call("report_labels", { kcal: 75 })]), undefined,
+    (q) => { asked.push(q); return Promise.resolve({ text: "Epigamia\nhttps://e.com\nPer 100 g: 75 kcal", usd: 0.007 }); }, spent);
+  const m = await (await w.send(ask({ tools: [WEB, REPORT] }))).json();
+  assertEquals([asked, spent], [["epigamia yogurt nutrition"], [0.007]]);
+  assertEquals(m.content.map((b: any) => [b.name, b.input]), [["report_labels", { kcal: 75 }]]);
+  assertEquals(w.to(), ["claude", "gemini", "gemini"]);
+  const [first, second] = [w.calls[1].body, w.calls[2].body];
+  assertEquals(first.tools[0].functionDeclarations.map((t: any) => t.name), ["web_search", "report_labels"]);
+  assertEquals(first.toolConfig.functionCallingConfig.mode, "ANY");
+  assertStringIncludes(second.contents.at(-1).parts[0].functionResponse.response.result, "75 kcal");
+});
+
+Deno.test("a web search: no more than Claude's own limit, then the answer", async () => {
+  let n = 0;
+  const three = [1, 2, 3].map((i) => call("web_search", { query: `q${i}` }));
+  const w = world(down(529), script(three, [call("report_labels", {})]), undefined, () => { n++; return Promise.resolve({ text: "page", usd: 0 }); });
+  assertEquals((await w.send(ask({ tools: [WEB, REPORT] }))).status, 200);
+  assertEquals(n, 2);
+  assertEquals(w.calls[2].body.tools[0].functionDeclarations.map((t: any) => t.name), ["report_labels"]);
+});
+
+Deno.test("a web search that fails: Claude's own error, never numbers from memory", async () => {
+  for (const search of [() => Promise.resolve(null), () => Promise.reject(new Error("exa"))]) {
+    const w = world(down(529), script([call("web_search", { query: "q" })], [call("report_labels", { kcal: 1 })]), undefined, search);
+    assertEquals((await w.send(ask({ tools: [WEB, REPORT] }))).status, 529);
+    assertEquals(w.to(), ["claude", "gemini"]);
+  }
+});
+
+Deno.test("a web search request that must report now does not search", async () => {
+  const w = world(down(529), said([call("report_labels", {})]), undefined, () => Promise.reject(new Error("no")));
+  assertEquals((await w.send(ask({ tools: [WEB, REPORT], tool_choice: { type: "tool", name: "report_labels" } }))).status, 200);
+  assertEquals(w.calls[1].body.tools[0].functionDeclarations.map((t: any) => t.name), ["report_labels"]);
+  assertEquals(w.calls[1].body.toolConfig.functionCallingConfig.allowedFunctionNames, ["report_labels"]);
 });

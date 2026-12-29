@@ -11,7 +11,8 @@
  * Not covered, on purpose:
  *   - a request Claude calls invalid (400): that is our bug, and must show
  *   - a call the caller itself cut off (its own time limit, or the person left)
- *   - a call that uses Claude's own web search: Gemini has no such tool here
+ *   - a call that uses Claude's own web search, in a function that gives no
+ *     `search` (ai-coach gives one: Exa, ai-coach/backupSearch.ts)
  *   - a Gemini answer we cannot use: the caller gets Claude's own error
  *   - a Claude stream that opened and then broke: the person may have read half
  *
@@ -50,10 +51,22 @@ const NO_SIGNATURE = "skip_thought_signature_validator";
 const textOf = (content: Json): string =>
   typeof content === "string" ? content : (content ?? []).map((b: Json) => b?.text ?? "").filter(Boolean).join("\n");
 
-/** Tools that run on Claude's servers have no counterpart. */
-export function canTranslate(body: Json): boolean {
-  return !(body.tools ?? []).some((t: Json) => !t.input_schema);
+const isWebSearch = (t: Json) => String(t?.type ?? "").startsWith("web_search_");
+
+/** Tools that run on Claude's servers have no counterpart, but for the web
+ *  search when the function gives us one. */
+export function canTranslate(body: Json, hasSearch = false): boolean {
+  return !(body.tools ?? []).some((t: Json) => !t.input_schema && !(hasSearch && isWebSearch(t)));
 }
+
+/** One web search: the pages as text, and what it cost. Null when it failed. */
+export type BackupSearch = (query: string, signal?: AbortSignal) => Promise<{ text: string; usd: number } | null>;
+
+const SEARCH_TOOL = {
+  name: "web_search",
+  description: "Search the web. Returns the best pages: title, url and the part of the text that answers the query.",
+  input_schema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+};
 
 /** A Messages request as a generateContent request. */
 export function toGemini(body: Json): Json {
@@ -228,12 +241,13 @@ export interface BackupLog {
 
 export function withClaudeBackup(
   real: typeof fetch,
-  opts: { geminiKey: string; log?: (row: BackupLog) => void; now?: () => number },
+  opts: { geminiKey: string; log?: (row: BackupLog) => void; now?: () => number; search?: BackupSearch; logSearch?: (usd: number) => void },
 ): typeof fetch {
   const now = opts.now ?? Date.now;
   let skipUntil = 0;
 
-  async function gemini(body: Json, why: string, signal: AbortSignal | null | undefined): Promise<Response | null> {
+  /** One Gemini call, as a Messages response. Null when it gave nothing usable. */
+  async function askGemini(body: Json, why: string, signal: AbortSignal | null | undefined): Promise<Json | null> {
     const model = backupModel(String(body.model));
     const started = now();
     const log = (ok: boolean, usage?: BackupUsage, error?: string) =>
@@ -258,15 +272,57 @@ export function withClaudeBackup(
         return null;
       }
       log(true, got.usage);
-      return body.stream
-        ? new Response(asEvents(got.message), { status: 200, headers: { "content-type": "text/event-stream" } })
-        : new Response(JSON.stringify(got.message), { status: 200, headers: { "content-type": "application/json" } });
+      return got.message;
     } catch (e) {
       log(false, undefined, `gemini ${(e as Error)?.name ?? "error"}`);
       // The caller's own limit or a person who left: that is the caller's to see.
       if (signal?.aborted) throw e;
       return null;
     }
+  }
+
+  /** Claude searches the web inside one request. Here the searches run between
+   *  Gemini calls, and the caller gets the answer after them, as from Claude. */
+  async function searchThenAnswer(body: Json, why: string, signal: AbortSignal | null | undefined): Promise<Json | null> {
+    const own = body.tools.filter((t: Json) => !isWebSearch(t));
+    let left: number = body.tool_choice ? 0 : body.tools.find(isWebSearch).max_uses ?? 5;
+    const messages = [...body.messages];
+    for (;;) {
+      const m = await askGemini({
+        ...body,
+        messages,
+        tools: left > 0 ? [SEARCH_TOOL, ...own] : own,
+        // Gemini must act each turn: search, or call the tool the answer goes
+        // in. With no tool of the caller's it may also just write.
+        ...(!body.tool_choice && own.length ? { tool_choice: { type: "any" } } : {}),
+      }, why, signal);
+      const asked: Json[] = (m?.content ?? []).filter((b: Json) => b.type === "tool_use" && b.name === SEARCH_TOOL.name);
+      if (!m || !asked.length) return m;
+      // Cut off at the cap, or a search it was not offered: no answer here.
+      if (m.stop_reason !== "tool_use" || left <= 0) return null;
+      const results = await Promise.all(asked.map(async (b, i) => {
+        const query = String(b.input?.query ?? "").trim().slice(0, 300);
+        const got = i < left && query ? await opts.search!(query, signal ?? undefined).catch(() => null) : null;
+        if (got) opts.logSearch?.(got.usd);
+        return { b, got, content: got?.text ?? (i < left ? "The search failed." : "No searches left.") };
+      }));
+      // Nothing was read: an answer now would come from memory, not the web.
+      if (!results.some((r) => r.got)) return null;
+      left -= asked.length;
+      // Another tool called beside a search is dropped: it was filled in blind.
+      messages.push(
+        { role: "assistant", content: m.content.filter((b: Json) => b.type !== "tool_use" || asked.includes(b)) },
+        { role: "user", content: results.map((r) => ({ type: "tool_result", tool_use_id: r.b.id, content: r.content, ...(r.got ? {} : { is_error: true }) })) },
+      );
+    }
+  }
+
+  async function gemini(body: Json, why: string, signal: AbortSignal | null | undefined): Promise<Response | null> {
+    const m = await ((body.tools ?? []).some(isWebSearch) ? searchThenAnswer : askGemini)(body, why, signal);
+    if (!m) return null;
+    return body.stream
+      ? new Response(asEvents(m), { status: 200, headers: { "content-type": "text/event-stream" } })
+      : new Response(JSON.stringify(m), { status: 200, headers: { "content-type": "application/json" } });
   }
 
   return (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -277,7 +333,7 @@ export function withClaudeBackup(
     } catch {
       return real(url, init);
     }
-    if (!canTranslate(body)) return real(url, init);
+    if (!canTranslate(body, !!opts.search)) return real(url, init);
     if (now() < skipUntil) {
       const got = await gemini(body, "skipped", init.signal);
       if (got) return got;
@@ -306,30 +362,36 @@ export function withClaudeBackup(
 export const backupOn = (raw: string | undefined) => raw?.trim().toLowerCase() === "on";
 
 /** Call once, at the top of a function's index.ts. */
-export function installClaudeBackup(fn: string): void {
+export function installClaudeBackup(fn: string, extra: { search?: BackupSearch } = {}): void {
   const geminiKey = Deno.env.get("GEMINI_API_KEY");
   if (!backupOn(Deno.env.get("CLAUDE_BACKUP")) || !geminiKey) return;
   const real = globalThis.fetch.bind(globalThis);
   const base = Deno.env.get("SUPABASE_URL");
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const logRow = (row: Json) => {
+    if (!base || !key) return;
+    const write = real(`${base}/rest/v1/rpc/log_token_usage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        p_pipeline: "claude_backup", p_input_tokens: 0, p_output_tokens: 0, p_cache_read_tokens: 0,
+        p_cache_creation_tokens: 0, p_latency_ms: null, p_status: "success", p_error_message: null, ...row,
+      }),
+    }).then((x) => x.body?.cancel(), () => {});
+    // Written after the answer has gone out.
+    (globalThis as Json).EdgeRuntime?.waitUntil?.(write);
+  };
   globalThis.fetch = withClaudeBackup(real, {
     geminiKey,
+    search: extra.search,
+    logSearch: (usd) => logRow({ p_provider: "exa", p_model: "exa-search", p_metadata: { function: fn, exa_usd: usd } }),
     log: (r) => {
       console.log(`[claude_backup] ${fn}: ${r.asked} -> ${r.model} (${r.why}) ${r.ok ? "answered" : r.error} in ${r.latency_ms} ms`);
-      if (!base || !key) return;
-      const write = real(`${base}/rest/v1/rpc/log_token_usage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
-        body: JSON.stringify({
-          p_pipeline: "claude_backup", p_provider: "google", p_model: r.model,
-          p_input_tokens: r.usage.input_tokens, p_output_tokens: r.usage.output_tokens,
-          p_cache_read_tokens: r.usage.cache_read_tokens, p_cache_creation_tokens: 0,
-          p_metadata: { function: fn, asked: r.asked, why: r.why }, p_latency_ms: Math.round(r.latency_ms),
-          p_status: r.ok ? "success" : "error", p_error_message: r.error ?? null,
-        }),
-      }).then((x) => x.body?.cancel(), () => {});
-      // Written after the answer has gone out.
-      (globalThis as Json).EdgeRuntime?.waitUntil?.(write);
+      logRow({
+        p_provider: "google", p_model: r.model, p_input_tokens: r.usage.input_tokens, p_output_tokens: r.usage.output_tokens,
+        p_cache_read_tokens: r.usage.cache_read_tokens, p_metadata: { function: fn, asked: r.asked, why: r.why },
+        p_latency_ms: Math.round(r.latency_ms), p_status: r.ok ? "success" : "error", p_error_message: r.error ?? null,
+      });
     },
   });
 }
