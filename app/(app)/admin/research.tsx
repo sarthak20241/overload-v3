@@ -24,7 +24,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { useSupabaseClient } from '@/lib/supabase';
 import { useAdminCheck } from '@/hooks/useAdminCheck';
@@ -566,14 +566,14 @@ function PaperDetailSheet({
                 <TouchableOpacity
                   onPress={() => onApprove(Array.from(supersedeTargets))}
                   disabled={busy}
-                  style={[s.actionBtnPrimary, { opacity: busy ? 0.6 : 1 }]}
+                  style={[s.actionBtnPrimary, { backgroundColor: C.accent, opacity: busy ? 0.6 : 1 }]}
                 >
                   {busy ? (
-                    <OrbLoader size="small" color={Colors.primaryFg} />
+                    <OrbLoader size="small" color={C.accentFg} />
                   ) : (
                     <>
-                      <Icon name="check" size={14} color={Colors.primaryFg} />
-                      <Text style={s.actionBtnPrimaryText}>
+                      <Icon name="check" size={14} color={C.accentFg} />
+                      <Text style={[s.actionBtnPrimaryText, { color: C.accentFg }]}>
                         {supersedeTargets.size > 0
                           ? `Approve + Replace ${supersedeTargets.size}`
                           : 'Approve to KB'}
@@ -1582,12 +1582,10 @@ const s = StyleSheet.create({
     gap: 6,
     height: 48,
     borderRadius: Radius.xl,
-    backgroundColor: Colors.primary,
   },
   actionBtnPrimaryText: {
     fontSize: FontSize.base,
     fontWeight: FontWeight.bold,
-    color: Colors.primaryFg,
   },
   actionBtnSecondary: {
     flexDirection: 'row',
