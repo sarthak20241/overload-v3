@@ -14,7 +14,7 @@ import { buildAnonEditMessage, sanitizeAnonIntake, sanitizeAnonProgram, type Ano
 import { applyPlanPatch, planPatchRequest } from "../../supabase/functions/ai-coach/planPatch.ts";
 import { modelSettings } from "../../supabase/functions/ai-coach/voiceTurn.ts";
 import { weekPatternFor } from "../../supabase/functions/_shared/weekPattern.ts";
-import { requireTool, SONNET_MODEL } from "../../supabase/functions/_shared/sonnet.ts";
+import { requireTool, SONNET_MODEL, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 
 const KEY = process.env.ANTHROPIC_API_KEY ?? "";
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY."); process.exit(2); }
@@ -145,7 +145,7 @@ for (const c of CASES.filter((x) => !ONLY.length || ONLY.includes(x.id))) {
       let r, out: Obj, days: number | null = null, reply = "";
       if (ARM === "full") {
         const { system, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" } as never);
-        r = await call({ model: MODEL, max_tokens: 8000, system, tools, ...modelSettings(MODEL),
+        r = await call({ model: MODEL, max_tokens: 8000 + THINKING_ROOM, system, tools, ...modelSettings(MODEL),
           messages: [{ role: "user", content: buildAnonEditMessage(intake, shown, c.change, "2026-12-14", c.history ?? []) }, requireTool("generate_program")] });
         if (!r.input) throw new Error("no tool call");
         out = r.input; reply = r.text;

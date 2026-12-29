@@ -23,7 +23,7 @@
 //
 // The request is a shape every current model takes, so the model can be
 // switched by measurement (FOOD_PHOTO_MODEL): structured output through
-// output_config.format, no forced tool_choice (Sonnet 5.5 rejects it), no
+// output_config.format, no forced tool_choice (Sonnet rejects it), no
 // thinking or sampling fields.
 //
 // The base64 never leaves this file except inside the model request: not in a
@@ -31,6 +31,7 @@
 //
 // No Deno globals and no IO except the injected fetch in readFoodPhoto.
 
+import { thinkingRoom } from "../_shared/sonnet.ts";
 import { assumedAmount } from "./recipe.ts";
 import { geminiBackoff, type GeminiBackoff, type GeminiGate, photoTokenEstimate } from "./geminiBudget.ts";
 
@@ -67,7 +68,7 @@ export const CLIENT_CAP_FOOD_PHOTO = "food_photo";
 /** The models the photo read may run on (FOOD_PHOTO_MODEL). Every one gets
  *  the same instructions, images and JSON form; scripts/food-photo-eval
  *  compares them on weighed dishes. */
-export const FOOD_PHOTO_MODELS = ["gemini-3.1-flash-lite", "claude-haiku-5-5", "claude-sonnet-5-5"] as const;
+export const FOOD_PHOTO_MODELS = ["gemini-3.1-flash-lite", "claude-haiku-5-5", "claude-sonnet-5-6"] as const;
 /** Gemini 3.1 Flash-Lite (owner decision 2026-11-28). On 40 weighed
  *  Nutrition5k dishes it read weight with a 15% median error against Haiku's
  *  36%, end-to-end calories 25% against 37%, at the same $0.0012 per photo
@@ -370,7 +371,7 @@ export function buildPhotoPayload(
   return {
     model,
     // Thinking tokens count against this. A read is a few hundred tokens.
-    max_tokens: opts.maxTokens ?? 6000,
+    max_tokens: (opts.maxTokens ?? 6000) + thinkingRoom(model),
     system: PHOTO_SYSTEM,
     output_config: {
       effort: opts.effort ?? "medium",

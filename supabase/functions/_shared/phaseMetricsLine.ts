@@ -9,7 +9,7 @@
  * `fetchFn` is injectable so an eval can route the call through `claude -p`.
  */
 import { cleanLine, formatMetricValue, type MetricKind, type MetricRef, metricLabel, STATUS_LABEL, type MetricStatus } from './phaseMetrics.ts';
-import { requireTool, SONNET_MODEL, sonnetSettings } from './sonnet.ts';
+import { requireTool, SONNET_MODEL, sonnetSettings, thinkingRoom } from './sonnet.ts';
 
 export const COACH_LINE_MODEL = SONNET_MODEL;
 const TIMEOUT_MS = 20_000;
@@ -97,11 +97,11 @@ export async function askCoachLine(
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
         model,
-        max_tokens: MAX_TOKENS,
+        max_tokens: MAX_TOKENS + thinkingRoom(model),
         system: COACH_LINE_SYSTEM,
         tools: [COACH_LINE_TOOL],
         ...sonnetSettings(model),
-        // Sonnet 5.5 rejects a forced tool_choice: the shared requireTool note
+        // Sonnet rejects a forced tool_choice: the shared requireTool note
         // after the user turn is how a call is made to end in the tool.
         messages: [{ role: 'user', content: linePrompt(pack) }, requireTool('phase_line')],
       }),

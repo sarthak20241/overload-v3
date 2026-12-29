@@ -33,7 +33,7 @@ import { envInt } from "../_shared/envInt.ts";
 import { type FoodDaysStore, type GoalRow, readFoodDays } from "./foodDays.ts";
 import { hidesOpening, LOAD_TOOLS, onDemandFor, OnDemandLoader, type OnDemandPacks, OpeningLine } from "./onDemandTools.ts";
 import { applyPlanPatch, type PlanPatchResult, planPatchRequest, sanitizeCan } from "./planPatch.ts";
-import { requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings } from "../_shared/sonnet.ts";
+import { INTERRUPTED_NOTE, requireTool, retryTool, SONNET_MODEL, SONNET_SETTINGS, sonnetSettings, THINKING_ROOM, thinkingRoom, UPDATES_BETA, UPDATES_THINKING } from "../_shared/sonnet.ts";
 import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlock } from "./voiceTurn.ts";
 import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
 import { aiBlocked, connectRefusal } from "../_shared/connectAccess.ts";
@@ -315,17 +315,18 @@ const REFUSAL_REPLY = "I can't help with that one. Ask me about your training, f
 // `structured: null` payload.
 // Every budget here went up ~30% with Sonnet 5.5, whose tokenizer counts the
 // same text as ~30% more tokens than Sonnet 4.6's (1024, 2048, 4096, 6144
-// before). Same outputs, same headroom.
-const CHAT_MAX_TOKENS = 1400;
-const GENERATE_WORKOUT_MAX_TOKENS = 2700;
-const GENERATE_PLAN_MAX_TOKENS = 5400;
+// before). Same outputs, same headroom. Sonnet 5.6 always thinks, and thinking
+// spends the same budget, so each one is the answer's size plus THINKING_ROOM.
+const CHAT_MAX_TOKENS = 1400 + THINKING_ROOM;
+const GENERATE_WORKOUT_MAX_TOKENS = 2700 + THINKING_ROOM;
+const GENERATE_PLAN_MAX_TOKENS = 5400 + THINKING_ROOM;
 // generate_program has its own ceiling. Measured from a real 6-phase emission
 // (~465 chars of prose per phase + ~250 of JSON keys/numbers) a schema-max
 // 12-phase program is ~9.5k chars, roughly 2.4-2.7k tokens. 4096 covered that
 // but thinly. Anthropic bills actual output, so the extra ceiling costs nothing
 // on the typical 2-6 phase program and only exists for the tail. Truncation is
 // still hard-errored (tool_truncated), never silently dropped.
-const GENERATE_PROGRAM_MAX_TOKENS = 8000;
+const GENERATE_PROGRAM_MAX_TOKENS = 8000 + THINKING_ROOM;
 const ANTHROPIC_MAX_TOKENS = CHAT_MAX_TOKENS; // default; overridden per-mode
 // Every model-call timeout below reads its budget through the shared envInt
 // (../_shared/envInt.ts), so any of them can be retuned from the Edge
@@ -2104,7 +2105,7 @@ async function runStreamingToolLoop(
   let hitIterationCap = false;
   let structured: { name: string; input: Record<string, unknown> } | null = null;
 
-  // Sonnet 5.5 rejects a forced tool_choice, so the required tool is named in
+  // Sonnet rejects a forced tool_choice, so the required tool is named in
   // an appended system note instead (requireTool). It must follow a user turn;
   // the client always ends on one, but an unexpected history falls back to the
   // retry below rather than sending a 400.
@@ -2132,6 +2133,7 @@ async function runStreamingToolLoop(
           "Content-Type": "application/json",
           "x-api-key": ANTHROPIC_API_KEY!,
           "anthropic-version": "2023-06-01",
+          ...(model === SONNET_MODEL ? { "anthropic-beta": UPDATES_BETA } : {}),
         },
         body: JSON.stringify({
           model,
@@ -2141,6 +2143,7 @@ async function runStreamingToolLoop(
           messages: conversation,
           stream: true,
           ...modelSettings(model),
+          ...(model === SONNET_MODEL ? { thinking: UPDATES_THINKING } : {}),
         }),
         signal: streamAbort.signal,
       });
@@ -2203,11 +2206,9 @@ async function runStreamingToolLoop(
           } else if (d.type === "input_json_delta") {
             blk._input += d.partial_json;
           } else if (d.type === "thinking_delta") {
-            // between_tools: a progress note written between tool calls ("Let
-            // me check your bench history."). Sonnet 4.6 sent these as text, so
-            // they stream to the user as before.
-            blk.thinking = (blk.thinking ?? "") + d.thinking;
-            opening.push(d.thinking);
+            // Shown when the block ends (content_block_stop): most deltas are
+            // empty keepalives while the model thinks.
+            blk.thinking = (blk.thinking ?? "") + (d.thinking ?? "");
           } else if (d.type === "signature_delta") {
             // The block must go back to the API unchanged, signature included,
             // or the next iteration's request is rejected.
@@ -2217,6 +2218,10 @@ async function runStreamingToolLoop(
           const blk = blocks[event.index];
           if (!blk) continue;
           if (blk.type === "text") blk.text = blk._text;
+          // display "updates": a thinking block with text is a progress note
+          // written between tool calls ("Let me check your bench history.").
+          // Reasoning comes back empty and is never shown.
+          if (blk.type === "thinking" && blk.thinking && blk.thinking.trim() !== INTERRUPTED_NOTE) opening.push(blk.thinking);
           if (blk.type === "tool_use") {
             try { blk.input = blk._input ? JSON.parse(blk._input) : {}; }
             catch { blk.input = {}; }
@@ -2420,7 +2425,7 @@ function makeTextCaller(): TextCaller {
     const m = model ?? MODEL;
     const res = await callAnthropic({
       model: m,
-      max_tokens: maxTokens,
+      max_tokens: maxTokens + thinkingRoom(m),
       system,
       messages,
       ...sonnetSettings(m),
@@ -5148,7 +5153,7 @@ async function handleAnonOnboardingProgram(args: {
     mode: "generate_program",
   });
 
-  // Required, not forced (Sonnet 5.5 rejects forced tool_choice): the tool is
+  // Required, not forced (Sonnet rejects forced tool_choice): the tool is
   // named in a system note, and a text-only answer gets one second ask.
   const messages: AnthropicMessage[] = [
     { role: "user", content: programMessage },
@@ -7006,8 +7011,8 @@ Deno.serve(async (req) => {
   // 6. Non-streaming tool-use loop (legacy / fallback path).
   //
   // Keep behavior in sync with the streaming branch above:
-  //  - same per-mode max_tokens budget (so generate_plan gets 5400)
-  //  - require the force_tool tool on iter 0 (requireTool note; Sonnet 5.5 rejects forcing)
+  //  - same per-mode max_tokens budget (so generate_plan gets its own)
+  //  - require the force_tool tool on iter 0 (requireTool note; Sonnet rejects forcing)
   //  - terminal tools (generate_workout / generate_plan) are NOT executed;
   //    their input IS the structured response, returned in `structured`
   //    just like the streaming `done` event does
@@ -7036,7 +7041,7 @@ Deno.serve(async (req) => {
   let structured: { name: string; input: Record<string, unknown> } | null = null;
 
   // The required tool is named in an appended system note, not forced
-  // (Sonnet 5.5 rejects forced tool_choice). Identical to streaming behavior.
+  // (Sonnet rejects forced tool_choice). Identical to streaming behavior.
   // Use effectiveForceTool here so refine modes (which set it to null even
   // when forceTool was technically present) never require one.
   if (effectiveForceTool && conversation[conversation.length - 1]?.role === "user") {

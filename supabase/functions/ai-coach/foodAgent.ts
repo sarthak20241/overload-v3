@@ -24,7 +24,7 @@ import { energyUnitKcal, fitPortionToStated, isWeightLabel, lineAmountNamed, tot
 import { dishName, type FoodOrigin, ORIGIN_RANK, originOf, parseRecipe } from "../_shared/foodOrigin.ts";
 import { summarize } from "./foodBarTrace.ts";
 import { CARD_MAX_LINES, type CardLine, cardLines, cardMayBeCut, FOOD_TURN_CHARS, FOOD_TURNS_KEPT } from "./foodContext.ts";
-import { sonnetSettings } from "../_shared/sonnet.ts";
+import { sonnetSettings, thinkingRoom } from "../_shared/sonnet.ts";
 import {
   type AnthropicTool,
   CREATE_CUSTOM_FOOD_TOOL,
@@ -1067,12 +1067,12 @@ async function agentLoop(input: FoodAgentInput, deps: FoodAgentDeps, staged: Sta
     const sent = last ? [...messages, { role: "system", content: note }] : messages;
     const res = await deps.callModel({
       model: deps.model,
-      // 2000 under Sonnet 4.6; ~30% up for Sonnet 5.5's tokenizer.
-      max_tokens: 2600,
+      // 2600 for the tool calls, and room for the thinking Sonnet 5.6 always does.
+      max_tokens: 2600 + thinkingRoom(deps.model),
       system,
       tools,
       // Always a tool: free text would be a reply that skipped the reply tool's
-      // rules, and it would end the loop without saying so. Sonnet 5.5 rejects
+      // rules, and it would end the loop without saying so. Sonnet rejects
       // a forced tool_choice, so the system prompt says it and the code below
       // fails a text-only turn as before.
       ...sonnetSettings(deps.model),

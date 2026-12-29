@@ -83,7 +83,7 @@ Deno.test("model: Gemini 3.1 Flash-Lite reads by default, Haiku is the fallback;
   assertEquals(FOOD_PHOTO_FALLBACK_MODEL, "claude-haiku-5-5");
   assertEquals(foodPhotoModel(undefined), FOOD_PHOTO_DEFAULT_MODEL);
   assertEquals(foodPhotoModel("claude-haiku-5-5"), "claude-haiku-5-5");
-  assertEquals(foodPhotoModel("claude-sonnet-5-5"), "claude-sonnet-5-5");
+  assertEquals(foodPhotoModel("claude-sonnet-5-6"), "claude-sonnet-5-6");
   assertEquals(foodPhotoModel("gpt-4o"), FOOD_PHOTO_DEFAULT_MODEL);
 });
 
@@ -224,8 +224,12 @@ Deno.test("payload: one image carries no label", () => {
 Deno.test("payload: a shape both models take (no forced tool, no fixed thinking)", () => {
   const g = readPhotoRequest(photoBody(), { mode: "on" });
   assert(g.kind === "photo");
-  const p = buildPhotoPayload(g.images, g.note, "claude-sonnet-5-5") as any;
-  assertEquals(p.model, "claude-sonnet-5-5");
+  const p = buildPhotoPayload(g.images, g.note, "claude-sonnet-5-6") as any;
+  assertEquals(p.model, "claude-sonnet-5-6");
+  // Sonnet always thinks, out of the same cap; Haiku's cap is already its own.
+  // deno-lint-ignore no-explicit-any
+  const haiku = buildPhotoPayload(g.images, g.note, "claude-haiku-5-5") as any;
+  assertEquals([p.max_tokens, haiku.max_tokens], [10000, 6000]);
   assertEquals(p.tool_choice, undefined);
   assertEquals(p.tools, undefined);
   assertEquals(p.thinking, undefined);

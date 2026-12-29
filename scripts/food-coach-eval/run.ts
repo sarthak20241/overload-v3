@@ -15,7 +15,7 @@ import { makeFoodBarCoach, type CoachRun } from "../../supabase/functions/ai-coa
 import { configureFoodBar, resolveFoodBarOutcome, runFirstMessage, runLaterMessage, startFoodAgent, startFoodIntent } from "../../supabase/functions/ai-coach/foodBar.ts";
 import { runParseMeal } from "../../supabase/functions/ai-coach/parseMeal.ts";
 import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
-import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 import { HELD, makeWorld, TARGETS, TODAY, TODAY_FOOD, USER_CONTEXT } from "../drona-chat-eval/world.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -111,7 +111,7 @@ async function ask(c: Case, path: string) {
     refuse: () => Promise.resolve(null),
     prompt: () => Promise.resolve({ system: built.system as Json, tools: built.tools as Json, packs: built.onDemand ?? null, held: HELD }),
     callModel: anthropic, runTool: (name, input) => world.tool(name, input),
-    settings: { model: SONNET_MODEL, max_tokens: 1400, ...SONNET_SETTINGS },
+    settings: { model: SONNET_MODEL, max_tokens: 1400 + THINKING_ROOM, ...SONNET_SETTINGS },
     canShowCards: !c.oldApp, canCreate: true, recentTurns, card: [], today, onDone: (r) => { runs.push(r); },
   });
   const deps: Json = {
@@ -160,7 +160,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
   for (let j; (j = jobs.shift());) {
     const r = await ask(j.c, j.p).catch((e) => ({ fails: [`threw ${e?.stack ?? e}`], words: "", card: null, meal: "", runs: [] as CoachRun[], seconds: 0, intent: "", action: "" }));
     n++; if (r.fails.length) bad++;
-    // Sonnet 5.5 dollars per million tokens, the coach's own calls only.
+    // Sonnet 5.6 dollars per million tokens, the coach's own calls only.
     for (const x of r.runs) usd += (x.input_tokens * 2 + x.output_tokens * 10 + x.cache_creation_tokens * 2.5 + x.cache_read_tokens * 0.1) / 1e6;
     console.log(`${r.fails.length ? "FAIL" : "ok  "} ${j.p.padEnd(7)} ${j.c.id.padEnd(12)} ${r.seconds.toFixed(1)}s ${r.intent} ${r.action} coach=${r.runs.map((x) => `${x.turns}t[${x.tools.join(" ")}]${x.error ? ` ${x.error}` : ""}`).join("; ") || "-"}${r.fails.length ? `  ${r.fails.join("; ")}` : ""}`);
     if (SHOW || r.fails.length) console.log(`       > ${j.c.say}\n       ${r.meal ? `[meal ${r.meal}] ` : ""}${r.words}${r.card ? `\n       [card] ${JSON.stringify(r.card).slice(0, 300)}` : ""}`);

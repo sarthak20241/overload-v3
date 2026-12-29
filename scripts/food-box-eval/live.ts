@@ -193,7 +193,7 @@ const rawCliFetch = VIA_CLI ? makeClaudeCliFetch(PARSE_MODEL, { modelFromBody: t
  *  the model_pricing rows (20261011120000, 20261011150000): update both. */
 const PRICE: Record<string, [number, number, number, number]> = {
   "claude-haiku-5-5": [0.10, 0.50, 0.01, 0.125],
-  "claude-sonnet-5-5": [2.00, 10.00, 0.20, 2.50],
+  "claude-sonnet-5-6": [2.00, 10.00, 0.10, 2.50],
 };
 interface Meter {
   calls: number;

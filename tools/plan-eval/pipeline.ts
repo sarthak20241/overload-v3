@@ -29,7 +29,7 @@ import { COMPACT_FORMAT_SPEC, parseCompactPlan, type ParsedPlan } from './encodi
 import { callClaudeCli } from './cliCaller';
 // The fanout variant drives the SHIPPED module, not a copy of it.
 import { runGeneratePlan, type TextCaller } from '../../supabase/functions/ai-coach/generatePlan';
-import { requireTool, SONNET_MODEL, sonnetSettings } from '../../supabase/functions/_shared/sonnet';
+import { requireTool, SONNET_MODEL, sonnetSettings, thinkingRoom } from '../../supabase/functions/_shared/sonnet';
 import type { CoachIntake, EvalCase, OnboardingIntake } from './cases';
 import type { CoachGoal } from '../../lib/types';
 
@@ -388,8 +388,8 @@ export async function runBaseline(c: EvalCase, o: VariantOpts): Promise<RunResul
   try {
     const user = { role: 'user', content: await messageFor(c, o.catalog ?? 'library') };
     r = await streamCall(o.apiKey, {
-      model, max_tokens: GENERATE_PLAN_MAX_TOKENS, system, tools,
-      // Required, not forced, as ai-coach does it: Sonnet 5.5 rejects forced
+      model, max_tokens: GENERATE_PLAN_MAX_TOKENS + thinkingRoom(model), system, tools,
+      // Required, not forced, as ai-coach does it: Sonnet rejects forced
       // tool_choice. An older --model (the 4.6 control run) gets the forced
       // request it shipped with; it would 400 on the system note instead.
       ...(model === SONNET_MODEL
@@ -437,7 +437,7 @@ export async function runCompact(c: EvalCase, o: VariantOpts): Promise<RunResult
       };
     } else {
       r = await streamCall(o.apiKey, {
-        model, max_tokens: GENERATE_PLAN_MAX_TOKENS, system,
+        model, max_tokens: GENERATE_PLAN_MAX_TOKENS + thinkingRoom(model), system,
         messages: [{ role: 'user', content: msg }],
         ...sonnetSettings(model),
       }, { trackCompactDays: true });
@@ -497,7 +497,7 @@ export async function runFanout(c: EvalCase, o: VariantOpts): Promise<RunResult>
     : async ({ system: sys, messages, maxTokens, model: m, label }) => {
         const r = await streamCall(o.apiKey, {
           model: m ?? model,
-          max_tokens: maxTokens,
+          max_tokens: maxTokens + thinkingRoom(m ?? model),
           system: sys,
           messages,
           ...sonnetSettings(m ?? model),

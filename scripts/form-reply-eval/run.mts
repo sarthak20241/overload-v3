@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildSystemPrompt } from "../../supabase/functions/ai-coach/prompt.ts";
 import { drawFormPicture, drawToolResult, FORM_PICTURE_TOOL_NAME, usdOf } from "../../supabase/functions/ai-coach/formPicture.ts";
-import { SONNET_MODEL, SONNET_SETTINGS } from "../../supabase/functions/_shared/sonnet.ts";
+import { SONNET_MODEL, SONNET_SETTINGS, THINKING_ROOM } from "../../supabase/functions/_shared/sonnet.ts";
 
 const KEY = process.env.ANTHROPIC_API_KEY ?? "";
 if (!KEY) { console.error("Set ANTHROPIC_API_KEY."); process.exit(2); }
@@ -52,7 +52,7 @@ async function ask(system: unknown, tools: unknown, messages: unknown[]): Promis
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: SONNET_MODEL, max_tokens: 2048, system, tools, messages, ...SONNET_SETTINGS }),
+    body: JSON.stringify({ model: SONNET_MODEL, max_tokens: 2048 + THINKING_ROOM, system, tools, messages, ...SONNET_SETTINGS }),
   });
   const body = await res.json() as { content?: Block[] };
   if (!body.content) throw new Error(JSON.stringify(body).slice(0, 300));

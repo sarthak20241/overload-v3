@@ -1,7 +1,7 @@
 // Talk mode (the app's hands-free Drona chat): a spoken turn.
 //
 // The app sends `voice: true` on a chat turn the user spoke in talk mode. That
-// turn runs on Haiku 5.5, not Sonnet 5.5, with a short-reply instruction, and
+// turn runs on Haiku 5.5, not Sonnet, with a short-reply instruction, and
 // no drawn blocks (nothing on screen is read out). Measured live 2026-11-29
 // with Drona's real prompt: about $0.0004 a reply on Haiku with the ~24K-token
 // context read from cache (about $0.003 on a cold cache), against an
@@ -36,8 +36,7 @@ export function isVoiceTurn(body: unknown, mode: string, forceTool: string | nul
   return b.voice === true && b.stream === true && mode === "chat" && !forceTool;
 }
 
-/** The request settings for `model`. Sonnet's between_tools thinking is a 400
- *  on Haiku, so each model gets its own; Haiku runs its default adaptive
+/** The request settings for `model`. Each model gets its own; Haiku runs its default adaptive
  *  thinking at low effort, for a fast spoken answer. */
 export function modelSettings(model: string): Record<string, unknown> {
   if (model === SONNET_MODEL) return SONNET_SETTINGS;
