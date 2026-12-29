@@ -75,7 +75,8 @@ Rules: https://claude.com/docs/connectors/building/submission
 The connector above is one listing. The plugin is a second listing that
 bundles the same server with a skill (`food-and-training`) that tells Claude
 which tool to use and when to ask first. It is the Claude twin of the ChatGPT
-plugin below and carries the same version number.
+plugin below. Their version numbers move separately: ChatGPT's 1.0.3 is only
+the navy logo, which the Claude plugin had already.
 
 Folder: `docs/connector-directory/claude-plugin/` (`.claude-plugin/plugin.json`,
 `.mcp.json`, `skills/`, `.claude-plugin/icon.png`, `README.md`, `LICENSE`). The
@@ -140,4 +141,13 @@ under `review.test_cases`. Use the same positive prompts for Claude's reviewers.
 
 A new version: bump `version` in `plugin.json`, zip the `overload/` folder
 again, then Create draft from ZIP (or Upload new version), MCPs -> Rescan,
-Add review information, Submit for review.
+Add review information, Submit for review. After approval, press Publish
+plugin: until then the public page keeps the old version, logo included.
+
+Make the zip (from the repository root; writes `overload-plugin-<version>.zip`
+to the folder you name):
+`sh docs/connector-directory/zip-openai-plugin.sh ~/Downloads`
+
+The logo is the app icon (`assets/icon.png`), copied to all four files in
+`openai-plugin/assets/`. When the app icon changes, copy it there and to
+`claude-plugin/.claude-plugin/icon.png`.
