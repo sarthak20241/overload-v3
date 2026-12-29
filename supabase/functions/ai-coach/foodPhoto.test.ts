@@ -228,6 +228,10 @@ Deno.test("payload: a shape both models take (no forced tool, no fixed thinking)
   assert(g.kind === "photo");
   const p = buildPhotoPayload(g.images, g.note, "claude-sonnet-5-6") as any;
   assertEquals(p.model, "claude-sonnet-5-6");
+  // Sonnet always thinks, out of the same cap; Haiku's cap is already its own.
+  // deno-lint-ignore no-explicit-any
+  const haiku = buildPhotoPayload(g.images, g.note, "claude-haiku-5-5") as any;
+  assertEquals([p.max_tokens, haiku.max_tokens], [10000, 6000]);
   assertEquals(p.tool_choice, undefined);
   assertEquals(p.tools, undefined);
   assertEquals(p.thinking, undefined);
