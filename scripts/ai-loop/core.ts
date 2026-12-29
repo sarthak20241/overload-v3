@@ -409,8 +409,9 @@ export function splitIssue(issues: Issue[], cases: Pick<ReplayCase, "mid" | "iss
   }
   const made = parts.map((p) => {
     const seen = old.seen.filter((s) => p.mids.includes(s.mid)), at = seen.map((s) => s.at).sort();
-    const i: Issue = { ...old, id: nextId("I", issues), born: undefined, title: p.title, where: p.where, cause: p.cause, fix_idea: p.fix_idea, seen, first_seen: at[0], last_seen: at.at(-1)!,
-      tries: old.tries.map((t) => ({ ...t, what: `(as ${id}) ${t.what}` })) };
+    // A fix of the old issue proves nothing about one part of it, so only the tries come along.
+    const i: Issue = { id: nextId("I", issues), title: p.title, where: p.where, cause: p.cause, fix_idea: p.fix_idea, state: "open", seen, first_seen: at[0], last_seen: at.at(-1)!,
+      fixed_at: null, fixed_by: null, clean_since_fix: 0, tries: old.tries.map((t) => ({ ...t, what: `(as ${id}) ${t.what}` })) };
     issues.push(i);
     return i;
   });

@@ -380,3 +380,20 @@ Deno.test("pull: the last message of a round does not come again in the next one
   const last = row("a", "P1", "2026-12-23T15:25:20.257714+00:00", "x"), fresh = row("b", "P1", "2026-12-23T15:26:00.1+00:00", "y");
   assertEquals(C.notPulled([last, fresh], [last]).map((r) => r.id), [fresh.id]);
 });
+Deno.test("issues: a part of a split issue starts clean, without the old fix", () => {
+  const list: C.Issue[] = [];
+  C.mergeIssues(list, [cause({})], "r1", new Map([["m1", "2026-12-20T10:00:00Z"]]));
+  Object.assign(list[0], { state: "came_back", fixed_at: "2026-12-19T00:00:00Z", fixed_by: "640", clean_needed: 300, clean_round: "r1", split_into: ["I9"] });
+  C.splitIssue(list, [], "I1", [{ title: "A", where: "w", cause: "c", fix_idea: "f", mids: ["m1"] }]);
+  const i = list[1];
+  assertEquals([i.state, i.fixed_at, i.fixed_by, i.clean_since_fix, i.clean_needed, i.clean_round, i.split_into], ["open", null, null, 0, undefined, undefined, undefined]);
+});
+Deno.test("ideas: the owner stands apart also when the ids come from the live database", () => {
+  // As start() writes traces.json, and think() reads it.
+  const own = `user_${"a".repeat(27)}`, other = `user_${"b".repeat(27)}`;
+  const saved = JSON.parse(C.hideIds(JSON.stringify([row("m1", own, "2026-12-20T10:00:00Z", "x"), row("m2", other, "2026-12-20T10:00:00Z", "y")]), { [own]: "P1-owner", [other]: "P2" })) as C.TraceRow[];
+  const list: C.Idea[] = [];
+  C.mergeIdeas(list, [idea({ mids: saved.map((t) => C.midOf(t.id)) })], new Map(saved.map((t) => [C.midOf(t.id), t.user_id])), [], "t");
+  assertEquals(C.askedBy(list[0]), { users: 1, messages: 1, owner: 1 });
+  assert(!JSON.stringify(list).includes("user_"));
+});

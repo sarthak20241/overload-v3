@@ -34,6 +34,7 @@ const CLI_TIMEOUT_MS = Math.max(30_000, Number(process.env.EVAL_CLI_TIMEOUT_MS |
 // No tool of the CLI's own, no MCP server. A list of names to deny was not
 // enough: the owner's connectors still came along, about 20,000 tokens of them,
 // and a call to one ends the run at --max-turns 1 with no answer.
+// Works with CLI 2.1.353. One that does not know --tools stops with that error.
 const NO_TOOLS = ["--tools", "", "--strict-mcp-config"];
 
 /** Why the CLI gave no answer. A run that ends at --max-turns has no `result`,

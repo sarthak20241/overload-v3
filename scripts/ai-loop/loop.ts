@@ -18,6 +18,7 @@ const HOUR = 3_600_000;
 type Trace = C.TraceRow & { card_lines?: number };
 const m: Memory = load();
 const open = () => m.state.rounds.find((r) => r.stage !== "done") ?? null;
+/** Saved by start() after hidePeople, so `user_id` is P1 or P8-owner here, never an account id. */
 const traces = (id: string) => readJson<Trace[]>(`${roundDir(id)}/traces.json`);
 function realId(p: string): string {
   const id = Object.entries(m.people).find(([, v]) => v === p)?.[0];
