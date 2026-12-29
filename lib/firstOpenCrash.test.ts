@@ -75,13 +75,24 @@ Deno.test('iPhone: a shared object is let go at once, never later on a queue', (
 Deno.test('iPhone: the object cleans up after the lock is free', () => {
   const out = reloadCrashFix(REGISTRY);
   const del = out.slice(out.indexOf('func delete'), out.indexOf('func clear'));
-  assert(del.indexOf('removeValue(forKey: id) })') < del.indexOf('sharedObjectWillRelease'));
+  const lockFree = del.indexOf('removeValue(forKey: id) })');
+  assert(lockFree > 0);
+  assert(lockFree < del.indexOf('sharedObjectWillRelease') && lockFree < del.indexOf('sharedObjectDidRelease'));
   assertEquals(del.split('withLock').length, 2);
 });
 
 Deno.test('iPhone: a second prebuild changes nothing, and a file we do not know stops the build', () => {
   assertEquals(reloadCrashFix(reloadCrashFix(REGISTRY)), reloadCrashFix(REGISTRY));
   assertThrows(() => reloadCrashFix(REGISTRY.replace('removeAll()', 'removeAll(keepingCapacity: true)')), Error, 'not the one this knows');
+});
+
+Deno.test("iPhone: Expo's own fix (SDK 55) is left alone, half a fix stops the build", () => {
+  const expo = REGISTRY
+    .replace(/private static let lockQueue = .*/, 'private let lock = NSLock()')
+    .replace(/Self\.lockQueue\.(sync|async)/g, 'lock.withLock');
+  assertEquals(reloadCrashFix(expo), expo);
+  const half = reloadCrashFix(REGISTRY).replace('lock.withLock({ self.pairs.removeValue(forKey: id) })', 'self.pairs.removeValue(forKey: id)');
+  assertThrows(() => reloadCrashFix(half), Error, 'not the one this knows');
 });
 
 // Runs in the OTA workflow's check of every app PR, after `npm ci`, so an Expo upgrade that needs a look fails there

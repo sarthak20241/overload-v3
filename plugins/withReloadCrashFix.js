@@ -61,8 +61,14 @@ const CLEAR_NOW = `    // Let go of the pairs after the lock is free, still on t
     withExtendedLifetime(released) {}
 `;
 
+// The same two in SDK 55, where Expo has its own fix.
+const EXPO_DELETE = DELETE.replace('Self.lockQueue.async', 'lock.withLock');
+const EXPO_CLEAR = CLEAR.replace('Self.lockQueue.async', 'lock.withLock');
+
 function reloadCrashFix(source, version = 'unknown') {
-  if (!source.includes('lockQueue') && source.includes('NSLock()')) return source;
+  const has = (...parts) => parts.every((part) => source.includes(part));
+  const fixed = has(LOCK, DELETE_NOW, CLEAR_NOW) || has('private let lock = NSLock()\n', EXPO_DELETE, EXPO_CLEAR);
+  if (fixed && !source.includes('lockQueue')) return source;
   for (const part of [QUEUE, DELETE, CLEAR]) {
     if (source.split(part).length !== 2) {
       throw new Error(
