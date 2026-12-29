@@ -24,6 +24,27 @@ export const STREAM_IDLE_MS = 30_000;
 /** Text with no space (Chinese, a long link) is not held longer than this. */
 const HELD_TEXT = 24;
 
+/** A later answer is held this long at its start, to see if it repeats the end. */
+const JOINT_TEXT = 120;
+
+/** `next` without the words `had` already ends with ("into your " + "into your belly"). */
+function withoutRepeat(had: string, next: string): string {
+  const lead = next.length - next.trimStart().length;
+  const said = next.slice(lead);
+  const end = had.trimEnd();
+  for (let n = Math.min(end.length, said.length); n > 0; n--) {
+    const same = said.slice(0, n);
+    if (!end.endsWith(same)) continue;
+    const before = end[end.length - n - 1] ?? " ";
+    const after = said[n] ?? " ";
+    // Whole words only, and never bare numbers: "10, 10, 10" is a set, not a repeat.
+    if (/[\p{L}\p{N}]/u.test(before) || /[\p{L}\p{N}]/u.test(after) || !/\p{L}/u.test(same)) continue;
+    const rest = said.slice(n);
+    return /\s$/.test(had) ? rest.replace(/^ +/, "") : rest;
+  }
+  return next;
+}
+
 const GO_ON =
   "[From the app, not the user: the connection broke at the end of the text above, and the person has already read it. " +
   "Go on from that exact point. Do not repeat it, do not start again, and do not mention the break. If a tool call was next, make it.]";
@@ -81,6 +102,13 @@ async function* healed(first: ReadableStream<Uint8Array>, body: Json, opts: Heal
       sent = true;
       return { type: "content_block_delta", index: open, delta: { type: "text_delta", text: t } };
     };
+    const meet = () => {
+      joint = false;
+      held = withoutRepeat(written, held);
+      if (/\s$/.test(written)) held = held.replace(/^ +/, "");
+      // The text before it was a finished block: this is a new paragraph.
+      else if (fresh && held) held = `\n\n${held.trimStart()}`;
+    };
     for await (const e of eventsOf(stream, opts.idleMs ?? STREAM_IDLE_MS)) {
       if (e.type === "error") throw new Error(`stream error: ${String(e.error?.type ?? "unknown")}`);
       if (e.type === "message_start") {
@@ -100,11 +128,8 @@ async function* healed(first: ReadableStream<Uint8Array>, body: Json, opts: Heal
         } else if (e.delta?.type === "text_delta") {
           held += e.delta.text;
           if (joint) {
-            if (/\s$/.test(written)) held = held.replace(/^ +/, "");
-            if (!held) continue;
-            // The text before it was a finished block: this is a new paragraph.
-            if (fresh && !/\s$/.test(written)) held = `\n\n${held}`;
-            joint = false;
+            if (held.trim().length < JOINT_TEXT) continue;
+            meet();
           }
           const cut = held.length > HELD_TEXT && !/\s/.test(held) ? held.length : held.search(/\S*$/);
           if (cut > 0) {
@@ -127,6 +152,7 @@ async function* healed(first: ReadableStream<Uint8Array>, body: Json, opts: Heal
           sent = true;
           if (type === "tool_use") calledTool = true;
         } else if (open !== null) {
+          if (joint && held.trim()) meet();
           if (held) yield text(held);
           held = "";
           yield { type: "content_block_stop", index: open };

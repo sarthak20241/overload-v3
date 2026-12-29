@@ -308,7 +308,8 @@ Deno.test("a reply that breaks: Claude goes on from the last whole word, in the 
 
 Deno.test("Claude cannot go on, or breaks again: Gemini ends the reply", async () => {
   const half = () => stream([start, ...block(0, text0, ...words("One two "))], "drop");
-  for (const [second, before] of [[new Response("{}", { status: 529 }), "One two "], [new TypeError("connect"), "One two "], [stream([start, ...block(0, text0, ...words("three fo"))], "drop"), "One two three "]] as [Response | Error, string][]) {
+  const more = "three four five ".repeat(10);
+  for (const [second, before] of [[new Response("{}", { status: 529 }), "One two "], [new TypeError("connect"), "One two "], [stream([start, ...block(0, text0, ...words(`${more}fo`))], "drop"), `One two ${more}`]] as [Response | Error, string][]) {
     const w = world(seq(half(), second), said([{ text: "and done." }]));
     const r = await read(await w.send(ask({ stream: true })));
     assertEquals([r.text, r.closed, r.stop], [`${before}and done.`, true, "end_turn"]);
@@ -369,4 +370,17 @@ Deno.test("an answer that is not streamed and is cut off: Claude once more, then
 Deno.test("a break after a finished paragraph: what follows is a new one", async () => {
   const w = world(seq(stream([start, ...block(0, text0, ...words("Rest today.")), stop(0)], "drop"), stream([start, ...block(0, text0, ...words("Then squat.")), stop(0), ...end()])));
   assertEquals((await read(await w.send(ask({ stream: true })))).text, "Rest today.\n\nThen squat.");
+});
+
+// Seen on a real Haiku reply: "a deep breath into your " went on with "into your belly".
+Deno.test("the next answer says the last words again: they are written once", async () => {
+  const joined = async (had: string, ...more: string[]) => {
+    const w = world(seq(stream([start, ...block(0, text0, ...words(had))], "drop"), stream([start, ...block(0, text0, ...words(...more)), stop(0), ...end()])));
+    return (await read(await w.send(ask({ stream: true })))).text;
+  };
+  assertEquals(await joined("Take a deep breath into your ", "into", " your belly and brace."), "Take a deep breath into your belly and brace.");
+  assertEquals(await joined("Eat more ", "Eat more protein."), "Eat more protein.");
+  // Numbers can come twice in a row, and a part of a word is not a repeat.
+  assertEquals(await joined("Reps: 10, 10, ", "10, 8."), "Reps: 10, 10, 10, 8.");
+  assertEquals(await joined("Go to a ", "average pace."), "Go to a average pace.");
 });
