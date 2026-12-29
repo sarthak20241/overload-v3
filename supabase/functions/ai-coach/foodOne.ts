@@ -1205,7 +1205,7 @@ export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolea
   parts.push(...ctx.blocks);
   if (input.photo) {
     parts.push(PHOTO_RULE);
-    parts.push(`photo_read:\n${input.photo.read.map((l) => `- ${flat(l).slice(0, 300)}`).join("\n")}`);
+    parts.push(`photo_read:\n${input.photo.read.map((l) => `- ${flat(l).slice(0, 600)}`).join("\n")}`);
     parts.push(`Their note:\n${input.photo.note.trim() || "(none)"}`);
   } else {
     parts.push(`Their message:\n${input.text}`);
@@ -1287,6 +1287,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const staged: ParsedItem[] = [];
   const warmCalls = new Map<string, number>();
   let warned = false;
+  let photoAsked = false;
   let savedList: SavedMealForParse[] | null = null;
 
   const result = (items: ParsedItem[], say: string, corrects: boolean): ParseMealResult => {
@@ -1671,6 +1672,10 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       touched = [];
       corrects = cardOpen;
       items = [...card, ...staged];
+    } else if (question && input.photo && !photoAsked) {
+      // The photo already says what and how much. Once: a second ask is shown.
+      photoAsked = true;
+      return { again: { error: "Not asked. Log the foods of photo_read with log_meal (add_lines on a card), each at the weight it gives. The app asks about the photo itself." } };
     } else if (question) {
       return { outcome: { kind: "reply", text: question, turns, stats } };
     } else if (reply) {

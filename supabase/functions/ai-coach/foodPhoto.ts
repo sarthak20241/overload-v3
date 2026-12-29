@@ -1069,8 +1069,9 @@ export function markPhotoLines<T extends PhotoLine>(lines: T[], read: PhotoRead,
 }
 
 /**
- * markPhotoLines for a card that was on screen before the photo: the lines
- * that did not change since are not from this photo, so they keep their own
+ * markPhotoLines for a card that was on screen before the photo. A line that
+ * did not change since is not from this photo, and neither is a card line with
+ * a new name or amount, unless the photo shows that food: both keep their own
  * note and confidence.
  */
 export function markNewPhotoLines<T extends PhotoLine & { kcal: number }>(
@@ -1085,6 +1086,14 @@ export function markNewPhotoLines<T extends PhotoLine & { kcal: number }>(
     if (i < 0) return false;
     left.splice(i, 1);
     return true;
+  });
+  const inPhoto = [...read.items.map((i) => i.name), ...assumed.map((a) => a.name)];
+  lines.forEach((l, i) => {
+    if (isOld[i] || inPhoto.some((name) => overlap(l.food_name, name) > 0)) return;
+    const b = left.findIndex((x) => overlap(x.food_name, l.food_name) > 0);
+    if (b < 0) return;
+    left.splice(b, 1);
+    isOld[i] = true;
   });
   const marked = markPhotoLines(lines.filter((_, i) => !isOld[i]), read, assumed);
   let n = 0;
