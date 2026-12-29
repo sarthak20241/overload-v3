@@ -127,6 +127,8 @@ export function roundEnd(rows: TraceRow[], limit: string, max: number): string {
     if (last || rows.some((r) => Date.parse(r.created_at) <= Date.parse(cut))) return cut;
   }
 }
+/** Without the rows that an earlier round already has. */
+export const notPulled = <T extends { id: string }>(rows: T[], had: { id: string }[]): T[] => { const ids = new Set(had.map((r) => r.id)); return rows.filter((r) => !ids.has(r.id)); };
 /** The card on screen when a message came: what the person's last message left
  *  there. Null when we cannot know it (they changed it by hand since). */
 export function cardBefore(rows: TraceRow[], r: TraceRow & { card_lines?: number }): ServedItem[] | null {
@@ -341,11 +343,15 @@ export function scoreByVersion(j: Judged, atOf: Map<string, string>, deploys: De
 // ── The issue list: what the loop learned ───────────────────────────────────
 
 export type IssueState = "open" | "fixing" | "watching" | "closed" | "came_back";
-export interface Sighting { mid: string; round: string; at: string; food: string | null; proof: string; sure?: string }
+/** What the cause agent could not see, and what the app must log so that the next one can. */
+export interface Blind { missing: string; log: string }
+export interface Sighting { mid: string; round: string; at: string; food: string | null; proof: string; sure?: string; blind?: Blind }
 export interface Issue {
   id: string; title: string; where: string; cause: string; fix_idea: string; state: IssueState;
   /** The round and the name a cause agent gave it: a round that is finished twice finds it again. */
   born?: string;
+  /** Two causes were in one issue: these took its messages. */
+  split_into?: string[];
   first_seen: string; last_seen: string; seen: Sighting[];
   fixed_at: string | null; fixed_by: string | null;
   /** What was tried, and what the replay said. A next try reads this first. */
@@ -357,7 +363,8 @@ export interface Issue {
   /** The round counted last, so a round that is finished twice counts once. */
   clean_round?: string;
 }
-export interface CauseRow { mid: string; food: string | null; issue: string; where: string; cause: string; proof: string; fix_idea: string; title?: string; sure: "high" | "medium" | "low" }
+export interface CauseRow { mid: string; food: string | null; issue: string; where: string; cause: string; proof: string; fix_idea: string; title?: string; sure: "high" | "medium" | "low"; blind?: Blind | null }
+const nextId = (letter: string, list: { id: string }[]) => `${letter}${Math.max(0, ...list.map((x) => Number(x.id.slice(1)) || 0)) + 1}`;
 export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, atOf: Map<string, string>): { fresh: string[]; again: string[]; came_back: string[]; refused: string[]; truth_wrong: CauseRow[]; kept: CauseRow[] } {
   const out = { truth_wrong: [] as CauseRow[], kept: [] as CauseRow[], fresh: [] as string[], again: [] as string[], came_back: [] as string[], refused: [] as string[] };
   // "new:abc" names one new issue shared by several rows of a round.
@@ -372,13 +379,12 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
     let i = r.issue.startsWith("new") ? minted.get(r.issue) ?? issues.find((x) => x.born === born) : issues.find((x) => x.id === r.issue);
     if (!i && !r.issue.startsWith("new")) { out.refused.push(`${r.mid}: no issue ${r.issue}`); continue; }
     if (!i) {
-      const n = Math.max(0, ...issues.map((x) => Number(x.id.slice(1)) || 0)) + 1;
-      i = { id: `I${n}`, born, title: r.title ?? r.cause.slice(0, 80), where: r.where, cause: r.cause, fix_idea: r.fix_idea, state: "open", first_seen: at, last_seen: at, seen: [], fixed_at: null, fixed_by: null, tries: [], clean_since_fix: 0 };
+      i = { id: nextId("I", issues), born, title: r.title ?? r.cause.slice(0, 80), where: r.where, cause: r.cause, fix_idea: r.fix_idea, state: "open", first_seen: at, last_seen: at, seen: [], fixed_at: null, fixed_by: null, tries: [], clean_since_fix: 0 };
       issues.push(i); minted.set(r.issue, i); out.fresh.push(i.id);
     }
     out.kept.push(r);
     if (i.seen.some((s) => s.mid === r.mid && s.food === r.food)) continue;
-    i.seen.push({ mid: r.mid, round, at, food: r.food, proof: r.proof, sure: r.sure });
+    i.seen.push({ mid: r.mid, round, at, food: r.food, proof: r.proof, sure: r.sure, ...(r.blind?.missing?.trim() && r.blind.log?.trim() ? { blind: { missing: r.blind.missing, log: r.blind.log } } : {}) });
     if (at > i.last_seen) i.last_seen = at;
     if (at < i.first_seen) i.first_seen = at;
     if (i.fixed_at && Date.parse(at) > Date.parse(i.fixed_at)) {
@@ -387,6 +393,36 @@ export function mergeIssues(issues: Issue[], rows: CauseRow[], round: string, at
     } else if (!out.fresh.includes(i.id) && !out.again.includes(i.id)) out.again.push(i.id);
   }
   return out;
+}
+export interface IssuePart { title: string; where: string; cause: string; fix_idea: string; mids: string[] }
+/** One issue that holds more than one cause becomes several. One message can be
+ *  in two parts. What no part takes stays in the old issue; empty, it closes. */
+export function splitIssue(issues: Issue[], cases: Pick<ReplayCase, "mid" | "issues">[], id: string, parts: IssuePart[]): string[] {
+  const old = issues.find((x) => x.id === id);
+  if (!old) throw new Error(`no issue ${id}`);
+  if (!["open", "came_back"].includes(old.state)) throw new Error(`${id} is ${old.state}: only an open issue can be split`);
+  if (!Array.isArray(parts) || !parts.length) throw new Error("no parts");
+  for (const p of parts) {
+    if (![p.title, p.where, p.cause, p.fix_idea].every((x) => typeof x === "string" && x.trim()) || !Array.isArray(p.mids) || !p.mids.length) throw new Error("each part needs title, where, cause, fix_idea and mids");
+    const no = p.mids.filter((x) => !old.seen.some((s) => s.mid === x));
+    if (no.length) throw new Error(`${id} was not seen in ${no.join(", ")}`);
+  }
+  const made = parts.map((p) => {
+    const seen = old.seen.filter((s) => p.mids.includes(s.mid)), at = seen.map((s) => s.at).sort();
+    const i: Issue = { ...old, id: nextId("I", issues), born: undefined, title: p.title, where: p.where, cause: p.cause, fix_idea: p.fix_idea, seen, first_seen: at[0], last_seen: at.at(-1)!,
+      tries: old.tries.map((t) => ({ ...t, what: `(as ${id}) ${t.what}` })) };
+    issues.push(i);
+    return i;
+  });
+  const taken = new Set(parts.flatMap((p) => p.mids));
+  old.seen = old.seen.filter((s) => !taken.has(s.mid));
+  old.split_into = [...(old.split_into ?? []), ...made.map((i) => i.id)];
+  if (!old.seen.length) old.state = "closed";
+  for (const c of cases) {
+    if (!c.issues.includes(id) || !taken.has(c.mid)) continue;
+    c.issues = [...c.issues.filter((x) => x !== id), ...made.filter((i) => i.seen.some((s) => s.mid === c.mid)).map((i) => i.id)];
+  }
+  return made.map((i) => i.id);
 }
 /** Our true value was wrong: that mark must not count against the app. The
  *  message goes out of the score too, unless it has a fault of another kind.
@@ -420,6 +456,56 @@ export function watchFixed(issues: Issue[], messageTimes: string[], round: strin
 export const rankIssues = (issues: Issue[]) =>
   issues.filter((i) => i.state !== "closed").sort((a, b) =>
     Number(b.state === "came_back") - Number(a.state === "came_back") || new Set(b.seen.map((s) => s.mid)).size - new Set(a.seen.map((s) => s.mid)).size || b.last_seen.localeCompare(a.last_seen));
+
+// ── Ideas: what nobody asked the loop to fix ────────────────────────────────
+
+/** want: people tried to do it. log: a cause could not be seen. loop: the loop
+ *  changes itself. app: a free idea. The loop only proposes; the owner decides. */
+export const IDEA_KINDS = ["want", "log", "loop", "app"] as const;
+export type IdeaKind = typeof IDEA_KINDS[number];
+export interface Idea {
+  id: string; kind: IdeaKind; title: string; need: string; idea: string; today: string; proof: string; measure: string; sure: string;
+  state: "new" | "yes" | "no" | "done"; owner_why?: string; at: string;
+  seen: { mid: string; person: string }[];
+}
+export interface IdeaRow { idea: string; kind: IdeaKind; title: string; need: string; what: string; today: string; proof: string; measure: string; sure: string; mids?: string[]; issues?: string[] }
+/** New ideas of one kind in one run. A long list is a list nobody reads. */
+export const IDEA_CAP: Record<IdeaKind, number> = { want: 6, log: 5, loop: 4, app: 3 };
+/** Code counts who asked; the agent only names the messages. */
+export function mergeIdeas(ideas: Idea[], rows: IdeaRow[], personOf: Map<string, string>, issues: Pick<Issue, "id" | "seen">[], at: string): { fresh: string[]; again: string[]; refused: string[] } {
+  const out = { fresh: [] as string[], again: [] as string[], refused: [] as string[] };
+  const count = { want: 0, log: 0, loop: 0, app: 0 };
+  for (const r of rows) {
+    const no = (why: string) => out.refused.push(`${r?.title ?? r?.idea ?? "?"}: ${why}`);
+    if (!r || !IDEA_KINDS.includes(r.kind)) { no("no such kind"); continue; }
+    if (!r.proof?.trim()) { no("no proof"); continue; }
+    const lost = [...(r.mids ?? []).filter((x) => !personOf.has(x)), ...(r.issues ?? []).filter((x) => !issues.some((i) => i.id === x))];
+    if (lost.length) { no(`it names what is not there: ${lost.join(", ")}`); continue; }
+    const mids = [...new Set([...(r.mids ?? []), ...issues.filter((i) => r.issues?.includes(i.id)).flatMap((i) => i.seen.map((s) => s.mid))])];
+    if ((r.kind === "want" || r.kind === "log") && !mids.length) { no("no message shows it"); continue; }
+    const named = r.idea !== "new";
+    let i = ideas.find((x) => (named ? x.id === r.idea : x.kind === r.kind && nameKey(x.title) === nameKey(r.title ?? "")));
+    if (named && !i) { no(`no idea ${r.idea}`); continue; }
+    if (!i) {
+      if (![r.title, r.need, r.what, r.today, r.measure].every((x) => typeof x === "string" && x.trim())) { no("title, need, what, today or measure is empty"); continue; }
+      if (count[r.kind] >= IDEA_CAP[r.kind]) { no(`more than ${IDEA_CAP[r.kind]} new ${r.kind} ideas in one run`); continue; }
+      count[r.kind]++;
+      i = { id: nextId("N", ideas), kind: r.kind, title: r.title, need: r.need, idea: r.what, today: r.today, proof: r.proof, measure: r.measure, sure: r.sure ?? "low", state: "new", at, seen: [] };
+      ideas.push(i); out.fresh.push(i.id);
+    } else if (!out.fresh.includes(i.id) && !out.again.includes(i.id)) out.again.push(i.id);
+    for (const mid of mids) if (!i.seen.some((s) => s.mid === mid)) i.seen.push({ mid, person: personOf.get(mid) ?? "?" });
+  }
+  return out;
+}
+/** The owner's own messages are shown apart: they are not a sign that users want it. */
+export function askedBy(i: Pick<Idea, "seen">): { users: number; messages: number; owner: number } {
+  const own = (s: { person: string }) => s.person.endsWith("-owner");
+  return { users: new Set(i.seen.filter((s) => !own(s)).map((s) => s.person)).size, messages: i.seen.filter((s) => !own(s)).length, owner: i.seen.filter(own).length };
+}
+export const rankIdeas = (ideas: Idea[]) => [...ideas].sort((a, b) => {
+  const x = askedBy(a), y = askedBy(b);
+  return IDEA_KINDS.indexOf(a.kind) - IDEA_KINDS.indexOf(b.kind) || y.users - x.users || y.messages - x.messages || y.owner - x.owner || Number(a.id.slice(1)) - Number(b.id.slice(1));
+});
 
 // ── Replay cases and the gate ───────────────────────────────────────────────
 
@@ -477,6 +563,31 @@ export function gradeCase(c: { want: Pick<ReplayCase["want"], "kind" | "foods" |
   }
   return bad;
 }
+/** What the right answer to this message holds, from the marks and the true talk.
+ *  A string says why that is not known. `before` is the card on screen. */
+export function wantOf(mid: string, talk: TrueTalk | undefined, lines: JudgedLine[], before: ServedItem[], items: ServedItem[]): Pick<ReplayCase["want"], "kind" | "foods" | "total"> | string {
+  const foods: ReplayCase["want"]["foods"] = lines.filter((l) => l.fault !== "extra" && l.true_low !== null && l.true_high !== null).map((l) => {
+    const t = talk?.foods.find((f) => f.mid === l.mid && f.food === l.food);
+    // The app's own name is a good second name, but not when it was the wrong food.
+    const wrong = l.fault === "identity";
+    return { names: [...new Set([l.food, t?.said, wrong ? null : l.app_name].filter((x): x is string => !!x))], low: l.true_low!, high: l.true_high!, ...(wrong && l.app_name ? { not: l.app_name } : {}) };
+  });
+  // On a fresh card, a food line that is only "extra" with no question behind it: the person
+  // named the food again in another message, and the truth stands there. Alone,
+  // this message still wants that food, so "no food logged" would be a false test.
+  if (!before.length && !foods.length && !talk?.right_reply && lines.length) {
+    for (const l of lines) {
+      const real = (talk?.foods ?? []).filter((f) => f.mid !== mid && f.in_final && f.kcal.low !== null && f.kcal.high !== null && !!l.app_name && sameFood(f.food, l.app_name));
+      if (real.length !== 1) return "its food was named again in another message, so its own true answer is not known";
+      foods.push({ names: [...new Set([real[0].food, real[0].said])], low: real[0].kcal.low!, high: real[0].kcal.high!, ...(nameKey(l.app_name!) === nameKey(real[0].food) ? {} : { not: l.app_name! }) });
+    }
+  }
+  // The whole card is graded only on a fresh card (on an open one the other lines are not this
+  // message's), and only when each of its lines has a mark: else a food with no true value is left out of the sum.
+  const marked = items.every((i) => lines.some((l) => l.app_name && fits(l.app_name, i.food_name)));
+  const total = !before.length && foods.length && marked ? { low: foods.reduce((a, f) => a + f.low, 0), high: foods.reduce((a, f) => a + f.high, 0) } : null;
+  return { kind: foods.length ? "log" : "reply", foods, total };
+}
 export interface ReplayRun { label: string; at: string; sha: string; repeat: number;
   /** A print of the food code that ran, changes that are not committed included. */
   code?: string;
@@ -526,9 +637,11 @@ export function gate(before: ReplayRun, after: ReplayRun, issue: string): { keep
 export type Stage = "truth" | "judge" | "cause" | "done";
 /** What a job of one step does now. `run`: its step is open. `wait`: the step
  *  before it is still open. `nothing`: no round, or its step is behind us. */
-export function turnOf(job: Stage, open: Stage | null): "run" | "wait" | "nothing" {
-  const order: Stage[] = ["truth", "judge", "cause"];
-  if (open === null) return job === "truth" ? "run" : "nothing";
+export type Job = "truth" | "judge" | "cause" | "ideas";
+export function turnOf(job: Job, open: Stage | null): "run" | "wait" | "nothing" {
+  const order: string[] = ["truth", "judge", "cause", "ideas"];
+  // Ideas come from finished rounds, so they never hold up the next one.
+  if (open === null) return job === "truth" || job === "ideas" ? "run" : "nothing";
   if (open === job) return "run";
   return order.indexOf(open) < order.indexOf(job) ? "wait" : "nothing";
 }
@@ -536,7 +649,7 @@ export function turnOf(job: Stage, open: Stage | null): "run" | "wait" | "nothin
 // ── The command line ────────────────────────────────────────────────────────
 
 /** Options that stand alone. Every other --option takes the word after it. */
-export const SWITCHES = new Set(["dry", "show"]);
+export const SWITCHES = new Set(["dry", "show", "all"]);
 /** The words that are neither an option nor the value of one. */
 export function plainWords(args: string[]): string[] {
   return args.filter((a, i) => !a.startsWith("--") && !(args[i - 1]?.startsWith("--") && !SWITCHES.has(args[i - 1].slice(2))));

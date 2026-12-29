@@ -1,6 +1,6 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import * as C from "./core.ts";
-import { again, parseEnv, rows, rpc } from "./store.ts";
+import { again, parseEnv, rows, rpc, runFor } from "./store.ts";
 
 const row = (id: string, user: string, at: string, text: string, open = false): C.TraceRow => ({ id: id.padEnd(8, "0") + "-x", user_id: user, created_at: at, input_text: text, card_open: open, answered_by: null, speed: "auto", status: "ok", meal_hint: null, served_text: "SECRET", served: { items: [{ food_name: "SECRET", kcal: 999 }] }, request: { local_date: "2026-12-20" }, steps: [] });
 const food = (o: Partial<C.TrueFood>): C.TrueFood => ({ mid: "a", said: "x", food: "Rice", brand: null, in_final: true, kind: "table", grams: { low: 100, best: 100, high: 100 }, per100: { kcal: 130 }, kcal: { low: 120, best: 130, high: 135 }, sources: [{ url: "u", says: "s" }], sure: "high", ...o });
@@ -306,4 +306,77 @@ Deno.test("issues: a rare fault needs more clean messages before its issue close
   Object.assign(list[0], { state: "watching", fixed_at: "2026-12-21T00:00:00Z", clean_needed: 810 });
   assertEquals(C.watchFixed(list, Array(809).fill("2026-12-22T00:00:00Z"), "r2"), []);
   assertEquals(C.watchFixed(list, ["2026-12-22T00:00:00Z"], "r3"), ["I1"]);
+});
+Deno.test("case: a food that a later message names again is still wanted by the first one", () => {
+  const later = food({ mid: "m2", said: "Amorra brownie", food: "Amorra brownie (one serving)", kcal: { low: 137, best: 200, high: 387 } });
+  const extra = line({ food: "Amira brownie (double)", app_name: "Amira brownie", app_kcal: 330, true_low: null, true_high: null, fault: "extra", verdict: "wrong" });
+  const items = [{ food_name: "Amira brownie", kcal: 330 }];
+  const want = C.wantOf("m1", talk([later]), [extra], [], items);
+  assert(typeof want !== "string");
+  assertEquals([want.kind, want.foods[0].low, want.foods[0].not], ["log", 137, "Amira brownie"]);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items: [{ food_name: "Amorra brownie", kcal: 330 }] }), []);
+  assertEquals(C.gradeCase({ want }, { kind: "log", items }).length, 1);
+  // Not one clear food: no case, and not a false "no food logged".
+  assertEquals(typeof C.wantOf("m1", talk([]), [extra], [], items), "string");
+  assertEquals(typeof C.wantOf("m1", talk([later, { ...later, mid: "m3" }]), [extra], [], items), "string");
+  // A question that was logged as food still wants a reply, and an open card is read by an agent.
+  assertEquals(C.wantOf("m1", { ...talk([later]), right_reply: "Say the calories." }, [extra], [], items), { kind: "reply", foods: [], total: null });
+  assertEquals(C.wantOf("m1", talk([later]), [extra], items, items), { kind: "reply", foods: [], total: null });
+});
+Deno.test("case: the whole card has a true sum only when every line of it has a mark", () => {
+  const rice = line({ food: "White rice, cooked", app_name: "cooked rice", true_low: 140, true_high: 350 });
+  const total = (names: string[], lines = [rice]) => { const w = C.wantOf("m1", talk([]), lines, [], names.map((food_name) => ({ food_name, kcal: 200 }))); return typeof w === "string" ? w : w.total; };
+  assertEquals(total(["cooked rice"]), { low: 140, high: 350 });
+  assertEquals(total(["Lentil soup", "cooked rice"]), null);
+  // A food that the app lost has a mark, so the sum is known.
+  assertEquals(total(["cooked rice"], [rice, line({ food: "Dal", app_name: null, app_kcal: null, true_low: 100, true_high: 150, fault: "missing" })]), { low: 240, high: 500 });
+});
+Deno.test("commands: one that hangs is stopped, also when its child keeps the pipe", async () => {
+  const at = Date.now();
+  assertEquals((await runFor(300, ".", "sh", "-c", "sleep 4 & sleep 4")).code, 124);
+  assert(Date.now() - at < 2500);
+  assertEquals(await runFor(5000, ".", "sh", "-c", "echo hi; exit 3"), { code: 3, out: "hi\n", err: "" });
+});
+Deno.test("issues: what a cause could not see is kept, half an answer is not", () => {
+  const list: C.Issue[] = [], at = new Map([["m1", "2026-12-20T10:00:00Z"], ["m2", "2026-12-20T11:00:00Z"]]);
+  C.mergeIssues(list, [cause({ blind: { missing: "why the label was dropped", log: "the reason, in the find_label step" } }), cause({ mid: "m2", blind: { missing: "x", log: "" } })], "r1", at);
+  assertEquals(list[0].seen.map((s) => s.blind?.log), ["the reason, in the find_label step", undefined]);
+});
+Deno.test("issues: one with two causes is split, and its cases follow", () => {
+  const list: C.Issue[] = [], mids = ["m1", "m2", "m3"], at = new Map(mids.map((x, i) => [x, `2026-12-2${i}T10:00:00Z`]));
+  C.mergeIssues(list, mids.map((mid) => cause({ mid })), "r1", at);
+  list[0].tries.push({ at: "", what: "typo search", result: "STOP", kept: false });
+  const cases = mids.map((mid) => ({ mid, issues: ["I1", "I7"] }));
+  const part = (title: string, m: string[]) => ({ title, where: "w", cause: "c", fix_idea: "f", mids: m });
+  let said = ""; try { C.splitIssue(list, cases, "I1", [part("A", ["zz"])]); } catch (e) { said = (e as Error).message; }
+  assert(said.includes("zz")); assertEquals(list.length, 1);
+  assertEquals(C.splitIssue(list, cases, "I1", [part("A", ["m1", "m2"]), part("B", ["m2"])]), ["I2", "I3"]);
+  assertEquals(cases.map((c) => c.issues), [["I7", "I2"], ["I7", "I2", "I3"], ["I1", "I7"]]);
+  assertEquals([list[0].state, list[0].seen.length, list[1].last_seen, list[1].tries.length], ["open", 1, "2026-12-21T10:00:00Z", 1]);
+  C.splitIssue(list, cases, "I1", [part("C", ["m3"])]);
+  assertEquals([list[0].state, C.rankIssues(list).map((i) => i.id)], ["closed", ["I2", "I4", "I3"]]);
+});
+const idea = (o: Partial<C.IdeaRow>): C.IdeaRow => ({ idea: "new", kind: "want", title: "Calories left today", need: "n", what: "w", today: "t", proof: "p", measure: "m", sure: "high", mids: ["m1"], ...o });
+Deno.test("ideas: code counts who asked, and the owner's own messages stand apart", () => {
+  const who = new Map([["m1", "P1-owner"], ["m2", "P2"], ["m3", "P2"], ["m4", "P3"]]), list: C.Idea[] = [];
+  assertEquals(C.mergeIdeas(list, [idea({})], who, [], "t").fresh, ["N1"]);
+  // The same idea again, by its id or by its title, is one idea.
+  assertEquals(C.mergeIdeas(list, [idea({ idea: "N1", mids: ["m2", "m3"] }), idea({ title: "calories left, today", mids: ["m4", "m2"] })], who, [], "t"), { fresh: [], again: ["N1"], refused: [] });
+  assertEquals(C.askedBy(list[0]), { users: 2, messages: 3, owner: 1 });
+});
+Deno.test("ideas: no proof, a message that is not there, or too many are refused", () => {
+  const who = new Map([["m1", "P1"]]), issues = [{ id: "I1", seen: [{ mid: "m1", round: "r", at: "", food: null, proof: "" }] }], list: C.Idea[] = [];
+  const bad = [idea({ proof: " " }), idea({ mids: ["zz"] }), idea({ mids: [] }), idea({ idea: "N9" }), idea({ kind: "x" as C.IdeaKind }), idea({ measure: "" }), idea({ kind: "log", mids: [], issues: ["I9"] })];
+  assertEquals([C.mergeIdeas(list, bad, who, issues, "t").refused.length, list.length], [bad.length, 0]);
+  // An issue is proof for a log, and a free idea needs no message. But only a few free ones.
+  C.mergeIdeas(list, [idea({ kind: "log", mids: [], issues: ["I1"] }), ...["a", "b", "c", "d", "e"].map((x) => idea({ kind: "app", title: `idea ${x}${x}${x}`, mids: [] }))], who, issues, "t");
+  assertEquals([list.filter((i) => i.kind === "log")[0].seen.length, list.filter((i) => i.kind === "app").length], [1, C.IDEA_CAP.app]);
+});
+Deno.test("jobs: ideas wait for an open round and never hold up the next one", () => {
+  assertEquals([C.turnOf("ideas", "cause"), C.turnOf("ideas", null), C.turnOf("truth", null)], ["wait", "run", "run"]);
+});
+Deno.test("pull: the last message of a round does not come again in the next one", () => {
+  // A round ends on the millisecond, the database keeps microseconds: "after .257" gives .257714 again.
+  const last = row("a", "P1", "2026-12-23T15:25:20.257714+00:00", "x"), fresh = row("b", "P1", "2026-12-23T15:26:00.1+00:00", "y");
+  assertEquals(C.notPulled([last, fresh], [last]).map((r) => r.id), [fresh.id]);
 });
