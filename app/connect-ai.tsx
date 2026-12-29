@@ -116,8 +116,9 @@ export default function ConnectAiScreen() {
   // Where each app opens, and why: lib/aiConnect.ts openUrl (tested).
   const openApp = () => {
     track('ai_connect_app_opened', { app });
-    // Only once it really opened: the best sign this app has that they
-    // connected, so the dashboard's "Connect your AI" reminder goes away.
+    // Only once it really opened. That does not prove they connected, but this
+    // app gets no sign of that, so the dashboard's "Connect your AI" reminder
+    // goes away here. Profile still opens this screen.
     Linking.openURL(openUrl(app))
       .then(() => {
         setOpened(true);

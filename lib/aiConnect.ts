@@ -101,7 +101,9 @@ export const APP_URL: Record<AiApp, string> = {
  * #no_universal_links, so iOS stays in Safari. The setup is seen to work on
  * the websites; nobody has checked it inside the two phone apps yet.
  *
- * Muse is only a chat, so its own app may take the link.
+ * Muse is only a chat, so its own app may take the link: muse.ai lists /chat
+ * as an app link (checked 2026-12-29). In a browser with no sign-in, /chat
+ * goes to the muse.ai front page.
  */
 export function openUrl(app: AiApp): string {
   return app === 'muse' ? APP_URL.muse : `${APP_URL[app]}#no_universal_links`;
