@@ -616,6 +616,8 @@ interface BuildCtx {
   defaultMeal: MealType;
   tier: ParseTier;
   timeZone?: string | null;
+  /** A photo message: the weight seen in the photo beats a row's piece size. */
+  photo?: boolean;
   /** Their message, for the origin of a line with numbers of theirs. */
   text?: string;
   /** Every food of this message and card, by name. */
@@ -690,7 +692,7 @@ function buildFromFact(line: FactLine, refs: Refs, ctx: BuildCtx): { items: Pars
     if (ref?.kind !== "catalog") return { error: `"${line.name}": ${line.ref} is not a catalog row.` };
     const row = ref.row;
     const one = mass === null ? gramsPerUnit(line.unit, row) : null;
-    const grams = mass ?? (one ? Math.min(line.quantity * one.grams, 5000) : null) ?? line.grams;
+    const grams = mass ?? (ctx.photo ? line.grams : null) ?? (one ? Math.min(line.quantity * one.grams, 5000) : null) ?? line.grams;
     if (!grams) return { error: `"${line.name}": give grams, the weight of the whole line.` };
     const k = grams / 100;
     const said = memoryKey(line.name) !== memoryKey(row.name) ? { said_name: line.name } : {};
@@ -883,6 +885,11 @@ export function checkLines(
       if (other) {
         out.push(`They said "${flat(ctx.text).slice(0, 120)}", and the row is "${it.food_name}": ${other}. Is it the same product and the same version? If it is, send it the same. If not, take the right row, look it up if the mode allows, or estimate.`);
       }
+    }
+    // Pure fat is 9 kcal a gram. Over that, a fact per 100 g was most likely sent as per piece.
+    if (it.grams > 0 && it.kcal > 9.5 * it.grams && it.kcal > 20 && it.origin !== "user_typed" && !ctx.typed?.has(it)) {
+      out.push(`${name}: ${Math.round(it.kcal)} kcal in ${Math.round(it.grams)} g, and no food has that much. Was the fact for 100 g, and not for one piece? Correct it.`);
+      continue;
     }
     const odd = implausibleLine(it);
     if (odd) out.push(`${name}: ${odd}. Check the amount and the fact.`);
@@ -1174,7 +1181,9 @@ export const PHOTO_RULE =
   "- They know what they ate, the camera does not. Their note decides WHAT each food is: when it names a food the photo shows too, " +
   "make one line, with the name, brand and cooking of the note. An amount in the note replaces the photo's.\n" +
   "- The photo decides HOW MUCH where the note gives no amount: put its weight in grams and leave amount_assumed false. With a " +
-  "count, quantity and unit are the count.\n" +
+  "count, quantity and unit are the count, and grams the photo's weight.\n" +
+  "- Oil, ghee or butter that the note gives an amount for is a line of its own. The foods cooked in it are then counted without it.\n" +
+  "- When the note says they ate only a part (\"half\"), quantity and grams of every line, the oil too, are that part of what was served.\n" +
   "- Every food once. A food only in the photo is a line too. Leave out what the note says they did not eat.\n" +
   "- A printed panel is the food's own label: source user_typed, per \"100g\" for a panel per 100 g or 100 ml, per \"piece\" with " +
   "piece_grams for a panel per serving. Copy its numbers. With no panel on the line, the usual rules for numbers hold.\n" +
@@ -1467,7 +1476,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       for (const raw of rawParts) {
         const line = readFactLine(raw);
         if ("error" in line) return { error: line.error };
-        const built = buildLines(line, ctx.refs, { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text, names });
+        const built = buildLines(line, ctx.refs, { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, photo: !!input.photo, text: input.text, names });
         if ("error" in built) return { error: built.error };
         const it = built.items[0];
         if (!it || !(it.grams > 0)) return { error: `"${line.name}": a part needs its weight in grams.` };
@@ -1500,7 +1509,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const nameOf = (raw: unknown) => (raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string" ? [(raw as { name: string }).name] : []);
     const newNames = uses.flatMap((x) => [...nameOf(x.input), ...(linesProblem(x.input.lines) ? [] : linesOf(x.input.lines).flatMap(nameOf))]);
     const names = [...card.map((c) => c.food_name), ...newNames];
-    const build = { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, text: input.text, names };
+    const build = { defaultMeal: input.defaultMeal, tier, timeZone: input.timeZone, photo: !!input.photo, text: input.text, names };
 
     // A save card.
     const save = uses.find((x) => x.name === SAVE_CARD_AS_MEAL_TOOL_LATER.name || x.name === CREATE_CUSTOM_MEAL_TOOL.name || x.name === CREATE_CUSTOM_FOOD_TOOL.name);

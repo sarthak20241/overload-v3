@@ -1421,3 +1421,27 @@ Deno.test("a photo: a long line keeps its printed panel", async () => {
   await runFoodOne(input({ photo: { note: "", read: [long] } }), deps(m));
   assertStringIncludes(openingOf(m.bodies[0]), "5 g carbs, 2 g fat.");
 });
+
+// Seen on a real photo (2026-12-29): the read said 2 pieces, 160 g, and the row's "piece" made it 192 g.
+Deno.test("a photo's weight wins over the piece size of a catalog row; typed words keep the row's piece", () => {
+  const refs = new Refs();
+  const id = refs.catalog(row({ name: "Fried chicken", kcal: 300, servings: [{ label: "piece", grams: 96, is_default: true }] }));
+  const line = readFactLine(est({ name: "Fried chicken", quantity: 2, unit: "piece", grams: 160, source: "catalog", ref: id, per: null, kcal: null }));
+  if ("error" in line) throw new Error(line.error);
+  const gramsOf = (photo: boolean) => {
+    const b = buildLines(line, refs, { defaultMeal: "lunch", tier: "fast", photo });
+    if ("error" in b) throw new Error(b.error);
+    return [b.items[0].grams, b.items[0].kcal];
+  };
+  assertEquals(gramsOf(true), [160, 480]);
+  assertEquals(gramsOf(false), [192, 576]);
+});
+
+// Seen on a real photo (2026-12-29): a fact per 100 g sent as per piece made 18 g of olives 403 kcal.
+Deno.test("more calories than pure fat of that weight go back to the model", () => {
+  const olives = (over: Partial<ParsedItem>) => checkLines([cardItem({ food_name: "Black olives", quantity: 3.5, grams: 18, ...over })], { text: "olives", pieces: [], checkPieces: false }).join(" ");
+  assertMatch(olives({ kcal: 403, protein_g: 3, carb_g: 21, fat_g: 37 }), /no food has that much/);
+  assertFalse(/no food has/.test(olives({ kcal: 25, protein_g: 0.2, carb_g: 1.1, fat_g: 2.2 })));
+  // Oil is the top, and it is fine.
+  assertFalse(/no food has/.test(olives({ food_name: "Olive oil", kcal: 162, protein_g: 0, carb_g: 0, fat_g: 18 })));
+});
