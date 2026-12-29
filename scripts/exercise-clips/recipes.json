@@ -4640,11 +4640,11 @@
  "30ae4d63-0c27-4b63-be8b-1a8f3d3beb2d": {
   "name": "Barbell Shrug Behind The Back",
   "style": "gen",
-  "src": "gen/pairs/p-behind-shrug_palms-in-press.mp4",
+  "src": "gen/pairs/p-behind-shrug-front_smith-behind-shrug.mp4",
   "side": "L",
   "env": {
-   "T0": "14",
-   "T1": "49",
+   "T0": "38",
+   "T1": "77",
    "EASE": "0.4",
    "CYCLES": "3"
   }
@@ -4765,6 +4765,114 @@
   "env": {
    "T0": "20",
    "T1": "102",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "83ae83fa-8b2f-4491-b7b7-efcea059202c": {
+  "name": "Barbell Side Split Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-side-split-squat_upright-row-bands.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "164",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "23571099-d1d9-4f23-aa33-8ec51f253858": {
+  "name": "Upright Row - With Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_upright-row-bands.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "86",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2b965127-431a-4076-af44-525e71bf5040": {
+  "name": "Smith Machine Behind the Back Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-behind-shrug-front_smith-behind-shrug.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "77",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6ea76696-6349-4385-a88b-170caba5a342": {
+  "name": "Push Press - Behind the Neck",
+  "style": "gen",
+  "src": "gen/pairs/p-push-press-behind-neck_snatch-pull.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "392fd89f-3224-435f-8452-d72b76ac89a2": {
+  "name": "Snatch Pull",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_snatch-pull.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "126",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1d3af90a-e20f-4d85-9ca3-2497742718f8": {
+  "name": "Clean Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-clean-deadlift_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "103",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "82ce519a-5fc9-4f03-96d3-b9f9e0cc56f7": {
+  "name": "Kneeling Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-clean-deadlift_kneeling-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "97",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d0fb3982-dcb0-457b-a4b9-9f0655518429": {
+  "name": "Butt-Ups",
+  "style": "gen",
+  "src": "gen/pairs/p-butt-ups_bench-rollout.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "120",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "738f2904-173a-417c-a5aa-a3a0a5e87b4c": {
+  "name": "Barbell Rollout from Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-butt-ups_bench-rollout.mp4",
+  "side": "R",
+  "env": {
+   "T0": "153",
+   "T1": "226",
    "EASE": "0.4",
    "CYCLES": "3"
   }
