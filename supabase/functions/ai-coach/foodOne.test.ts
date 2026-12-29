@@ -1360,3 +1360,88 @@ Deno.test("a nutrient or a verb of the message is not a food with no line", () =
   // A real food is still asked about, protein powder too.
   assertMatch(checkLines([bar], { text: "latte and 20 g protein powder", pieces: [{ piece: "20 g protein powder", found: true }], checkPieces: true }).join(" "), /No line for/);
 });
+
+// ── A photo message ──────────────────────────────────────────────────────────
+
+const PHOTO = {
+  note: "Yogabar high protein oats, no banana",
+  read: ["oats porridge (~150 g)", "banana (~90 g)", "Epigamia yogurt (~85 g). Per 100 g: 75 kcal, 9 g protein."],
+};
+
+Deno.test("a photo: the read and the note go in apart, with the photo rule; a typed message has neither", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]);
+  await runFoodOne(input({ text: "Yogabar oats. From my photo: oats porridge (~150 g)", photo: PHOTO }), deps(m));
+  const said = openingOf(m.bodies[0]);
+  assertStringIncludes(said, "photo_read:\n- oats porridge (~150 g)");
+  assertStringIncludes(said, "Their note:\nYogabar high protein oats, no banana");
+  assertFalse(said.includes("From my photo"));
+
+  const typed = scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]);
+  await runFoodOne(input(), deps(typed));
+  assertFalse(openingOf(typed.bodies[0]).includes("photo_read"));
+  // The cached prompt is the same for both.
+  assertEquals(m.bodies[0].system, typed.bodies[0].system);
+});
+
+Deno.test("a photo: the catalog is searched for the foods, not for the printed panel", async () => {
+  const asked: string[] = [];
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]);
+  await runFoodOne(input({ text: "x", photo: PHOTO }), deps(m, { searchText: (p) => { asked.push(p); return Promise.resolve([]); } }));
+  assert(asked.includes("oats porridge"), asked.join("|"));
+  assert(asked.includes("epigamia yogurt"), asked.join("|"));
+  assertFalse(asked.some((p) => /kcal|per 100|protein$/.test(p)), asked.join("|"));
+});
+
+Deno.test("a photo beside a card: its food is a new line, and the card's lines stay", async () => {
+  const m = scripted([[{ name: "add_lines", input: { lines: [est({ name: "Banana", quantity: 90, grams: 90, kcal: 89, protein_g: 1.1, carb_g: 23, fat_g: 0.3 })] } }]]);
+  const items = logged(await runFoodOne(withCard([cardItem()], { text: "banana (~90 g)", photo: { note: "", read: ["banana (~90 g)"] } }), deps(m)));
+  assertEquals(items.map((i) => [i.food_name, i.grams]), [["Roti", 80], ["Banana", 90]]);
+});
+
+Deno.test("a photo's printed panel: the label's numbers, multiplied by code", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Epigamia yogurt", quantity: 85, grams: 85, source: "user_typed", kcal: 75, protein_g: 9, carb_g: 5, fat_g: 2 })] } }]]);
+  const [it] = logged(await runFoodOne(input({ text: "Epigamia yogurt (~85 g). Per 100 g: 75 kcal, 9 g protein, 5 g carbs, 2 g fat.", photo: { note: "", read: ["Epigamia yogurt (~85 g). Per 100 g: 75 kcal, 9 g protein, 5 g carbs, 2 g fat."] } }), deps(m)));
+  assertEquals([it.kcal, it.protein_g, it.source], [63.8, 7.7, "manual"]);
+  // No question about the panel's numbers: one call.
+  assertEquals(m.calls(), 1);
+});
+
+Deno.test("a photo: a question instead of the meal goes back to the model once", async () => {
+  const m = scripted([[{ name: "ask_user", input: { question: "How much oats?" } }], [{ name: "log_meal", input: { lines: [est({})] } }]]);
+  assertEquals(logged(await runFoodOne(input({ photo: PHOTO }), deps(m))).length, 1);
+  assertEquals(m.calls(), 2);
+  // A typed message may still ask.
+  const typed = scripted([[{ name: "ask_user", input: { question: "Which one?" } }]]);
+  assertEquals((await runFoodOne(input(), deps(typed))).kind, "reply");
+});
+
+Deno.test("a photo: a long line keeps its printed panel", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [est({})] } }]]);
+  const long = `${"Very long product name ".repeat(14)}(~85 g). Per 100 g: 75 kcal, 9 g protein, 5 g carbs, 2 g fat.`;
+  await runFoodOne(input({ photo: { note: "", read: [long] } }), deps(m));
+  assertStringIncludes(openingOf(m.bodies[0]), "5 g carbs, 2 g fat.");
+});
+
+// Seen on a real photo (2026-12-29): the read said 2 pieces, 160 g, and the row's "piece" made it 192 g.
+Deno.test("a photo's weight wins over the piece size of a catalog row; typed words keep the row's piece", () => {
+  const refs = new Refs();
+  const id = refs.catalog(row({ name: "Fried chicken", kcal: 300, servings: [{ label: "piece", grams: 96, is_default: true }] }));
+  const line = readFactLine(est({ name: "Fried chicken", quantity: 2, unit: "piece", grams: 160, source: "catalog", ref: id, per: null, kcal: null }));
+  if ("error" in line) throw new Error(line.error);
+  const gramsOf = (photo: boolean) => {
+    const b = buildLines(line, refs, { defaultMeal: "lunch", tier: "fast", photo });
+    if ("error" in b) throw new Error(b.error);
+    return [b.items[0].grams, b.items[0].kcal];
+  };
+  assertEquals(gramsOf(true), [160, 480]);
+  assertEquals(gramsOf(false), [192, 576]);
+});
+
+// Seen on a real photo (2026-12-29): a fact per 100 g sent as per piece made 18 g of olives 403 kcal.
+Deno.test("more calories than pure fat of that weight go back to the model", () => {
+  const olives = (over: Partial<ParsedItem>) => checkLines([cardItem({ food_name: "Black olives", quantity: 3.5, grams: 18, ...over })], { text: "olives", pieces: [], checkPieces: false }).join(" ");
+  assertMatch(olives({ kcal: 403, protein_g: 3, carb_g: 21, fat_g: 37 }), /no food has that much/);
+  assertFalse(/no food has/.test(olives({ kcal: 25, protein_g: 0.2, carb_g: 1.1, fat_g: 2.2 })));
+  // Oil is the top, and it is fine.
+  assertFalse(/no food has/.test(olives({ food_name: "Olive oil", kcal: 162, protein_g: 0, carb_g: 0, fat_g: 18 })));
+});

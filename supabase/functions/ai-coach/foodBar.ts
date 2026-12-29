@@ -1154,6 +1154,11 @@ export async function runLaterMessage(args: {
  *  the same cap. */
 export const ONE_AGENT_CALL_MS = 15000;
 
+/** The one agent's time limit for a photo, over FOOD_ONE_TOTAL_MS. The vision
+ *  read (30 s at most) runs before it and the parse may run after it, all in
+ *  the 150 s a request has before its first byte. */
+const PHOTO_ONE_TOTAL_MS = 40_000;
+
 /**
  * The message answered by the one agent (foodOne.ts): context from code, one
  * model with tools, code does the arithmetic. Null when the run failed or
@@ -1175,6 +1180,8 @@ export async function runOneMessage(args: {
   /** The person's memory rows (index.ts sharedMemoryEntries). Absent: memory is off. */
   memory?: () => Promise<{ entries: MemoryEntry[]; timeZone?: string | null }>;
   byOrigin?: boolean;
+  /** A photo message: the vision read and the note, apart (foodPhoto.ts forParse). */
+  photo?: { note: string; read: string[] } | null;
   /** The catalog text search for one piece of the message. */
   searchText: (piece: string) => Promise<CandidateFood[]>;
   /** The parser's deps, for the full catalog search and the label lookup. */
@@ -1229,6 +1236,7 @@ export async function runOneMessage(args: {
         cardItems: cardOpen ? args.card!.previousItems.map(previousAsParsedItem) : null,
         threadIndex: thread?.index ?? null,
         answering: args.pendingMeal ? { text: args.pendingMeal.text, question: args.pendingMeal.question } : null,
+        photo: args.photo ?? null,
       },
       {
         model: env().parseModel,
@@ -1252,7 +1260,7 @@ export async function runOneMessage(args: {
                 args.logUsage({
                   pipeline: "food_one_find_label", provider: "anthropic", model: env().parseModel,
                   input_tokens: r.usage.input_tokens, output_tokens: r.usage.output_tokens, latency_ms: Date.now() - c0,
-                  metadata: { user_id: args.userId, found: !!r.label, ...(fb ? { request_id: fb.requestId } : {}) },
+                  metadata: { user_id: args.userId, found: !!r.label, ...(r.usage.web_search_requests ? { web_search_requests: r.usage.web_search_requests } : {}), ...(fb ? { request_id: fb.requestId } : {}) },
                 });
               }
               if (r?.usage.exa_usd) {
@@ -1282,6 +1290,8 @@ export async function runOneMessage(args: {
         ...(args.app ? { app: { topics: args.app.topics.map((t) => ({ id: t.id, about: t.about })), read: args.app.read } } : {}),
         ...(args.coach ? { coach: args.coach } : {}),
         canSave: args.supportsCreate,
+        // A packet in a photo may get a second, slower web look.
+        ...(args.photo ? { totalMs: PHOTO_ONE_TOTAL_MS } : {}),
         onStatus: args.onStatus,
         log: (m) => console.log(m),
       },
