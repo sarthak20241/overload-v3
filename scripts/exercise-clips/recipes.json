@@ -5668,5 +5668,149 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "10eaded0-1042-48e7-8d76-a9aca2a4953f": {
+  "name": "Front Raise And Pullover",
+  "style": "gen",
+  "src": "gen/pairs/p-front-raise-pullover_high-pulley-lying-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "40",
+   "T1": "230",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "9063e331-7ebe-4b02-ba72-109b352daae5": {
+  "name": "Lying Close-Grip Bar Curl On High Pulley",
+  "style": "gen",
+  "src": "gen/pairs/p-press-sit-up_high-pulley-lying-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "182",
+   "T1": "237",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f659267f-9ef8-4023-90da-86a6f8780151": {
+  "name": "Press Sit-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-press-sit-up_high-pulley-lying-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "88",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "dd619164-d7b0-4c12-abb9-2ee769b59557": {
+  "name": "Reverse Flyes With External Rotation",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-flyes-rotation_one-arm-pronated-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5f4b1f4b-3de5-4641-8a87-8e3ba6f9c675": {
+  "name": "Good Morning off Pins",
+  "style": "gen",
+  "src": "gen/pairs/p-good-morning-off-pins_sled-overhead-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7c003ca6-8e86-422f-9950-ae282a66ac2c": {
+  "name": "Sled Overhead Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-good-morning-off-pins_sled-overhead-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "44",
+   "T1": "94",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b4e1446b-3001-4a9e-830c-fef0a58ec619": {
+  "name": "Sled Reverse Flye",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-reverse-flye_rickshaw-deadlift.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "55",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e7edab18-c72e-4cb1-9041-edba92adf0b3": {
+  "name": "Rickshaw Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-reverse-flye_rickshaw-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "80",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c8c30fb6-85d1-4e5c-811e-dc6ce812a49a": {
+  "name": "Squat with Chains",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-chains_gironda-chins.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e6b91ca8-a0b2-473e-8a4f-0fba9cc0ab52": {
+  "name": "Gironda Sternum Chins",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-chains_gironda-chins.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "73",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f7af04b2-a196-4814-b7db-aa1979337362": {
+  "name": "Floor Press with Chains",
+  "style": "gen",
+  "src": "gen/pairs/p-floor-press-chains_one-arm-supinated-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "908f8f6a-80ae-4fce-92bf-8fcdc5f220ad": {
+  "name": "One Arm Supinated Dumbbell Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-floor-press-chains_one-arm-supinated-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "60",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
