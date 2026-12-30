@@ -2084,9 +2084,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     // From here on, the lines as the person gets them: a check on the numbers
     // before that step spoke of 450 kcal over a card of 225.
     const built = items;
-    // A line of the card that nobody touched stays the same object: checkLines
-    // asks by it if the line is still there.
-    items = settled(built).map((it, i) => (card.includes(built[i]) ? built[i] : it));
+    items = settled(built);
     const final = new Map(built.map((it, i) => [it, items[i]]));
     const now = (l: Iterable<ParsedItem>) => [...l].map((it) => final.get(it) ?? it);
     touched = now(touched);
