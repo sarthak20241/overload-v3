@@ -161,6 +161,9 @@ export function entryTrust(
   byOrigin = false,
 ): number {
   if (byOrigin) return entryOriginTrust(e);
+  // A guess copied by an old app says "manual". It is still our guess: ranked as
+  // the user's own numbers it would beat the label that corrected it.
+  if (e.origin === "guess" && (e.source === "manual" || e.logged_via === "manual")) return RANK.fast;
   if (e.source === "manual" || e.logged_via === "manual") return 4;
   return RANK[entryLevel(e)];
 }
