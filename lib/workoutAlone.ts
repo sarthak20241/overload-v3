@@ -93,7 +93,8 @@ export function runAlone(action: CardAction, now: CardInput, w: WorkoutHands) {
   switch (action.kind) {
     case 'log': {
       const numbers = now.inputs ?? seedInputs(ex, now.units.lift);
-      const { session: next, set, restSeconds } = logDueSet(session, { ...numbers, reps: String(action.value) }, { warmup: now.warmup });
+      const atSeconds = now.pausedElapsed ?? Math.max(0, Math.round(action.at - now.startMs / 1000));
+      const { session: next, set, restSeconds } = logDueSet(session, { ...numbers, reps: String(action.value) }, { warmup: now.warmup, atSeconds });
       apply(next);
       workoutCardStore.setRest((restSeconds ?? 0) > 0 ? { startMs: action.at * 1000, seconds: restSeconds!, group: ex.supersetGroup ?? null } : null);
       track('set_logged', {
