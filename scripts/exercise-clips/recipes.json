@@ -6185,5 +6185,106 @@
    "CYCLES": "3",
    "EVEN": "1"
   }
+ },
+ "461f278b-ac21-4d98-86e2-4824a7682a64": {
+  "name": "Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-clean_kb-dead-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "84-95"
+  }
+ },
+ "f3f8b31d-f9d0-4626-bfaa-5317ead0f209": {
+  "name": "Kettlebell Dead Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-clean_kb-dead-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "50-104"
+  }
+ },
+ "8774d3f5-8daa-4657-9a30-b0b8818a5131": {
+  "name": "Hang Clean - Below the Knees",
+  "style": "gen",
+  "src": "gen/pairs/p-hang-clean-below-knees_kb-hang-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "70",
+   "T1": "128",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7a02d71d-a415-4d83-9f9a-b0914f28dba4": {
+  "name": "Kettlebell Hang Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-hang-clean-below-knees_kb-hang-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "50-75"
+  }
+ },
+ "9ff08462-598d-4c4e-bbe3-cfd2e8460f4c": {
+  "name": "Reverse Band Sumo Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-sumo_power-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "116",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "bb3cc844-e5d0-408b-bbaf-b957493a4f39": {
+  "name": "Power Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-sumo_power-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "41-90"
+  }
+ },
+ "4f5b10da-d068-4481-b07d-59c4981ec3ac": {
+  "name": "Single-Arm Linear Jammer",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-jammer_db-lying-supination.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "44-76"
+  }
+ },
+ "7249b53f-c77f-4f7c-a081-502ac789d993": {
+  "name": "Dumbbell Lying Supination",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-jammer_db-lying-supination.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
