@@ -2415,7 +2415,7 @@ function ChatScreen({
     setSchedules((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: true } : e)));
     const tz = deviceTimeZone();
     const { suggestion, error } = tz
-      ? await requestPlanChange(tz, planChangesForRequest(entry.schedule))
+      ? await requestPlanChange(supabase, userId, tz, planChangesForRequest(entry.schedule))
       : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
     // Only a pick the server saved goes to the dashboard: an unsaved one could
     // be replaced by the next read. Without it, Home picks it up on its next open.
@@ -2424,14 +2424,14 @@ function ChatScreen({
       writeCache('todayPick', userId!, { row: suggestion! });
       announceTodayPick(suggestion!);
     }
-    // A failure wrote nothing, so the card can be tapped again.
+    // After an error the card can be tapped again: it sets the same days to the same thing.
     if (error) schedulingRef.current.delete(cardId);
     track('drona_schedule_applied', { days: entry.schedule.changes.length, ok: !error });
     setSchedules((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: false, result: { error, pickShown } } : e)));
     if (!error) {
       setMessages((prev) => withCardDone(prev, cardId, 'done', { schedule: entry.schedule, today: entry.today, result: { error: null, pickShown } }));
     }
-  }, [schedules, userId]);
+  }, [schedules, supabase, userId]);
 
   // Apply a day's own workout: saved for that day only, never into the routine.
   const dayPlanningRef = useRef<Set<string>>(new Set());
@@ -2443,7 +2443,7 @@ function ChatScreen({
     setDayPlans((prev) => prev.map((e) => (e.id === cardId ? { ...e, busy: true } : e)));
     const tz = deviceTimeZone();
     const { suggestion, error } = tz
-      ? await requestPlanChange(tz, [dayWorkoutChange(entry.plan)])
+      ? await requestPlanChange(supabase, userId, tz, [dayWorkoutChange(entry.plan)])
       : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
     // The plan row is saved even when today's pick could not be: tell the
     // dashboard to read today's plan again either way, so the card shows it now.
@@ -2461,7 +2461,7 @@ function ChatScreen({
     if (!error) {
       setMessages((prev) => withCardDone(prev, cardId, 'done', { plan: entry.plan, today: entry.today, result: { error: null, pickShown: isToday ? true : pickShown } }));
     }
-  }, [dayPlans, userId]);
+  }, [dayPlans, supabase, userId]);
 
   // Save a session done elsewhere: queued exactly like a finished workout, so
   // History, stats and the TODAY rotation see it the same way.

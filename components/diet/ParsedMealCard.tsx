@@ -105,7 +105,6 @@ interface Props {
   mealType?: MealType;                       // currently selected section (review)
   message?: string | null;
   adding?: boolean;                          // Add in flight (review)
-  saved?: boolean;                           // this parse was saved as a meal/recipe
   onMealTypeChange?: (m: MealType) => void;
   /** Multi-section meal only ("eggs for breakfast, dal at lunch"): move every
    *  line of one group to another section. The single-section card keeps the
@@ -134,7 +133,6 @@ interface Props {
   /** Swap a line to the k-th variant the user also logs (lib/variantSwap). */
   onSwapItem?: (index: number, option: number) => void;
   onAdd?: () => void;
-  onSave?: () => void;                        // save this parse as a meal/recipe
   onRetry?: () => void;
   onDismiss?: () => void;
   /** Put the user's own words back in the food box to edit and resend. The
@@ -227,9 +225,9 @@ export function provenance(source: ParsedMealItem['source']): string | null {
 }
 
 export function ParsedMealCard({
-  state, streamingRows, rawText, maxHeight, hardMaxHeight, meal, mealType, message, adding, saved, notice, proposalLabel,
+  state, streamingRows, rawText, maxHeight, hardMaxHeight, meal, mealType, message, adding, notice, proposalLabel,
   checkingIndex, onCheckItem,
-  onMealTypeChange, onMoveGroup, onAcceptProposal, onDismissNotice, replyAction, onEditItem, onRemoveItem, onSwapItem, onAdd, onSave, onRetry, onDismiss, onEditWords,
+  onMealTypeChange, onMoveGroup, onAcceptProposal, onDismissNotice, replyAction, onEditItem, onRemoveItem, onSwapItem, onAdd, onRetry, onDismiss, onEditWords,
   minimized, onToggleMinimize,
   autoLogging, statusLabel,
   onExpand, expanded, onCollapse, onNaturalHeight, autoExpandKey,
@@ -886,16 +884,6 @@ export function ParsedMealCard({
           )}
 
           <View style={[s.actions, multi && s.actionsFirst]}>
-            {saved ? (
-              <View style={s.savedChip} accessibilityLabel="Saved for next time">
-                <Icon name="check" size={13} color={C.accentText} />
-                <Text style={s.savedTxt}>Saved</Text>
-              </View>
-            ) : onSave ? (
-              <Pressable onPress={onSave} hitSlop={8} style={s.saveIcon} accessibilityLabel="Save this meal for next time">
-                <Icon name="bookmark" size={16} color={C.textSecondary} />
-              </Pressable>
-            ) : null}
             <Pressable onPress={onDismiss} hitSlop={8} style={s.discard}>
               <Text style={s.discardTxt}>Discard</Text>
             </Pressable>
@@ -1273,9 +1261,6 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     dronaTxt: { flex: 1, fontSize: FontSize.sm, lineHeight: 18, color: C.textSecondary },
 
     actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.md },
-    saveIcon: { padding: 8 },
-    savedChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 8, paddingHorizontal: 8 },
-    savedTxt: { fontSize: FontSize.sm, color: C.accentText, fontWeight: FontWeight.semibold },
     removeBtn: { padding: 4 },
     discard: { paddingVertical: 8, paddingHorizontal: 12 },
     discardTxt: { fontSize: FontSize.base, color: C.textSecondary, fontWeight: FontWeight.medium },

@@ -222,6 +222,19 @@ Deno.test("the schedule tools are cards, never run on the server, and stay out o
   }
 });
 
+// 2026-12-30: Drona offered "Make this week lighter"; the tap could only make
+// today lighter, and nothing said so.
+Deno.test("plain chat never offers a lighter week, and says what one card covers", () => {
+  const text = staticBlock("chat");
+  assertStringIncludes(text, "never a lighter week");
+  assertStringIncludes(text, "no card makes several days lighter at once");
+  assertStringIncludes(text, "BEFORE the call");
+  // A refine can lighten a week of the plan: it must not carry the rule.
+  for (const mode of ["refine_plan", "discuss_program"] as Mode[]) {
+    assert(!staticBlock(mode).includes("never a lighter week"), `${mode} carries the rule`);
+  }
+});
+
 // Follow-through (2026-12-11): what the user says in passing (a knee that is
 // out for two weeks, a weight that differs from the log) gets the knock-on
 // change offered as a card, and nothing unrelated. Plain chat only.

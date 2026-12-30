@@ -5860,5 +5860,714 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "aafe6f21-5919-4653-a823-57bfedf0e296": {
+  "name": "Bodyweight Flyes",
+  "style": "gen",
+  "src": "gen/pairs/p-bodyweight-flyes_speed-squats.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cc42a8be-2bc9-4bdc-b94b-f93b52a37224": {
+  "name": "Speed Squats",
+  "style": "gen",
+  "src": "gen/pairs/p-bodyweight-flyes_speed-squats.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "200",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "58a5b4cd-9e12-40a9-adf9-c81a7741197a": {
+  "name": "Finger Curls",
+  "style": "gen",
+  "src": "gen/pairs/p-finger-curl_neck-harness.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "69a1096e-9829-45e6-a7b2-de9bb7a518d1": {
+  "name": "Seated Head Harness Neck Resistance",
+  "style": "gen",
+  "src": "gen/pairs/p-finger-curl_neck-harness.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "230",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "079f4906-8fad-4bb7-955b-debc6d6da424": {
+  "name": "External Rotation",
+  "style": "gen",
+  "src": "gen/pairs/p-ext-rotation-db_bottoms-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "32",
+   "T1": "88",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c4a60bb9-2ebf-4dda-a057-aadd54f25c18": {
+  "name": "Bottoms Up",
+  "style": "gen",
+  "src": "gen/pairs/p-ext-rotation-db_bottoms-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "216",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "54f5b816-7c71-43d2-ad47-cd96a459a959": {
+  "name": "Axle Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-axle-deadlift_side-chins.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "110",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "36-67"
+  }
+ },
+ "75e6e86b-4721-43dd-99ae-7193479caa73": {
+  "name": "Side To Side Chins",
+  "style": "gen",
+  "src": "gen/pairs/p-axle-deadlift_side-chins.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "204",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "33-157"
+  }
+ },
+ "960bb99d-fe91-431d-aca0-ff42ae8ddc2f": {
+  "name": "Chain Press",
+  "style": "gen",
+  "src": "gen/pairs/p-chain-press_one-arm-chin.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "698c9c17-3e85-497e-bb37-1af8c8a73420": {
+  "name": "One Arm Chin-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-chain-press_one-arm-chin.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "33c32818-832d-4238-936c-0897ebd0415b": {
+  "name": "Hanging Bar Good Morning",
+  "style": "gen",
+  "src": "gen/pairs/p-hanging-gm_shotgun-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5fdb11e5-79ca-4a56-8103-62b706f2a1be": {
+  "name": "Shotgun Row",
+  "style": "gen",
+  "src": "gen/pairs/p-hanging-gm_shotgun-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "30",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "274fe0da-81ff-407c-be34-9fa36a2b0fdd": {
+  "name": "Close-Grip EZ-Bar Curl with Band",
+  "style": "gen",
+  "src": "gen/pairs/p-ez-curl-band_landmine-jammer.mp4",
+  "side": "L",
+  "env": {
+   "T0": "28",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a802493f-bcc6-41f2-8727-c3154937c299": {
+  "name": "Landmine Linear Jammer",
+  "style": "gen",
+  "src": "gen/pairs/p-ez-curl-band_landmine-jammer.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "92",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4c047fdf-3000-4854-9c72-c6fde1a18d8e": {
+  "name": "Reverse Band Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-deadlift_isometric-wipers.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "136",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "77-107"
+  }
+ },
+ "8c9d0105-c09f-473a-8249-cbf75c3da154": {
+  "name": "Isometric Wipers",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-deadlift_isometric-wipers.mp4",
+  "side": "R",
+  "env": {
+   "T0": "46",
+   "T1": "76",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "38eaad99-cdbd-4af6-93cb-0039b074026c": {
+  "name": "Muscle Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-muscle-snatch_two-arm-kb-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "200",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "76-80",
+   "EVEN": "1"
+  }
+ },
+ "72e238d8-1cf8-49cd-a572-9efaf3e5807e": {
+  "name": "Two-Arm Kettlebell Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-muscle-snatch_two-arm-kb-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "51-101"
+  }
+ },
+ "181d4180-ce0a-46a5-882d-4e138c569d6d": {
+  "name": "Rack Pull with Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-rack-pull-bands_sumo-deadlift-bands.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f89daba7-6776-4aba-bccc-479516d01347": {
+  "name": "Sumo Deadlift with Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-rack-pull-bands_sumo-deadlift-bands.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "112",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "36be0e65-5a1a-43cb-afe7-b7d2bd96c04a": {
+  "name": "Bradford/Rocky Presses",
+  "style": "gen",
+  "src": "gen/pairs/p-bradford-seated_hang-snatch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "198",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "0bf2ca07-42a4-4be2-9964-5d4ab62b32f8": {
+  "name": "Hang Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-cuban-press_hang-snatch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "56-107,127-166"
+  }
+ },
+ "5c0dcb46-f5d7-45a2-9615-cc062c6adfd4": {
+  "name": "Deadlift with Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-deadlift-bands_clean-blocks.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4b642449-9d5b-4304-9db9-2aaf15ec1b64": {
+  "name": "Clean from Blocks",
+  "style": "gen",
+  "src": "gen/pairs/p-deadlift-bands_clean-blocks.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "192",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "80237417-d7ab-4d14-8420-bfbe837d9e31": {
+  "name": "Cuban Press",
+  "style": "gen",
+  "src": "gen/pairs/p-cuban-press_hang-snatch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "204",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-85,128-146"
+  }
+ },
+ "670ebaa6-5abb-4c89-a5ec-67b57952d8bb": {
+  "name": "Speed Box Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-cuban-press_speed-box-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "208",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "461f278b-ac21-4d98-86e2-4824a7682a64": {
+  "name": "Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-clean_kb-dead-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "84-95"
+  }
+ },
+ "f3f8b31d-f9d0-4626-bfaa-5317ead0f209": {
+  "name": "Kettlebell Dead Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-clean_kb-dead-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "50-104"
+  }
+ },
+ "8774d3f5-8daa-4657-9a30-b0b8818a5131": {
+  "name": "Hang Clean - Below the Knees",
+  "style": "gen",
+  "src": "gen/pairs/p-hang-clean-below-knees_kb-hang-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "70",
+   "T1": "128",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7a02d71d-a415-4d83-9f9a-b0914f28dba4": {
+  "name": "Kettlebell Hang Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-hang-clean-below-knees_kb-hang-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "50-75"
+  }
+ },
+ "9ff08462-598d-4c4e-bbe3-cfd2e8460f4c": {
+  "name": "Reverse Band Sumo Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-sumo_power-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "116",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "bb3cc844-e5d0-408b-bbaf-b957493a4f39": {
+  "name": "Power Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-sumo_power-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "41-90"
+  }
+ },
+ "4f5b10da-d068-4481-b07d-59c4981ec3ac": {
+  "name": "Single-Arm Linear Jammer",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-jammer_db-lying-supination.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "44-76"
+  }
+ },
+ "7249b53f-c77f-4f7c-a081-502ac789d993": {
+  "name": "Dumbbell Lying Supination",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-jammer_db-lying-supination.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "558c91f9-3666-42dd-8ca6-a81f05df32b7": {
+  "name": "Squat Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-jerk_hang-snatch-below-knees.mp4",
+  "side": "L",
+  "env": {
+   "T0": "32",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e919188a-d0d4-4331-9fa9-a386d05bea97": {
+  "name": "Hang Snatch - Below Knees",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-jerk_hang-snatch-below-knees.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3556e0c7-3e80-4350-a850-7e8905b72de3": {
+  "name": "Reverse Band Power Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-power-squat_split-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "140",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cedec9cc-ddda-4584-8bbf-95b45c1c8bf3": {
+  "name": "Split Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-db-lying-pronation_split-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "11",
+   "T1": "56",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c452be58-3cd3-430a-ab1c-0f170560b48a": {
+  "name": "Dumbbell Lying Pronation",
+  "style": "gen",
+  "src": "gen/pairs/p-db-lying-pronation_split-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d41d8586-afe6-4bcd-a275-064dcb7bbbcb": {
+  "name": "Kettlebell Pirate Ships",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-pirate-ships_one-arm-kb-split-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "204",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "65d186b4-9719-4501-a097-2ffaabf13cb7": {
+  "name": "One-Arm Kettlebell Split Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-pirate-ships_one-arm-kb-split-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "112",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "23a22947-93f0-4c89-b510-a6f2273c4813": {
+  "name": "Heaving Snatch Balance",
+  "style": "gen",
+  "src": "gen/pairs/p-heaving-snatch-balance_double-kb-alt-hang-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "150",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "71-114"
+  }
+ },
+ "7bfbc7aa-5c3b-4ff8-b763-8040f71f1311": {
+  "name": "Double Kettlebell Alternating Hang Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-heaving-snatch-balance_double-kb-alt-hang-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c33f6eda-b0d2-4ce6-a950-f9411d659acc": {
+  "name": "Gorilla Chin/Crunch",
+  "style": "gen",
+  "src": "gen/pairs/p-gorilla-chin-crunch2_car-drivers.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "68",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1eecf731-de89-4c01-a912-e4a26cb6007d": {
+  "name": "Car Drivers",
+  "style": "gen",
+  "src": "gen/pairs/p-gorilla-chin-crunch2_car-drivers.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "293d2402-bbb7-48bb-84e5-1b83331af10f": {
+  "name": "Snatch Balance",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-balance2_rb2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "38-60"
+  }
+ },
+ "9c4a24a3-c564-49c1-a5e4-5c6879f8197c": {
+  "name": "Reverse Band Box Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-balance_reverse-band-box-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b4fde6f0-d480-4d2f-b1a4-9f6bf4daad05": {
+  "name": "Single-Leg High Box Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-high-box-squat_front-box-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "138",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b1824bc9-c13b-4059-a483-7ce74a47a442": {
+  "name": "Front Box Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-high-box-squat_front-box-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7adddd87-e4f7-4948-9509-c76d36dcca25": {
+  "name": "Smith Machine Hang Power Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hang-power-clean_vertical-swing.mp4",
+  "side": "L",
+  "env": {
+   "T0": "91",
+   "T1": "156",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "57d1ead4-cd54-437d-a1aa-2d2149d00e25": {
+  "name": "Vertical Swing",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hang-power-clean_vertical-swing.mp4",
+  "side": "R",
+  "env": {
+   "T0": "94",
+   "T1": "148",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3aa0444b-838e-4f4e-bf9e-287e5265b5b6": {
+  "name": "One-Arm Kettlebell Split Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-split-snatch_double-kb-snatch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "134",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-107"
+  }
+ },
+ "0f39acc4-ad0e-4c04-81db-5b12c06c4294": {
+  "name": "Double Kettlebell Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-split-snatch_double-kb-snatch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "28",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "64-116"
+  }
+ },
+ "512d985f-713d-4c71-be42-431098fde90d": {
+  "name": "Split Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-split-clean_split-snatch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "134",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-70"
+  }
+ },
+ "ddff1b92-2e75-4e56-a02b-e6bb64c01ecd": {
+  "name": "Split Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-split-clean_split-snatch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "136",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-70"
+  }
+ },
+ "64809202-0da8-47fe-95ff-91a5cea63d56": {
+  "name": "Kneeling Jump Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-kneeling-jump-squat-b_cj.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "110",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e5a47d3c-8957-4b03-a396-a42129d48265": {
+  "name": "One-Arm Kettlebell Clean and Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-kneeling-jump-squat_one-arm-kb-clean-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "214",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "96-132"
+  }
  }
 }

@@ -5,7 +5,7 @@
 # env: CRF, REPSEC = seconds for one rep (default 4), T0/T1 = first/last source frame (default: found from motion),
 # EASE = 0 to 1, how much to slow down into both turns, for a move that is still fast where it is cut (else it looks like a jump),
 # CYCLES = how many reps one file holds (default 1): a quick move repeats inside the file, so the player starts over less often,
-# DROP = "a-b": leave these frames out, for extra steps half way (frames a-1 and b+1 must show the same moment of the move),
+# DROP = "a-b": leave these frames out, for extra steps half way (frames a-1 and b+1 must show the same moment of the move); more than one: "a-b,c-d". Not together with EVEN,
 # EVEN = 1: leave out frames where the figure almost stands still half way, so the whole way has one even speed,
 # ANCHOR = L or R: put all the padding on the other side, for a weight that leaves the picture on that side.
 import os,subprocess,sys
@@ -19,8 +19,8 @@ f=np.frombuffer(raw,np.uint8).reshape(-1,180,160).astype(np.int16)
 a=np.abs(f-f[0]).mean((1,2)); z=np.abs(f-f[-1]).mean((1,2)); n=len(f)
 t0=int(E.get('T0',max([0]+[i for i in range(n//2) if a[i]<a.max()*.06])))
 t1=int(E.get('T1',min([n-1]+[i for i in range(n//2,n) if z[i]<z.max()*.06])))
-d0,d1=(int(v) for v in E.get('DROP','1-0').split('-'))
-keep=[i for i in range(t0,t1+1) if not d0<=i<=d1]
+drop=[tuple(int(v) for v in d.split('-')) for d in E.get('DROP','').split(',') if d]
+keep=[i for i in range(t0,t1+1) if not any(a<=i<=b for a,b in drop)]
 if E.get('EVEN'):   # frames an even amount of movement apart; the small noise of a still picture does not count as movement
     step=np.abs(np.diff(f[t0:t1+1],axis=0)).mean((1,2)); step=np.maximum(step-np.percentile(step,5),0)
     way=np.concatenate([[0],np.cumsum(step)]); want=np.linspace(0,way[-1],max(12,int(way[-1]/np.percentile(step,85))))

@@ -542,7 +542,7 @@ export default function AuthScreen() {
               OVER<Text style={{ color: C.accentText }}>LOAD</Text>
             </Text>
             <Text style={[styles.logoSub, { color: C.textMuted }]}>
-              Progressive Overload Tracker
+              For your next fitness goal
             </Text>
           </Animated.View>
 

@@ -1190,6 +1190,8 @@ export async function runOneMessage(args: {
   web: boolean;
   /** Can this app build draw a save card. */
   supportsCreate: boolean;
+  /** Can it show their own close food beside an estimate (FoodOneInput.guessSwap). */
+  guessSwap?: boolean;
   thread?: Promise<FoodBarThread | null>;
   warm?: FoodBarWarm;
   /** The rest of the app, read on demand (foodOneApp.ts). */
@@ -1237,6 +1239,7 @@ export async function runOneMessage(args: {
         threadIndex: thread?.index ?? null,
         answering: args.pendingMeal ? { text: args.pendingMeal.text, question: args.pendingMeal.question } : null,
         photo: args.photo ?? null,
+        guessSwap: !!args.guessSwap,
       },
       {
         model: env().parseModel,
@@ -1269,7 +1272,7 @@ export async function runOneMessage(args: {
                   metadata: { user_id: args.userId, exa_usd: r.usage.exa_usd, via: "food_one", ...(fb ? { request_id: fb.requestId } : {}) },
                 });
               }
-              return r?.label ?? null;
+              return r?.label ?? r?.partial ?? null;
             },
           }
           : {}),

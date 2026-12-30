@@ -1253,3 +1253,19 @@ Deno.test("a respelling the name cannot take is no respelling", () => {
   const foods = [{ ...food("Pintola protein oats", 380), brand: "Pintola" }];
   assertEquals(respellForJev({ name: "Pintóle oats", brand: null }, foods), null);
 });
+
+Deno.test("a guess that an old app copied as manual does not beat the label that corrected it", () => {
+  const e = (over: Record<string, unknown>) => ({
+    food_name: "Rice, cooked", food_id: null, kcal: 169, protein_g: 3, carb_g: 37, fat_g: 0.4, fiber_g: null, grams: 100, quantity: 100,
+    serving_unit: "g", source: "manual", logged_via: "ai", tier: "precise", origin: "guess", logged_at: "2026-12-21T12:00:00Z", ...over,
+  }) as MemoryEntry;
+  const label = e({ kcal: 130, source: "web", origin: "label", logged_at: "2026-12-22T12:00:00Z" });
+  const now = new Date("2026-12-23T12:00:00Z");
+  for (const byOrigin of [false, true]) {
+    assertEquals(buildMemory([e({}), label], "fast", now, 10, byOrigin)[0].per100.kcal, 130);
+    // Alone it is still their food, and it still serves every mode.
+    assertEquals(buildMemory([e({})], "precise", now, 10, byOrigin)[0].per100.kcal, 169);
+    // Numbers they typed stay on top.
+    assertEquals(buildMemory([e({ origin: "user_typed" }), label], "fast", now, 10, byOrigin)[0].per100.kcal, 169);
+  }
+});

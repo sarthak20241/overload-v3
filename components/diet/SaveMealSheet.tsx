@@ -2,7 +2,8 @@
  * SaveMealSheet — turn a parsed meal into a reusable saved meal (a named bundle
  * of foods you re-log whole in one tap).
  *
- * Opened from the parse review card ("Save"). AI-native: the items come straight
+ * Opened from the row a "Just log it" meal leaves (NameMealRow); a card has its
+ * own name box (MealResultScreen). AI-native: the items come straight
  * from what Drona already parsed, so there's no ingredient-by-ingredient form.
  * Portal sheet, matching the other diet sheets.
  */
@@ -21,6 +22,7 @@ import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { SheetView } from '@/components/ui/SheetView';
 import { haptics } from '@/lib/haptics';
 import { createSavedMeal, type ParsedMealItem } from '@/lib/dietData';
+import { NAME_MAX } from '@/lib/nameMeal';
 import { useSupabaseClient } from '@/lib/supabase';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 
@@ -28,7 +30,8 @@ interface Props {
   open: boolean;
   items: ParsedMealItem[];
   onClose: () => void;
-  onSaved: () => void;
+  /** The name they gave it. */
+  onSaved: (name: string) => void;
 }
 
 const r0 = (n: number) => Math.round(n);
@@ -53,16 +56,14 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
     const hideSub = Keyboard.addListener(hideEvt, () => setKbHeight(0));
     // The food box keeps its keyboard up when the card's bookmark is tapped,
     // and no show event fires for a keyboard that is already open, so the
-    // sheet would sit behind it. Drop it; the name is prefilled anyway.
+    // sheet would sit behind it. Drop it; a tap on the name brings it back.
     Keyboard.dismiss();
     return () => { showSub.remove(); hideSub.remove(); };
   }, [open]);
 
   useEffect(() => {
     if (open) {
-      // Prefill a sensible name so saving needs no typing: a single item uses
-      // its own name; a bundle defaults to "My meal".
-      setName(items.length === 1 ? items[0].food_name : 'My meal');
+      setName('');
       setBusy(false);
     }
   }, [open, items]);
@@ -95,8 +96,8 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
     });
     setBusy(false);
     if (error) { haptics.warning(); return; }
-    track('saved_meal_saved', { mode: 'create', source: 'parse_card', item_count: items.length, kcal: Math.round(total.kcal) });
-    onSaved();
+    track('saved_meal_saved', { mode: 'create', source: 'after_add', item_count: items.length, kcal: Math.round(total.kcal) });
+    onSaved(trimmed);
   };
 
   return (
@@ -127,8 +128,8 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
 
             <View style={s.header}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.title, { color: C.foreground }]}>Save for next time</Text>
-                <Text style={[s.subtitle, { color: C.mutedFg }]}>Re-log it in one tap later</Text>
+                <Text style={[s.title, { color: C.foreground }]}>Name this meal</Text>
+                <Text style={[s.subtitle, { color: C.mutedFg }]}>Next time, just say the name and I log it.</Text>
               </View>
               <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
                 <Icon name="x" size={15} color={C.foreground} />
@@ -142,9 +143,9 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
                 style={[s.nameInput, { color: C.foreground, backgroundColor: C.muted }]}
                 value={name}
                 onChangeText={setName}
-                placeholder="My meal"
+                placeholder="Like: gym shake"
                 placeholderTextColor={C.textDim}
-                maxLength={60}
+                maxLength={NAME_MAX}
                 returnKeyType="done"
                 accessibilityLabel="Name"
               />
@@ -154,9 +155,9 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
               {`${r0(total.kcal)} kcal · ${r0(total.p)} g protein · ${items.length} item${items.length === 1 ? '' : 's'}`}
             </Text>
 
-            <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
+            <Pressable onPress={onSave} disabled={busy || !name.trim()} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy || !name.trim() ? 0.5 : 1 }]}>
               <Icon name="bookmark" size={15} color={C.primaryFg} />
-              <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save meal'}</Text>
+              <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save'}</Text>
             </Pressable>
           </Pressable>
         </SheetView>
