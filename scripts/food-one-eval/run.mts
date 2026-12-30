@@ -10,7 +10,8 @@
 //
 // The catalog hints come from the live catalog's text search (read only),
 // when EXPO_PUBLIC_SUPABASE_URL and _ANON_KEY are set (.env.local). The web
-// label is a fixed fake, so no run bills a web search.
+// label is a fixed fake, so no run bills a web search. LIVE_WEB=1 searches the
+// real web as the app does (needs EXA_API_KEY, bills a little Exa credit).
 
 import "../parse-meal-eval/denoShim";
 import { execFileSync } from "node:child_process";
@@ -29,7 +30,7 @@ import {
   toolsForOne,
 } from "../../supabase/functions/ai-coach/foodOne";
 import { APP_TOPICS, readAppTopic } from "../../supabase/functions/ai-coach/foodOneApp";
-import type { CandidateFood, LabelFound, ParsedItem } from "../../supabase/functions/ai-coach/parseMeal";
+import { type CandidateFood, findLabel, type LabelFound, type ParsedItem, type ParseMealDeps } from "../../supabase/functions/ai-coach/parseMeal";
 
 // ── Env ─────────────────────────────────────────────────────────────────────
 
@@ -67,6 +68,8 @@ const DRY = env("DRY") === "1";
 const VIA_CLI = env("EVAL_VIA_CLI") === "1";
 const API_KEY = env("ANTHROPIC_API_KEY");
 const SHOW = env("SHOW") === "1";
+const LIVE_WEB = env("LIVE_WEB") === "1" && !!env("EXA_API_KEY");
+let exaUsd = 0;
 const ONLY = env("ONLY").split(",").map((x) => x.trim()).filter(Boolean);
 const REPEAT = Math.max(1, Number(env("REPEAT")) || 1);
 // The app waits 400 ms for the catalog hints, beside the database. From a
@@ -317,6 +320,17 @@ const CASES: Case[] = [
 
 // ── Run ─────────────────────────────────────────────────────────────────────
 
+/** The app's own web search (foodBar.ts, findLabel), with what it found printed. */
+async function realLabel(p: { name: string; brand: string | null }) {
+  const web = { anthropicApiKey: API_KEY, model: MODEL, maxTokens: 6500, timeoutMs: 30_000, webSearchEnabled: false, webLookup: "exa", exa: { apiKey: env("EXA_API_KEY"), timeoutMs: 20_000 }, ...(env("JEV_API_KEY") ? { jev: { apiKey: env("JEV_API_KEY"), timeoutMs: 5000 } } : {}), searchFoods: searchText, log: () => {} } as unknown as ParseMealDeps;
+  const t0 = Date.now();
+  const r = await findLabel(web, p).catch((e) => { console.log(`       web failed: ${e}`); return null; });
+  exaUsd += r?.usage.exa_usd ?? 0;
+  const l = r?.label;
+  console.log(`       web "${p.brand ?? ""} ${p.name}" ${Date.now() - t0} ms: ${l ? `${l.name} (${l.brand ?? "no brand"}) ${Math.round(l.per_100.kcal)} kcal per 100, ${(l as { site?: string }).site ?? "no site"}` : r?.partial ? `no label: ${JSON.stringify(r.partial).slice(0, 200)}` : "nothing"}`);
+  return l ?? r?.partial ?? null;
+}
+
 function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps {
   return {
     model: MODEL,
@@ -327,6 +341,7 @@ function depsFor(c: Case, seen: Pick<Seen, "lookups" | "appReads">): FoodOneDeps
     searchCatalog: (name) => searchText(name),
     findLabel: (p) => {
       seen.lookups.push({ web: true });
+      if (LIVE_WEB) return realLabel(p);
       return Promise.resolve(/yog/i.test(p.name) ? YOGURT_LABEL : /latte/i.test(p.name) ? LATTE_LABEL
         : /millet|wafer/i.test(p.name) ? { no_label: "no source stated carbohydrate", readings: [{ site: "shop.example", kcal: 474, protein_g: 25, carb_g: null, fat_g: null }], pages: ["Coffee Mousse Millet Wafer Protein Bar 40 g"] }
         : null);
@@ -394,4 +409,5 @@ for (const c of cases) {
 }
 const cost = (spent.input * PRICE[0] + spent.output * PRICE[1] + spent.cache_read * PRICE[2] + spent.cache_write * PRICE[3]) / 1e6;
 console.log(`\n${cases.length * REPEAT - failed} of ${cases.length * REPEAT} passed. ${spent.calls} model calls, ${spent.input} in, ${spent.output} out, ${spent.cache_read} cache read${VIA_CLI ? " (CLI counts)" : ` = $${cost.toFixed(4)}`}`);
+if (LIVE_WEB) console.log(`real web: $${exaUsd.toFixed(3)} of Exa credit`);
 process.exit(failed ? 1 : 0);
