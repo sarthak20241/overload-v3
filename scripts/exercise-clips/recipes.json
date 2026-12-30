@@ -6346,5 +6346,228 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "d41d8586-afe6-4bcd-a275-064dcb7bbbcb": {
+  "name": "Kettlebell Pirate Ships",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-pirate-ships_one-arm-kb-split-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "204",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "65d186b4-9719-4501-a097-2ffaabf13cb7": {
+  "name": "One-Arm Kettlebell Split Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-pirate-ships_one-arm-kb-split-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "112",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "23a22947-93f0-4c89-b510-a6f2273c4813": {
+  "name": "Heaving Snatch Balance",
+  "style": "gen",
+  "src": "gen/pairs/p-heaving-snatch-balance_double-kb-alt-hang-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "150",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "71-114"
+  }
+ },
+ "7bfbc7aa-5c3b-4ff8-b763-8040f71f1311": {
+  "name": "Double Kettlebell Alternating Hang Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-heaving-snatch-balance_double-kb-alt-hang-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c33f6eda-b0d2-4ce6-a950-f9411d659acc": {
+  "name": "Gorilla Chin/Crunch",
+  "style": "gen",
+  "src": "gen/pairs/p-gorilla-chin-crunch2_car-drivers.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "68",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1eecf731-de89-4c01-a912-e4a26cb6007d": {
+  "name": "Car Drivers",
+  "style": "gen",
+  "src": "gen/pairs/p-gorilla-chin-crunch2_car-drivers.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "293d2402-bbb7-48bb-84e5-1b83331af10f": {
+  "name": "Snatch Balance",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-balance2_rb2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "38-60"
+  }
+ },
+ "9c4a24a3-c564-49c1-a5e4-5c6879f8197c": {
+  "name": "Reverse Band Box Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-balance_reverse-band-box-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b4fde6f0-d480-4d2f-b1a4-9f6bf4daad05": {
+  "name": "Single-Leg High Box Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-high-box-squat_front-box-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "138",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b1824bc9-c13b-4059-a483-7ce74a47a442": {
+  "name": "Front Box Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-high-box-squat_front-box-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7adddd87-e4f7-4948-9509-c76d36dcca25": {
+  "name": "Smith Machine Hang Power Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hang-power-clean_vertical-swing.mp4",
+  "side": "L",
+  "env": {
+   "T0": "91",
+   "T1": "156",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "57d1ead4-cd54-437d-a1aa-2d2149d00e25": {
+  "name": "Vertical Swing",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hang-power-clean_vertical-swing.mp4",
+  "side": "R",
+  "env": {
+   "T0": "94",
+   "T1": "148",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3aa0444b-838e-4f4e-bf9e-287e5265b5b6": {
+  "name": "One-Arm Kettlebell Split Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-split-snatch_double-kb-snatch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "134",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-107"
+  }
+ },
+ "0f39acc4-ad0e-4c04-81db-5b12c06c4294": {
+  "name": "Double Kettlebell Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-kb-split-snatch_double-kb-snatch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "28",
+   "T1": "146",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "64-116"
+  }
+ },
+ "512d985f-713d-4c71-be42-431098fde90d": {
+  "name": "Split Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-split-clean_split-snatch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "134",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-70"
+  }
+ },
+ "ddff1b92-2e75-4e56-a02b-e6bb64c01ecd": {
+  "name": "Split Snatch",
+  "style": "gen",
+  "src": "gen/pairs/p-split-clean_split-snatch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "136",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "60-70"
+  }
+ },
+ "64809202-0da8-47fe-95ff-91a5cea63d56": {
+  "name": "Kneeling Jump Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-kneeling-jump-squat-b_cj.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "110",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e5a47d3c-8957-4b03-a396-a42129d48265": {
+  "name": "One-Arm Kettlebell Clean and Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-kneeling-jump-squat_one-arm-kb-clean-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "214",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "96-132"
+  }
  }
 }
