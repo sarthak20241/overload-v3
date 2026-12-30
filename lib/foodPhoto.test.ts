@@ -16,6 +16,8 @@ import {
   toggleNoteChip,
   pickedPhoto,
   answersPhotoMeal,
+  CARD_PHOTOS_MAX,
+  cardPhotos,
   centerDistanceM,
   fitLongEdge,
   photoScaleFrom,
@@ -390,4 +392,15 @@ Deno.test("quick notes: \"No oil\" and \"Cooked in oil\" are never both in the n
   assertEquals(toggleNoteChip("paneer, cooked in oil, ate half", "No oil"), "paneer, ate half, no oil");
   // Ghee or butter with no oil is a real meal: both stay.
   assertEquals(toggleNoteChip("Cooked in ghee", "No oil"), "Cooked in ghee, no oil");
+});
+
+Deno.test("a second photo joins the card's photos; the newest stays when there are too many", () => {
+  assertEquals(cardPhotos(undefined, []), []);
+  assertEquals(cardPhotos(undefined, ["a"]), ["a"]);
+  assertEquals(cardPhotos(["a"], ["b", "c"]), ["a", "b", "c"]);
+  assertEquals(cardPhotos(["a"], []), ["a"]); // a typed correction keeps them
+  assertEquals(cardPhotos(["a"], ["a", ""]), ["a"]);
+  const many = Array.from({ length: CARD_PHOTOS_MAX }, (_, i) => `p${i}`);
+  assertEquals(cardPhotos(many, ["new"]).at(-1), "new");
+  assertEquals(cardPhotos(many, ["new"]).length, CARD_PHOTOS_MAX);
 });

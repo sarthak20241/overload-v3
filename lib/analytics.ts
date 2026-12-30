@@ -316,6 +316,7 @@ export type AnalyticsEvent =
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'
+  | 'name_meal_offer'
   | 'saved_meal_deleted'
   | 'meal_entry_updated'
   | 'meal_entry_deleted'

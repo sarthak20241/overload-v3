@@ -316,6 +316,15 @@ export function takePendingPhoto(now: number = Date.now(), drop?: DropShots): Pe
 
 // ── The card after a photo ──────────────────────────────────────────────────
 
+/** The most photos one card keeps on top. The oldest goes first. */
+export const CARD_PHOTOS_MAX = 6;
+
+/** The photos on a card after one more send: a second photo joins the first,
+ *  as its foods do. A card with any photo is drawn as the photo card. */
+export function cardPhotos(before: readonly string[] | undefined, added: readonly string[]): string[] {
+  return [...new Set([...(before ?? []), ...added.filter(Boolean)])].slice(-CARD_PHOTOS_MAX);
+}
+
 // ── A photo meal is never auto-logged ───────────────────────────────────────
 //
 // A photo's portions are a read the user checks first, so "Just log it" never

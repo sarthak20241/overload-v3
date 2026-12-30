@@ -4,8 +4,9 @@
  * In the Drona card's language (components/coach/DronaCardPopup.tsx: its
  * corners, proof strip, button height and weights), cut down to what a
  * decision needs, top to bottom:
- *   1. one header row: close, Drona's orb and the meal ("Your snack"), save;
- *      under it one quiet line with your own words (tap to edit) and the tier;
+ *   1. one header row: close, Drona's orb and the meal ("Your snack"); under it
+ *      one quiet line with your own words (tap to edit) and the tier, then the
+ *      name box: Add saves the meal under the name typed there (lib/nameMeal);
  *   2. the meal's numbers in the card's proof strip;
  *   3. Drona's line, what he is doing now, or a notice that asks for a choice;
  *   4. the foods, two quiet lines each: name and kcal, then the amount
@@ -15,6 +16,10 @@
  *      with the mic in its round button), then Discard
  *      as plain text and Add as the single filled button.
  * Four type sizes (22 / 16 / 14 / 12) and an 8 pt rhythm.
+ *
+ * A meal read from a photo is drawn as the PHOTO CARD: the photos on top, and
+ * the meal's name as the title, which a tap changes. The rest is the same card.
+ * A photo added to a typed meal turns its card into this one.
  *
  * The orb rests while the meal waits for you and moves while Drona works on
  * it (a correction, a double-check). Nothing is written until Add.
@@ -35,7 +40,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, Pressable, StyleSheet, ScrollView, TextInput, BackHandler,
+  View, Text, Pressable, StyleSheet, ScrollView, TextInput, BackHandler, useWindowDimensions,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SheetSlide } from '@/components/ui/SheetSlide';
@@ -46,6 +51,7 @@ import { UnitSwitch } from '@/components/ui/UnitSwitch';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
 import { Colors, Spacing, Radius, FontWeight, LetterSpacing } from '@/constants/theme';
+import { StatusBar } from 'expo-status-bar';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { OrbLoader } from '@/components/ui/OrbLoader';
@@ -56,9 +62,11 @@ import { sectionsOfItems, type ParsedMeal, type ParsedMealItem } from '@/lib/die
 import { formatServing, formatMacroGrams, type MealType } from '@/lib/foods';
 import { optionAt, swapLabel } from '@/lib/variantSwap';
 import { addLabel } from '@/lib/mealReady';
+import { canName, mealGist, nameHint, NAME_MAX } from '@/lib/nameMeal';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
+import { MealPhotos } from './MealPhotos';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
@@ -77,6 +85,8 @@ const r0 = (n: number) => Math.round(n);
 const BUTTON_HEIGHT = 50;
 /** The smallest tap target on the screen (iOS 44 pt). */
 const TAP = 44;
+/** How far the photo card's sheet rises over the photo. */
+const PHOTO_LAP = 28;
 
 interface Props {
   open: boolean;
@@ -90,7 +100,11 @@ interface Props {
   dayLabel: string;
   notice?: string | null;
   proposalLabel?: string | null;
-  saved?: boolean;
+  /** The photos the meal was read from. Any: the photo card. */
+  photos?: readonly string[];
+  /** The name typed for this meal ("" = none). */
+  name: string;
+  onName: (name: string) => void;
   adding?: boolean;
   checkingIndex?: number | null;
   /** A correction is being read. The meal stays, dimmed, under this line. */
@@ -111,7 +125,6 @@ interface Props {
   onDismissNotice: () => void;
   /** The button under a reply that came with a change to check (lib/coachSeed). */
   replyAction?: { label: string; onPress: () => void } | null;
-  onSave: () => void;
   /** Send a correction ("make it 2 rotis"). */
   onCorrect: (text: string) => void;
   /** Take a photo of more food for this meal. Absent: photos are off here. */
@@ -125,9 +138,9 @@ interface Props {
 
 export function MealResultScreen(props: Props) {
   const {
-    open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, saved, adding, checkingIndex, updating,
+    open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, photos, name, onName, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
-    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, replyAction, onSave, onCorrect, onPhoto, onEditWords, linesRef, addRef,
+    onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, replyAction, onCorrect, onPhoto, onEditWords, linesRef, addRef,
   } = props;
   const { C } = useTheme();
   const { food: foodUnit } = useUnits();
@@ -146,6 +159,17 @@ export function MealResultScreen(props: Props) {
   // Which meal picker is open: the whole meal's ('all') or one group's.
   const [picker, setPicker] = useState<MealType | 'all' | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const nameRef = useRef<TextInput>(null);
+  const { height: winH } = useWindowDimensions();
+  // Photos the phone cleared: with none left it is the plain card.
+  const [gone, setGone] = useState<string[]>([]);
+  const shots = (photos ?? []).filter((u) => !gone.includes(u));
+  const photo = shots.length > 0;
+  const photoH = Math.round(Math.min(winH * 0.34, 320));
+  // A right swipe on several photos turns the photo; it does not close the card.
+  const turning = useRef(false);
+  // Scrolled past the photo: the close button gets a header bar behind it.
+  const [past, setPast] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -153,7 +177,7 @@ export function MealResultScreen(props: Props) {
     return () => sub.remove();
   }, [open, onClose]);
   // A fresh open starts at the top with an empty box.
-  useEffect(() => { if (open) { setFix(''); setPicker(null); } }, [open]);
+  useEffect(() => { if (open) { setFix(''); setPicker(null); setPast(false); } }, [open]);
 
   if (!open || !meal) return <Portal>{null}</Portal>;
 
@@ -357,56 +381,78 @@ export function MealResultScreen(props: Props) {
     <Portal>
       <SheetSlide outMs={220}>
       <View
-        style={[s.root, { paddingTop: insets.top }]}
+        style={[s.root, { paddingTop: photo ? 0 : insets.top }]}
       >
         {/* A full-screen Portal page: iOS gives it no swipe back, so the
             left-edge swipe does what the close button does. */}
         <EdgeBackStrip onBack={onClose} />
-        {/* 1. One header row */}
-        <View style={s.header}>
+        {photo && !past && <StatusBar style="light" />}
+        {/* 1. One header row. Over a photo it is only the close button. */}
+        <View
+          style={[s.header, photo && s.headerOver, photo && { height: 56 + insets.top, paddingTop: insets.top }, photo && past && { backgroundColor: C.background }]}
+          pointerEvents="box-none"
+        >
           <Pressable
             onPress={onClose}
-            style={({ pressed }) => [s.iconBtn, pressed && s.pressed]}
+            style={({ pressed }) => [s.iconBtn, photo && !past && s.closeOver, pressed && s.pressed]}
             accessibilityRole="button"
             accessibilityLabel="Close"
             accessibilityHint="Keeps this meal waiting on Nutrition"
           >
-            <Icon name="chevron-down" size={22} color={C.foreground} />
+            <Icon name="chevron-down" size={22} color={photo && !past ? '#ffffff' : C.foreground} />
           </Pressable>
-          <View style={s.headMid}>
+          {(!photo || past) && <View style={s.headMid}>
             <View style={s.orb}>
               <OrbLoader size={28} color={C.accentText} state={orbState} accessibilityLabel={updating ?? 'Drona AI'} />
             </View>
             <Text style={s.title} numberOfLines={1} accessibilityRole="header">{title}</Text>
-          </View>
-          {saved ? (
-            <View style={s.iconBtn} accessibilityLabel="Saved for next time">
-              <Icon name="check" size={16} color={C.accentText} />
-            </View>
-          ) : (
-            <Pressable
-              onPress={onSave}
-              disabled={frozen}
-              style={({ pressed }) => [s.iconBtn, pressed && s.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel="Save this meal for next time"
-            >
-              <Icon name="bookmark" size={16} color={C.textSecondary} />
-            </Pressable>
-          )}
+          </View>}
+          {/* As wide as the close button, so the title stays centred. */}
+          <View style={s.iconBtn} pointerEvents="none" />
         </View>
 
-        <BackSwipeScroll onBack={onClose}>
+        <BackSwipeScroll onBack={() => { if (!turning.current) onClose(); }}>
         <ScrollView
           ref={scrollRef}
           style={{ flex: 1 }}
-          contentContainerStyle={s.body}
+          contentContainerStyle={photo ? undefined : s.body}
+          onScroll={photo ? (e) => setPast(e.nativeEvent.contentOffset.y > photoH - PHOTO_LAP - insets.top - 56) : undefined}
+          scrollEventThrottle={32}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
+          {photo && <MealPhotos uris={shots} height={photoH} onBroken={(uri) => setGone((g) => [...g, uri])} onTouch={() => { turning.current = shots.length > 1; }} />}
+          <View style={photo && [s.body, s.photoSheet]} onTouchStart={() => { turning.current = false; }}>
+          {photo && (
+            <>
+              <View style={s.nameTitle}>
+                {/* The foods' own names until they type one: only a typed name is saved. */}
+                <SheetTextInput
+                  ref={nameRef}
+                  style={s.nameTitleInput}
+                  value={name}
+                  onChangeText={onName}
+                  placeholder={mealGist(items)}
+                  placeholderTextColor={C.foreground}
+                  editable={!busy && canName(items)}
+                  maxLength={NAME_MAX}
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  returnKeyType="done"
+                  accessibilityLabel="Name this meal"
+                />
+                {canName(items) && (
+                  <Pressable onPress={() => nameRef.current?.focus()} hitSlop={14} accessibilityRole="button" accessibilityLabel="Change the name">
+                    <Icon name="edit-2" size={16} color={C.textMuted} />
+                  </Pressable>
+                )}
+              </View>
+              {canName(items) && <Text style={s.nameHint}>{nameHint(name)}</Text>}
+            </>
+          )}
           {/* Your words, small, under the header */}
-          <View style={s.metaRow}>
+          <View style={[s.metaRow, photo && s.metaLeft]}>
             <Pressable
               onPress={onEditWords && !busy ? onEditWords : undefined}
               disabled={!onEditWords || busy}
@@ -415,7 +461,7 @@ export function MealResultScreen(props: Props) {
               accessibilityLabel={`You said: ${words}`}
               accessibilityHint={onEditWords && !busy ? 'Puts your words back in the box to change and send again' : undefined}
             >
-              <Text style={s.words} numberOfLines={2}>{words}</Text>
+              <Text style={[s.words, photo && s.wordsLeft]} numberOfLines={photo ? 1 : 2}>{words}</Text>
               {!!onEditWords && !busy && <Icon name="corner-down-left" size={12} color={C.textMuted} />}
             </Pressable>
             {tierFace && (
@@ -425,6 +471,27 @@ export function MealResultScreen(props: Props) {
             )}
             <UnitSwitch kind="food" surface="meal_result" />
           </View>
+
+          {!photo && canName(items) && (
+            <Pressable style={s.nameBox} onPress={() => nameRef.current?.focus()} accessible={false}>
+              <Icon name="bookmark" size={16} color={name.trim() ? C.accentText : C.textSecondary} />
+              <View style={s.nameWords}>
+                <SheetTextInput
+                  ref={nameRef}
+                  style={s.nameInput}
+                  value={name}
+                  onChangeText={onName}
+                  placeholder="Name this meal"
+                  placeholderTextColor={C.textSecondary}
+                  editable={!busy}
+                  maxLength={NAME_MAX}
+                  returnKeyType="done"
+                  accessibilityLabel="Name this meal"
+                />
+                <Text style={s.nameHint}>{nameHint(name)}</Text>
+              </View>
+            </Pressable>
+          )}
 
           <View collapsable={false} style={[busy && s.dim]} pointerEvents={busy ? 'none' : 'auto'}>
             {/* 2. The numbers, in the Drona card's proof strip */}
@@ -441,7 +508,7 @@ export function MealResultScreen(props: Props) {
                 <View key={f.label} style={s.factWrap}>
                   {k > 0 && <View style={s.factDivider} />}
                   <View style={s.fact}>
-                    <Text style={s.factValue}>{f.value}</Text>
+                    <Text style={s.factValue} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{f.value}</Text>
                     <Text style={[s.factLabel, { color: f.color }]}>{f.label}</Text>
                   </View>
                 </View>
@@ -566,6 +633,7 @@ export function MealResultScreen(props: Props) {
             </View>
             {!multi && picker === 'all' && mealChips(mealType, onMealTypeChange)}
           </View>
+          </View>
         </ScrollView>
         </BackSwipeScroll>
 
@@ -670,6 +738,30 @@ function makeStyles(C: ReturnType<typeof useTheme>['C']) {
     words: { flexShrink: 1, fontSize: T.small, lineHeight: 20, color: C.textMuted, textAlign: 'center' },
     tier: { flexDirection: 'row', alignItems: 'center', gap: 4 },
     tierTxt: { fontSize: T.tiny, fontWeight: FontWeight.semibold, color: C.textMuted },
+
+    // The name: a box on the plain card, the title on the photo card.
+    nameBox: {
+      flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginTop: Spacing.md,
+      borderRadius: Radius.lg, borderWidth: 1, borderColor: C.border, paddingVertical: 10, paddingHorizontal: Spacing.lg,
+    },
+    nameWords: { flex: 1 },
+    nameInput: { fontSize: T.body, fontWeight: FontWeight.semibold, color: C.foreground, padding: 0 },
+    nameHint: { fontSize: T.tiny, lineHeight: 16, color: C.textMuted, marginTop: 2 },
+    nameTitle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+    nameTitleInput: {
+      flexShrink: 1, fontSize: T.title, fontWeight: FontWeight.bold, color: C.foreground,
+      letterSpacing: LetterSpacing.snug, padding: 0, paddingTop: 0,
+    },
+
+    // The photo card.
+    headerOver: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2 },
+    closeOver: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.55)' },
+    photoSheet: {
+      marginTop: -PHOTO_LAP, paddingTop: Spacing.xl, backgroundColor: C.background,
+      borderTopLeftRadius: PHOTO_LAP, borderTopRightRadius: PHOTO_LAP,
+    },
+    metaLeft: { justifyContent: 'flex-start', marginTop: Spacing.xs },
+    wordsLeft: { textAlign: 'left' },
 
     // 2. The proof strip (DronaCardPopup), the one block on the screen.
     facts: {

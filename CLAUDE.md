@@ -261,6 +261,7 @@ deno test --allow-all lib/maintenance.test.ts   # the Nutrition screen's mainten
 deno test --allow-all lib/foodPatterns.test.ts  # usual foods per meal, and when each meal is offered
 deno test --allow-all --unstable-sloppy-imports lib/yourFoods.test.ts # manual search: foods you logged before come first
 deno test --allow-all lib/mealCleanup.test.ts   # empty meal rows go in one safe database step
+deno test --allow-all lib/nameMeal.test.ts # naming a meal, so saying its name logs it: the name typed on the card is saved with Add, and Undo takes it back; "Just log it" has no card, so a row over the food box asks (two foods or more, gone after three closes). A meal read from a photo has its own card: the photos on top, the name as the title (components/diet/MealResultScreen); a photo added to any card joins it
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
 deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
