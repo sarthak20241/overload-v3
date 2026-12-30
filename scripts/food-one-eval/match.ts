@@ -93,6 +93,10 @@ interface Case { rows?: Record<string, Row[]>; id: string; kind: "swap" | "plain
 const item = (food_name: string, grams: number, kcal: number, unit = "serving") =>
   ({ food_id: null, food_name, quantity: 1, serving_label: unit, grams, kcal, protein_g: 10, carb_g: 10, fat_g: 5, fiber_g: null, source: "estimate", assumption: null, confidence: "medium", meal_type: "lunch" } as unknown as ParsedItem);
 
+const ROTI = { ...item("Roti", 30, 90, "roti"), protein_g: 2.4, carb_g: 15, fat_g: 1.8 };
+const DAL = { ...item("Dal tadka", 250, 225, "bowl"), protein_g: 12.5, carb_g: 32.5, fat_g: 5 };
+const EGG = { ...item("Boiled egg", 50, 78, "piece"), protein_g: 6.3, carb_g: 0.6, fat_g: 5.3 };
+
 const CASES: Case[] = [
   // A word it cannot place beside a food they log a version of.
   { id: "unknown-word-found", kind: "swap", text: "brixel muesli 50g", labels: { brixel: ["Crunchy Muesli", "Brixel", 420, 11, 62, 14] }, want: { lines: 1, line: [["brixel", 208, 212]], not: "berry", search: true } },
@@ -134,6 +138,13 @@ const CASES: Case[] = [
   { id: "correction-no-not", kind: "swap", text: "actually it was tuna", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "fish and rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon" } },
   { id: "also-had", kind: "plain", text: "also had 1 roti", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], want: { lines: 3, line: [["roti", 60, 130], ["salmon", 308, 310]], oneCall: true } },
   // "Not" about something else, or a food added beside the card: the card stays.
+  // More of a food on the card: its line at the new total, never a second line.
+  { id: "one-more", kind: "swap", text: "had 1 more roti", card: [ROTI, DAL], want: { lines: 2, line: [["roti", 170, 190], ["dal", 224, 226]], oneCall: true } },
+  { id: "another-egg", kind: "swap", text: "another egg", card: [EGG, ROTI], want: { lines: 2, line: [["egg", 146, 166], ["roti", 89, 91]], oneCall: true } },
+  { id: "one-more-and-new", kind: "swap", text: "1 more roti and also 100 g curd", card: [ROTI, DAL], want: { lines: 3, line: [["roti", 170, 190], ["dal", 224, 226], ["dahi|curd", 55, 100]], oneCall: true } },
+  // The card said again with one food more: nothing counts twice.
+  { id: "card-again-plus-one", kind: "swap", text: "1 roti, 1 bowl dal tadka and 100 g curd", card: [ROTI, DAL], want: { lines: 3, line: [["roti", 89, 91], ["dal", 224, 226], ["dahi|curd", 55, 100]], oneCall: true } },
+  { id: "amount-was", kind: "swap", text: "it was 3 roti", card: [ROTI, DAL], want: { lines: 2, line: [["roti", 260, 280], ["dal", 224, 226]], oneCall: true } },
   { id: "added-not-corrected", kind: "plain", text: "also 1 roti, not a big one", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], want: { lines: 3, line: [["roti", 60, 130], ["salmon", 308, 310]], oneCall: true } },
   // Plain logs: right, and in one call.
   { id: "typo-of-own", kind: "plain", text: "2 lattee", want: { lines: 1, line: [["latte", 160, 176]], oneCall: true } },

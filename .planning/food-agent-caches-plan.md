@@ -152,7 +152,8 @@ Found in 30 days of food box logs (kept 30 days), 2026-12-23:
 Done in part 1, with no Jev (owner: simpler, and the same food in two meals is
 right): a prompt rule ("The same food in another meal, or eaten again, is a new
 line. A new spelling or a correction of a line is a change to that line"), each
-card line shows its meal, and the "already on the card" check compares the meal.
+card line shows its meal, and code joins a re-added food into its line only within
+the same meal (`joinAgain`).
 
 ### 8. Every number the person gives wins
 

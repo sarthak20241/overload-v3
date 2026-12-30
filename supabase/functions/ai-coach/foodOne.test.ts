@@ -23,6 +23,7 @@ import {
   cutMessage,
   otherName,
   takenBackLine,
+  joinAgain,
   FOOD_ONE_MAX_LOOKUPS,
   FOOD_ONE_MAX_TURNS,
   FOOD_ONE_MAX_WEB,
@@ -1039,16 +1040,60 @@ Deno.test("a question beside a card is not lost: the food is logged and the ques
   assertEquals(out.result.parsed?.drona_line, "Was the dosa plain or masala?");
 });
 
-Deno.test("a food already on the card, sent again as a new line, is a warning that names its line", async () => {
-  const card = [cardItem(), cardItem({ food_name: "Dal", kcal: 210 })];
-  const again = est({ name: "Dal", quantity: 1, unit: "bowl", grams: 200, kcal: 105, protein_g: 6, carb_g: 15, fat_g: 2.5 });
-  const m = scripted([
-    [{ name: "add_lines", input: { lines: [again, est({ name: "Curd", quantity: 100, grams: 100, kcal: 60, protein_g: 3.5, carb_g: 4.7, fat_g: 3.3 })] } }],
-    [{ name: "add_lines", input: { lines: [est({ name: "Curd", quantity: 100, grams: 100, kcal: 60, protein_g: 3.5, carb_g: 4.7, fat_g: 3.3 })] } }],
-  ]);
-  const out = await runFoodOne(withCard(card, { text: "add 100 g curd" }), deps(m));
-  assertEquals(logged(out).map((i) => i.food_name), ["Roti", "Dal", "Curd"]);
-  assertStringIncludes(out.stats.warnings.join(" "), '"Dal" is already on the card (L2)');
+Deno.test("a food on the card sent again as a new line: more of it is its line at the new total, and nothing counts twice", async () => {
+  const roti = cardItem({ food_name: "Roti", quantity: 1, serving_label: "roti", grams: 30, kcal: 90, protein_g: 3, carb_g: 18, fat_g: 1 });
+  const dal = cardItem({ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 210, protein_g: 12, carb_g: 30, fat_g: 5 });
+  const rice = cardItem({ food_name: "Cooked rice", quantity: 150, serving_label: "g", grams: 150, kcal: 200, protein_g: 4, carb_g: 44, fat_g: 0.5 });
+  const more = (name: string, over: Record<string, unknown> = {}) => judged({ said: name.toLowerCase(), name, quantity: 1, unit: "roti", grams: 30, kcal: 280, protein_g: 9, carb_g: 55, fat_g: 3, ...over });
+  const curd = more("Curd", { quantity: 100, unit: "g", grams: 100, kcal: 60, protein_g: 3.5, carb_g: 4.7, fat_g: 3.3 });
+  const run = async (text: string, on: ParsedItem[], ...lines: Record<string, unknown>[]) => {
+    const out: unknown[] = [];
+    for (const tool of ["add_lines", "log_meal"]) {
+      const got = await runFoodOne(withCard(on, { text }), deps(scripted([[{ name: tool, input: { lines } }]])));
+      assertEquals([got.stats.calls, got.stats.warnings], [1, []], text);
+      out.push(logged(got).map((l) => [l.food_name, l.quantity, l.serving_label, l.grams, l.kcal]));
+    }
+    assertEquals(out[0], out[1]);
+    return out[0];
+  };
+  const dalLine = ["Dal", 1, "bowl", 200, 210];
+  // The line's own numbers, also when the new line's fact or weight differs a little.
+  assertEquals(await run("had 1 more roti", [roti, dal], more("Roti", { grams: 35 })), [["Roti", 2, "roti", 60, 180], dalLine]);
+  assertEquals(await run("had 1 more roti", [roti, dal], more("Roti", { unit: "piece" })), [["Roti", 2, "roti", 60, 180], dalLine]);
+  assertEquals(await run("and one more", [roti], more("Roti")), [["Roti", 2, "roti", 60, 180]]);
+  assertEquals(await run("another 50 g rice", [rice], more("Cooked rice", { said: "rice", quantity: 50, unit: "g", grams: 50, kcal: 130 })), [["Cooked rice", 200, "g", 200, 266.7]]);
+  // A weight of theirs is kept.
+  assertEquals(await run("1 more bowl dal, 300 g", [dal], more("Dal", { unit: "bowl", grams: 300 })), [["Dal", 2, "bowl", 500, 525]]);
+  // The two do not add up cleanly: two lines.
+  assertEquals(await run("had 1 more bowl of rice and 1 cup roti", [roti], more("Roti", { unit: "cup", grams: 80 })), [["Roti", 1, "roti", 30, 90], ["Roti", 1, "cup", 80, 224]]);
+  // More of one, and a new food.
+  assertEquals(await run("1 more roti and 100 g curd", [roti, dal], more("Roti"), curd), [["Roti", 2, "roti", 60, 180], dalLine, ["Curd", 100, "g", 100, 60]]);
+  // The whole card said again with one food more, and a food that the message does not speak of.
+  assertEquals(await run("1 roti, 1 bowl dal and also 100 g curd", [roti, dal], more("Roti"), more("Dal", { unit: "bowl", grams: 200 }), curd), [["Roti", 1, "roti", 30, 90], dalLine, ["Curd", 100, "g", 100, 60]]);
+  assertEquals(await run("add 100 g curd", [roti, dal], more("Dal", { unit: "bowl", grams: 200 }), curd), [["Roti", 1, "roti", 30, 90], dalLine, ["Curd", 100, "g", 100, 60]]);
+  assertEquals(await run("1 more roti and 100 g curd", [roti, dal], more("Roti"), more("Dal", { unit: "bowl", grams: 200 }), curd), [["Roti", 2, "roti", 60, 180], dalLine, ["Curd", 100, "g", 100, 60]]);
+  // Words that look like a doubt, and are none.
+  for (const text of ["1 roti with low fat curd", "can you add 1 roti?", "had 1 roti, that's all"]) assertEquals(await run(text, [roti], more("Roti")), [["Roti", 2, "roti", 60, 180]], text);
+  // What the line was, not more of it.
+  assertEquals(await run("it was 3 roti", [roti, dal], more("Roti", { quantity: 3, grams: 90 })), [["Roti", 3, "roti", 90, 252], dalLine]);
+});
+
+Deno.test("more of a food whose line keeps its own: numbers they typed, another brand, a line edited or taken off in the same turn", async () => {
+  const roti = cardItem({ food_name: "Roti", quantity: 1, serving_label: "roti", grams: 30, kcal: 90, protein_g: 3, carb_g: 17, fat_g: 1 });
+  const add = (over: Record<string, unknown> = {}) => ({ name: "add_lines", input: { lines: [judged({ said: "roti", name: "Roti", quantity: 1, unit: "roti", grams: 30, kcal: 280, protein_g: 9, carb_g: 55, fat_g: 3, ...over })] } });
+  const run = async (text: string, on: ParsedItem[], ...uses: { name: string; input: Record<string, unknown> }[]) => {
+    const got = await runFoodOne(withCard(on, { text }), deps(scripted([uses])));
+    assertEquals(got.stats.calls, 1, text);
+    return logged(got).map((l) => [l.quantity, l.kcal]);
+  };
+  assertEquals(await run("1 more roti, 120 kcal", [roti], add({ source: "user_typed", per: "line", kcal: 120, protein_g: 4, carb_g: 22, fat_g: 1.8 })), [[1, 90], [1, 120]]);
+  // The sum is the line's own numbers: also when they fit badly, it is no question.
+  assertEquals(await run("1 more roti", [{ ...roti, kcal: 200 }], add()), [[2, 400]]);
+  assertEquals(await run("make it 2 roti", [roti], { name: "edit_line", input: { line: "L1", quantity: 2 } }), [[2, 180]]);
+  assertEquals(await run("remove that roti, had another roti", [roti], { name: "remove_lines", input: { lines: ["L1"] } }, add()), [[1, 84]]);
+  // Two lines of the same food on the card: which one is not ours to pick.
+  assertEquals(joinAgain([roti, { ...roti }], [roti, roti], [{ ...roti }], { text: "1 more roti" }).left.length, 1);
+  assertEquals(joinAgain([{ ...roti, brand: "Ashvale" }], [roti], [{ ...roti, brand: "Brixel" }], { text: "1 more roti" }).left.length, 1);
 });
 
 Deno.test("edit_line with a new fact and no new amount keeps the line's own weight", async () => {
@@ -1647,16 +1692,13 @@ Deno.test("words that name the line's own number, or the old one, are no warning
   assertEquals(m.calls(), 1);
 });
 
-Deno.test("the same food in another meal is not 'already on the card', and the model sees each line's meal", async () => {
+Deno.test("the same food in another meal is a line of its own, and the model sees each line's meal", async () => {
   const card = [cardItem({ meal_type: "lunch" })];
   const add = (meal: string) => [{ name: "add_lines", input: { lines: [est({ name: "Roti", quantity: 2, unit: "roti", grams: 80, per: "piece", piece_grams: 40, kcal: 120, protein_g: 4, carb_g: 22, fat_g: 2, meal })] } }];
   const m = scripted([add("dinner")]);
   assertEquals(logged(await runFoodOne(withCard(card, { text: "and 2 roti at dinner" }), deps(m))).length, 2);
   assertEquals(m.calls(), 1);
   assertMatch(openingOf(m.bodies[0]), /Roti.*lunch/);
-  const same = scripted([add("lunch"), add("lunch")]);
-  await runFoodOne(withCard(card, { text: "2 roti" }), deps(same));
-  assertEquals(same.calls(), 2);
 });
 
 Deno.test("a doubt is a wish to find out, for any food, and an old guess is no proof", () => {
@@ -2184,16 +2226,16 @@ Deno.test("a better number for a doubted line is an edit, and a food named again
   assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "their own food (O) and another row are both the same food, name the O row");
 });
 
-Deno.test("a second line for the food on the card is caught by the name the model gave, whatever the row is called", async () => {
+Deno.test("a doubted food sent as a second line takes its line's place, known by the name the model gave, whatever the row is called", async () => {
   const card = [cardItem({ food_name: "Gajar halwa", quantity: 130, serving_label: "g", grams: 130, kcal: 390, protein_g: 6, carb_g: 52, fat_g: 17 })];
   const m = scripted([
     [{ name: "lookup_food", input: { name: "carrot halwa", brand: null, web: false } }],
     [{ name: "log_meal", input: { lines: [est({ name: "Gajar halwa", quantity: 130, grams: 130, source: "catalog", ref: "K1", per: null, kcal: null })] } }],
-    [{ name: "edit_line", input: { line: "L1", source: "catalog", ref: "K1" } }],
   ]);
   const out = await runFoodOne(withCard(card, { text: "is gajar halwa really 390?" }), deps(m, {
     searchCatalog: () => Promise.resolve([row({ food_id: "f-c", name: "Halva, carrot, homemade", kcal: 354, protein_g: 4.8, carb_g: 44, fat_g: 16.6 })]),
   }));
-  assertMatch(out.stats.warnings[0], /already on the card \(L1\)/);
+  assertEquals([out.stats.calls, out.stats.warnings], [2, []]);
+  assertEquals(logged(out).map((l) => [l.grams, l.kcal]), [[130, 460.2]]);
   assertEquals(logged(out).length, 1);
 });
