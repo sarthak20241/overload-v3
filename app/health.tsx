@@ -730,6 +730,7 @@ export default function HealthScreen() {
                   onValueChange={toggleExport}
                   disabled={exportBusy}
                   trackColor={{ true: C.primary, false: C.border }}
+                  thumbColor={exportOn ? C.primaryFg : undefined}
                   ios_backgroundColor={C.border}
                   accessibilityLabel="Save workouts to Apple Health"
                 />
