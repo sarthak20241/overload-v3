@@ -103,12 +103,22 @@ export function normClipName(name: string): string {
     .join(' ');
 }
 
-/** id -> catalog name, turned into normalized name -> id. The first id wins a tie. */
+/** The whole name with only case and outer spaces ignored. "=" keeps it apart from a normalized name. */
+const exactKey = (name: string) => `=${name.trim().toLowerCase()}`;
+
+/**
+ * id -> catalog name, turned into name -> id: the exact name, and the normalized
+ * one. The first id wins a tie. The exact name keeps "Squats - With Bands" and
+ * "Squat with Bands" apart, two moves that normalize alike.
+ */
 export function clipNameIndex(names: Record<string, string>): Map<string, string> {
   const index = new Map<string, string>();
   for (const id of Object.keys(names).sort()) {
     const key = normClipName(names[id]);
-    if (key && !index.has(key)) index.set(key, id);
+    if (!key) continue;
+    if (!index.has(key)) index.set(key, id);
+    const exact = exactKey(names[id]);
+    if (!index.has(exact)) index.set(exact, id);
   }
   return index;
 }
@@ -418,6 +428,8 @@ export function findClipId(
   if (ex.id && has(ex.id)) return ex.id;
   const key = ex.name ? normClipName(ex.name) : '';
   if (!key) return null;
+  const exact = index.get(exactKey(ex.name!));
+  if (exact) return exact;
   const same = OTHER_NAMES.get(key);
   return index.get(key) ?? (same && index.get(same)) ?? null;
 }

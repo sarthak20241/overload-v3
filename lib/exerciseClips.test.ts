@@ -78,6 +78,16 @@ Deno.test('with no usable id, the name finds it: case, hyphens and a plural "s" 
   assertEquals(findClipId({ name: 'Seated Cable Row' }, has, INDEX), 'row');
 });
 
+// "Squats - With Bands" (a band under the feet) and "Squat with Bands" (a barbell
+// with bands) are two moves whose names read alike once normalized.
+Deno.test('two exercises whose names read alike each keep their own clip', () => {
+  const two = clipNameIndex({ feet: 'Squats - With Bands', bar: 'Squat with Bands' });
+  const all = () => true;
+  assertEquals(findClipId({ name: 'Squats - With Bands' }, all, two), 'feet');
+  assertEquals(findClipId({ name: 'Squat with Bands' }, all, two), 'bar');
+  assertEquals(findClipId({ name: ' squat with bands ' }, all, two), 'bar');
+});
+
 Deno.test('a different exercise never borrows a clip', () => {
   assertEquals(findClipId({ name: 'Incline Bench Press' }, has, INDEX), null);
   assertEquals(findClipId({ name: 'Bench' }, has, INDEX), null);
@@ -110,7 +120,9 @@ Deno.test('a manifest with no info still parses, with an empty info map', () => 
 // Two catalog rows can normalize to one name (Pull-up / Pull-ups, Hammer Curl /
 // Hammer Curls). A name lookup then gives the first id, so every such pair must
 // be the same exercise with the same clip: never two different movements that
-// happen to share a normalized name.
+// happen to share a normalized name. The one exception is listed here: two moves
+// that the exact name keeps apart (see clipNameIndex).
+const TOLD_APART_BY_EXACT_NAME = ['squat with band'];
 Deno.test('catalog names that normalize alike always share the same clip source', () => {
   type Recipe = { name: string; src: string; start?: number; end?: number; env?: unknown; vf?: string };
   const recipes: Record<string, Recipe> = JSON.parse(
@@ -125,7 +137,7 @@ Deno.test('catalog names that normalize alike always share the same clip source'
   const clashes: string[] = [];
   for (const [key, ids] of byName) {
     const sources = new Set(ids.map((id) => source(recipes[id])));
-    if (sources.size > 1) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
+    if (sources.size > 1 && !TOLD_APART_BY_EXACT_NAME.includes(key)) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
   }
   assertEquals(clashes, []);
 });
