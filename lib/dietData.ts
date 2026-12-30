@@ -958,6 +958,9 @@ export interface ParsedMealItem {
   /** False once the user swapped to a variant they log less, so the card
    *  stops calling it their usual. Set only by swapToAlternative. */
   usual?: boolean;
+  /** Drona's own estimate, with a close food the user saves in `alternatives`
+   *  ("gobi sabji", their "Gobi matar sabji"). */
+  guess?: boolean;
   /** The user's own words for this line, when the card names it differently
    *  (a catalog row, a product found under another name). The double check
    *  looks the food up by these, not by the card's name. */
@@ -1000,7 +1003,9 @@ export type AutoLogSkipped = 'declined' | 'implausible' | 'write_error';
 // reads it only on a request that carries `images`.
 // 'coach_cards' (lib/coachSeed): the Nutrition screen can open one of Drona's
 // change cards from a reply. The widget cannot, so it never says so.
-export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY] as const;
+// 'guess_swap' (lib/variantSwap): the card can show Drona's own estimate with
+// the user's close saved food as the swap, and not call it "your usual".
+export const FOOD_BAR_CAPABILITIES = ['food_create', 'variant_swap', 'guess_swap', FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY] as const;
 const supportsOf = (coachCards?: boolean) => [...FOOD_BAR_CAPABILITIES, ...(coachCards ? ['coach_cards'] : [])];
 
 /** Turns of a food conversation the app keeps and sends, and characters per
@@ -1143,6 +1148,7 @@ function toParsedItem(i: any, fallbackMeal: MealType | null): ParsedMealItem {
     verified: i.verified === true,
     ...(typeof i.saved_meal === 'string' && i.saved_meal.trim() ? { saved_meal: i.saved_meal.trim() } : {}),
     alternatives: readSwapOptions(i.alternatives),
+    ...(i.guess === true ? { guess: true } : {}),
     ...(typeof i.said_name === 'string' && i.said_name.trim() ? { said_name: i.said_name.trim() } : {}),
     ...(typeof i.source_site === 'string' && i.source_site.trim() ? { source_site: i.source_site.trim().slice(0, 60) } : {}),
     ...(isFoodOrigin(i.origin) ? { origin: i.origin } : {}),

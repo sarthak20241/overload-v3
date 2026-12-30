@@ -54,3 +54,17 @@ Deno.test('the failure this prevents: an edited line still called itself the use
   // The editor clears the note and marks the line manual: it is "edited" now.
   assertEquals(swapLabel({ ...chocolate, source: 'manual', assumption: null } as SwapLine), null);
 });
+
+Deno.test('an estimate with their close food beside it: one tap takes that food, one more brings the estimate back', () => {
+  const guess: SwapLine = {
+    food_id: null, food_name: 'Gobi sabji', grams: 100, kcal: 85, protein_g: 2.3, carb_g: 8, fat_g: 5, fiber_g: null,
+    source: 'estimate', assumption: 'Home cooked, a little oil', confidence: 'low', guess: true,
+    alternatives: [{ food_name: 'Gobi matar sabji', grams: 100, kcal: 92, protein_g: 3.1, carb_g: 11, fat_g: 4, fiber_g: null, source: 'estimate', assumption: 'Same as you logged on Dec 19' }],
+  };
+  // Never "your usual": they do not log this food.
+  assertEquals(swapLabel(guess), null);
+  const taken = swapToAlternative(guess, 0);
+  assertEquals([taken.food_name, taken.kcal, swapLabel(taken), taken.confidence], ['Gobi matar sabji', 92, 'your log', 'high']);
+  const back = swapToAlternative(taken, 0);
+  assertEquals([back.food_name, back.kcal, swapLabel(back), back.confidence, back.guess], ['Gobi sabji', 85, null, 'low', true]);
+});

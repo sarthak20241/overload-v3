@@ -6,6 +6,10 @@
 // Tapping it swaps the line here, with no model call and no network, so the
 // fix for a wrong pick costs one tap instead of typing "it was vanilla".
 //
+// The other case is a guess: they typed "gobi sabji", Drona estimated it, and
+// their saved "Gobi matar sabji" is offered beside it. That line is not their
+// usual, so the server marks it (`guess`) and the card says so nowhere.
+//
 // Pure and import-free on purpose: deno tests it directly
 // (deno test --allow-all lib/variantSwap.test.ts).
 
@@ -26,6 +30,8 @@ export interface SwapOption {
   /** This option is the line Drona first served, the one the user logs most.
    *  Set when a swap turns that line into an option. */
   usual?: boolean;
+  /** This option is Drona's own estimate, swapped out. */
+  guess?: boolean;
 }
 
 /** The parts of a card line a swap reads and writes. */
@@ -46,6 +52,8 @@ export interface SwapLine {
   /** False once the user swapped to a variant they log less. Absent on the
    *  line as served, which is the one they log most. */
   usual?: boolean;
+  /** Drona's own estimate, with a close food the user saves as the option. */
+  guess?: boolean;
 }
 
 const SOURCES = new Set<SwapSource>(['catalog', 'off', 'fatsecret', 'web', 'estimate', 'manual', 'recipe']);
@@ -112,6 +120,7 @@ export function swapToAlternative<T extends SwapLine>(line: T, k: number): T {
     source: line.source,
     assumption: line.assumption,
     usual: line.usual ?? true,
+    ...(line.guess ? { guess: true } : {}),
   };
   return {
     ...line,
@@ -126,17 +135,20 @@ export function swapToAlternative<T extends SwapLine>(line: T, k: number): T {
     source: next.source,
     assumption: next.assumption,
     // The user's own numbers for a food they named by tapping it.
-    confidence: 'high',
+    // Drona's estimate, swapped back in, is still an estimate.
+    confidence: picked.guess ? 'low' : 'high',
     verified: false,
     usual: picked.usual === true,
+    guess: picked.guess === true,
     alternatives: [previous, ...options.filter((_, i) => i !== k)],
   };
 }
 
 /** The card's tag for a line with variants: the served one is the user's
  *  usual, a swapped-in one is from their log. Null once the user edited the
- *  numbers (the editor clears the note), so the card says "edited" instead. */
-export function swapLabel(line: Pick<SwapLine, 'alternatives' | 'assumption' | 'usual'>): 'your usual' | 'your log' | null {
-  if (!line.alternatives?.length || !line.assumption) return null;
+ *  numbers (the editor clears the note), so the card says "edited" instead.
+ *  Null for Drona's own estimate: that one is neither. */
+export function swapLabel(line: Pick<SwapLine, 'alternatives' | 'assumption' | 'usual' | 'guess'>): 'your usual' | 'your log' | null {
+  if (!line.alternatives?.length || !line.assumption || line.guess) return null;
   return line.usual === false ? 'your log' : 'your usual';
 }
