@@ -164,31 +164,78 @@ export function periodChange(points: TrendPoint[]): number | null {
   return points[points.length - 1].avg - points[0].avg;
 }
 
-/**
- * The period's change per week, for its color: the same tone rules as the pace.
- * Null under a week of span, like the pace, so two close readings get no color.
- */
-export function periodRate(points: TrendPoint[]): number | null {
-  const change = periodChange(points);
-  if (change == null) return null;
-  const span = points[points.length - 1].day - points[0].day;
-  return span >= PACE_MIN_SPAN ? (change * 7) / span : null;
-}
-
-/**
- * "Sep 10" for a stored date, on the same day rule as dayIndex: a date-only day
- * saved as UTC midnight keeps its own date in every zone (new Date(iso) would
- * show the day before west of UTC).
- */
-export function dayLabel(iso: string): string {
-  const day = legacyDayOf(iso);
-  if (!day) return '';
-  const [y, m, d] = day.split('-').map((n) => parseInt(n, 10));
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
 /** Milliseconds until the next local midnight, by the calendar (a DST day is 23 or 25 h). */
 export function msToNextLocalDay(now: Date = new Date()): number {
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   return next.getTime() - now.getTime();
+}
+
+// ─── Goal date, scale and dates for the chart ─────────────────────────────────
+
+/** Further away than this, a date is a guess and not a plan. */
+const ETA_MAX_DAYS = 365;
+
+/**
+ * The day the 7-day average reaches the goal at this weekly pace. Null when it
+ * moves the other way, hardly moves, is already there, or needs over a year.
+ */
+export function goalDay(gap: number | null, rate: number | null, today: number, unit: WeightUnit): number | null {
+  if (gap == null || rate == null) return null;
+  const s = scale(unit);
+  if (Math.abs(gap) <= HOLD_BAND_KG * s || Math.abs(rate) < TINY_PACE_KG * s) return null;
+  if (Math.sign(gap) !== Math.sign(rate)) return null;
+  const days = Math.ceil((gap / rate) * 7);
+  return days <= ETA_MAX_DAYS ? today + days : null;
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const partsOf = (day: number) => {
+  const d = new Date(day * 86_400_000); // a day number is that date at UTC midnight
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() };
+};
+
+/** "Feb 14" for a day number. */
+export function dayNumberLabel(day: number): string {
+  const p = partsOf(day);
+  return `${MONTHS[p.m]} ${p.d}`;
+}
+
+/** Round values inside [lo, hi] for the scale: two to five, a round step apart. */
+export function valueTicks(lo: number, hi: number): number[] {
+  const span = hi - lo;
+  if (!(span > 0) || !Number.isFinite(span)) return [];
+  const raw = span / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((x) => x >= raw * 0.999)!;
+  const out: number[] = [];
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-9; i++) out.push(Math.round(i * step * 100) / 100);
+  return out;
+}
+
+/**
+ * The dates under the chart: month names on the 1st when the span is over two
+ * months (five at most), else about four evenly spaced days, the last one included.
+ */
+export function dateTicks(first: number, last: number): { day: number; label: string }[] {
+  const span = last - first;
+  if (span <= 0) return [];
+  if (span <= 62) {
+    const step = Math.max(1, Math.ceil(span / 3));
+    const out: { day: number; label: string }[] = [];
+    for (let d = last; d >= first; d -= step) out.unshift({ day: d, label: dayNumberLabel(d) });
+    return out;
+  }
+  const a = partsOf(first);
+  const months: { day: number; y: number; m: number }[] = [];
+  for (let i = 1; ; i++) {
+    const day = Date.UTC(a.y, a.m + i, 1) / 86_400_000;
+    if (day > last) break;
+    const p = partsOf(day);
+    months.push({ day, y: p.y, m: p.m });
+  }
+  const every = Math.ceil(months.length / 5);
+  const withYear = span > 400;
+  return months
+    .filter((_, i) => (months.length - 1 - i) % every === 0)
+    .map(({ day, y, m }) => ({ day, label: withYear ? `${MONTHS[m]} ’${String(y).slice(2)}` : MONTHS[m] }));
 }
