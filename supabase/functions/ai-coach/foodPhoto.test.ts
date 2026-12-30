@@ -373,7 +373,7 @@ Deno.test("label: a null the model did not flag is flagged in code", () => {
 Deno.test("label: no calories read means no panel in the words, so the number is looked up, not made up", () => {
   const read = labelRead([labelItem({ kcal: null })]);
   const { text } = photoToText(read, "");
-  assertEquals(text, "RiteBite protein bar - 1 serving");
+  assertEquals(text, "RiteBite protein bar - 1 serving (~50 g)");
   assertEquals(read.items[0].label!.unread[0], "calories");
 });
 
@@ -1399,4 +1399,49 @@ Deno.test("a pack beside a plate is still looked up when the note's number is fo
   assertEquals(photoToText(read, "the dal was 200 kcal").forParse.lookup, [{ name: "masala peanuts", brand: null }]);
   // One product alone: the number is its own.
   assertEquals(photoToText(plate([item({ name: "masala peanuts", packed: true })]), "200 kcal").forParse.lookup, []);
+});
+
+// ── one printed serving ──────────────────────────────────────────────────────
+
+/** Maggi's back: "Pack contains 1 serve. 1 serve = 70 g", numbers per 100 g. */
+const MAGGI = { basis: "per_100g", serving_g: 70, kcal: 384, protein_g: 8.2, carb_g: 59.6, fat_g: 12.5, fiber_g: null, unread: [] };
+const pack = (label: unknown, over: Record<string, unknown> = {}) =>
+  parsePhotoRead({ kind: "label", meal: null, question: null, items: [item({ name: "instant noodles", method: null, grams: null, grams_from: "label", packed: true, label, ...over })] })!;
+const lineOf = (grams: number, food_name = "Instant noodles") => line({ food_name, grams, source: "manual" });
+
+Deno.test("label per 100 g with a printed serving and no amount: one serving, by its printed weight", () => {
+  const read = pack(MAGGI);
+  assertEquals(photoToText(read, "").forParse.read, [
+    "instant noodles - 1 serving (~70 g). Per 100 g: 384 kcal, 8.2 g protein, 59.6 g carbs, 12.5 g fat.",
+  ]);
+  const [l] = markPhotoLines([lineOf(70)], read, []);
+  assertStringIncludes(l.assumption!, "I assumed 1 serving (70 g).");
+});
+
+Deno.test("label per 100 ml: the text and the note say the serving in ml", () => {
+  const cola = pack({ ...MAGGI, basis: "per_100ml", serving_g: 250 }, { name: "cola" });
+  assertStringIncludes(photoToText(cola, "").forParse.read[0], "cola - 1 serving (~250 ml). Per 100 ml:");
+  const [l] = markPhotoLines([lineOf(250, "Cola")], cola, []);
+  assertStringIncludes(l.assumption!, "I assumed 1 serving (250 ml).");
+});
+
+Deno.test("label: an amount in the note wins over the printed serving", () => {
+  const two = pack(MAGGI, { grams: { low: 140, best: 140, high: 140 }, grams_from: "note" });
+  const text = photoToText(two, "ate 2 packs").forParse.read[0];
+  assertStringIncludes(text, "(~140 g)");
+  assert(!text.includes("1 serving"));
+  assert(!photoToText(pack(MAGGI, { count: 2, unit: "pack" }), "2 packs").text.includes("1 serving"));
+  // "half of it" can come back with no weight: the agent halves the serving,
+  // and the card must not say a full one was assumed.
+  const [l] = markPhotoLines([lineOf(35)], pack(MAGGI), []);
+  assert(!l.assumption!.includes("assumed 1 serving"), l.assumption!);
+});
+
+Deno.test("label with no printed serving: no amount is made up", () => {
+  assertEquals(photoToText(pack({ ...MAGGI, serving_g: null }), "").forParse.read[0].startsWith("instant noodles. Per 100 g"), true);
+});
+
+Deno.test("calories unread, serving printed: the serving's weight still reaches the lookup", () => {
+  const text = photoToText(pack({ ...MAGGI, kcal: null }), "").forParse.read[0];
+  assertEquals(text, "instant noodles - 1 serving (~70 g)");
 });

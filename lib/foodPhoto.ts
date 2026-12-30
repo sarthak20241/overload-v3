@@ -316,6 +316,62 @@ export function takePendingPhoto(now: number = Date.now(), drop?: DropShots): Pe
 
 // ── The card after a photo ──────────────────────────────────────────────────
 
+/** The most photos one card keeps on top. The oldest goes first. */
+export const CARD_PHOTOS_MAX = 6;
+
+/** The photos on a card after one more send: a second photo joins the first,
+ *  as its foods do. A card with any photo is drawn as the photo card. */
+export function cardPhotos(before: readonly string[] | undefined, added: readonly string[]): string[] {
+  return [...new Set([...(before ?? []), ...added.filter(Boolean)])].slice(-CARD_PHOTOS_MAX);
+}
+
+/** The photo files behind the food box. They stay on the phone while a card
+ *  needs them, and `afterMs` longer, because Undo brings the card back. The
+ *  wait is not tied to a screen, so a screen that closes cannot stop it.
+ *  `remember` gets the list at every change: an app closed before the delete
+ *  hands it to add() on the next start (keptPhotoFiles). */
+export function photoKeeper(discard: (uris: string[]) => void, afterMs: number, remember: (uris: string[]) => void) {
+  const files = new Set<string>();
+  let held = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => { if (timer) clearTimeout(timer); timer = null; };
+  const clear = () => {
+    stop();
+    if (held || !files.size) return;
+    const uris = [...files];
+    files.clear();
+    discard(uris);
+    remember([]);
+  };
+  const wait = () => { if (!held && !timer && files.size) timer = setTimeout(clear, afterMs); };
+  return {
+    /** With nothing on screen the wait starts here, so a photo that never
+     *  gets a card goes too. A send holds them as soon as it starts. */
+    add(uris: readonly string[]) {
+      const before = files.size;
+      for (const uri of uris) files.add(uri);
+      if (files.size !== before) remember([...files]);
+      wait();
+    },
+    /** Something on screen needs them. */
+    hold() { held = true; stop(); },
+    /** Nothing does any more. */
+    release() { held = false; wait(); },
+    /** The app or the screen goes away: delete now, unless a card holds them. */
+    flush: clear,
+  };
+}
+
+/** The list photoKeeper asked to remember, read back. */
+export function keptPhotoFiles(raw: string | null): string[] {
+  try {
+    const list: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(list) ? list.filter((u): u is string => typeof u === 'string' && !!u) : [];
+  } catch {
+    return [];
+  }
+}
+
 // ── A photo meal is never auto-logged ───────────────────────────────────────
 //
 // A photo's portions are a read the user checks first, so "Just log it" never

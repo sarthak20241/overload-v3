@@ -30,7 +30,7 @@ import { HeroWash } from '@/components/ui/HeroWash';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
 import * as Application from 'expo-application';
-import { answersPhotoMeal, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
+import { answersPhotoMeal, cardPhotos, keptPhotoFiles, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, photoKeeper, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { noteFoodLogged } from '@/lib/pushRegistration';
 import { announceReady } from '@/lib/readyNotice';
@@ -65,6 +65,8 @@ import { fuelOn } from '@/lib/fuelDays';
 import { goalDayFor, latestLogDay, readLogDayPhrase } from '@/lib/logDay';
 import { takePendingParse } from '@/lib/pendingParse';
 import { SaveMealSheet } from '@/components/diet/SaveMealSheet';
+import { NameMealRow, nameMealCloses, setNameMealCloses } from '@/components/diet/NameMealRow';
+import { nameToSave, sayNextTime, shouldOfferName } from '@/lib/nameMeal';
 import { SavedMealsSheet } from '@/components/diet/SavedMealsSheet';
 import { DayPickerSheet } from '@/components/diet/DayPickerSheet';
 import Svg, { Circle } from 'react-native-svg';
@@ -84,6 +86,7 @@ import {
   loadNutritionRange, dateFromYmd, listSavedMeals, savedMealAsItems, usePrefetchWeek,
   deleteMealEntry, type ParsedMeal, type LoggedEntry, type ParsedMealItem, type StreamedItem, type LoggedParseRef,
   FOOD_TURNS_KEPT, CARD_MAX_LINES,
+  createSavedMeal, deleteSavedMeal,
 } from '@/lib/dietData';
 import {
   applyCoachFoodCreate,
@@ -173,10 +176,14 @@ type ParseFlow =
       dayIso?: string;
       // The tier that read this meal, for the result screen's chip.
       tier?: ParseSpeed;
+      // The photos this meal was read from (files on the phone), on top of the card.
+      photos?: string[];
+      // The name typed on the card: Add saves the meal under it (lib/nameMeal).
+      name?: string;
     }
   // `fromPhoto`: the meal waiting on this question was read from a photo, so
   // its answer is never auto-logged (its portions are a read to check).
-  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean; seed?: CoachSeed | null; logged?: boolean }
+  | { status: 'declined'; raw: string; message: string; pendingMeal?: PendingFoodMeal | null; fromPhoto?: boolean; photos?: string[]; seed?: CoachSeed | null; logged?: boolean }
   // On an add (write) failure we keep the reviewed meal so Retry re-attempts the
   // WRITE, not the whole AI parse (which would burn an API call + could differ).
   // `clientId`/`logDate`: a "Just log it" send that failed in transport. Retry
@@ -192,6 +199,9 @@ type ParseFlow =
       /** This was an answer to a question about a photo meal. A Retry of it
        *  is never auto-logged either. */
       fromPhoto?: boolean;
+      /** The card's photos and name, kept with the meal. */
+      photos?: string[];
+      name?: string;
       /** The reviewed card's `words`, kept so Retry rebuilds it whole. */
       words?: string;
       /** A suggestion's origin, kept so a retried Add is still reported as one. */
@@ -286,6 +296,8 @@ function openSearch(meal: MealType) {
 const READY_TOAST_MS = 8000;
 /** How long a swiped-away food can still be brought back. */
 const UNDO_MS = 4000;
+/** The photo files on the phone that a card may still need (photoKeeper). */
+const PHOTO_FILES_KEY = 'overload.foodPhotoFiles';
 /** The delete waits a beat past the bar, so an Undo tap as the bar leaves
  *  still finds the rows pending instead of already deleted. */
 const COMMIT_MS = UNDO_MS + 400;
@@ -552,7 +564,8 @@ export default function NutritionScreen() {
   const [goalOpen, setGoalOpen] = useState(false);
   // Saved meals: save a parse for later; log a saved one in a tap.
   const [saveItems, setSaveItems] = useState<ParsedMealItem[] | null>(null);
-  const [savedReview, setSavedReview] = useState(false); // current parse was saved
+  // A meal "Just log it" added, while the row over the food box offers it a name.
+  const [nameOffer, setNameOffer] = useState<ParsedMealItem[] | null>(null);
   // Collapsed state for the parse card. Held here, not in the card, so a fresh
   // parse can force it open: a meal the user has not seen yet must never
   // arrive already hidden behind a summary line.
@@ -1242,7 +1255,7 @@ export default function NutritionScreen() {
     if (!sendText && !photo) return;
     // Set only once the send really starts (not on a call that stopped above).
     exampleCardRef.current = isExample;
-    setSavedReview(false);
+    setNameOffer(null);
     setCardMinimized(false);
     saveArrivedRef.current = null;
     // A save card that is done (saved, or failed with its reason shown) has
@@ -1268,6 +1281,10 @@ export default function NutritionScreen() {
       { status: flowNow.status, fromPhoto: (flowNow.status === 'declined' || flowNow.status === 'error') && !!flowNow.fromPhoto },
       !!pendingMeal,
     );
+    // The photos this message is about: its own, or those of the question it answers.
+    const itsPhotos = photo ? photo.images.map((i) => i.uri)
+      : fromPhotoAnswer && (flowNow.status === 'declined' || flowNow.status === 'error') ? flowNow.photos ?? []
+      : [];
     // A RETRY carries no context, deliberately. It re-sends one specific past
     // send, so the meal on screen is not what it is about: passing `pending`
     // here made the retry text arrive as a CORRECTION of an unrelated reviewed
@@ -1474,7 +1491,7 @@ export default function NutritionScreen() {
       setFlow({
         status: 'declined', raw: photo ? photoShownText(t) : t, message: res.message, pendingMeal: res.pendingMeal, seed,
         // A second question keeps the photo origin, also after a Retry.
-        ...(staysPhotoMeal({ photo: !!photo, answersPhoto: fromPhotoAnswer, asksAgain: !!res.pendingMeal }) ? { fromPhoto: true } : {}),
+        ...(staysPhotoMeal({ photo: !!photo, answersPhoto: fromPhotoAnswer, asksAgain: !!res.pendingMeal }) ? { fromPhoto: true, photos: itsPhotos } : {}),
       });
       return;
     }
@@ -1495,7 +1512,7 @@ export default function NutritionScreen() {
       // auto-logged. Every other capped send is as before.
       else setFlow({
         status: 'declined', raw: photo ? photoShownText(t) : t, message: capLine,
-        ...(fromPhotoAnswer && pendingMeal ? { pendingMeal, fromPhoto: true } : {}),
+        ...(fromPhotoAnswer && pendingMeal ? { pendingMeal, fromPhoto: true, photos: itsPhotos } : {}),
       });
       router.push({ pathname: '/upgrade', params: { context: capUpgradeContext(res) } });
       return;
@@ -1517,8 +1534,7 @@ export default function NutritionScreen() {
       if (photo && !photo.retried) {
         setFlow({
           status: 'error', raw: photoShownText(t), message: 'I could not read that photo. Try it again.',
-          // The files are already deleted: keep only what a re-send uses.
-          photo: { images: photo.images.map((i) => ({ ...i, uri: '' })), note: t, mealHint: args.mealHint, day: logDay },
+          photo: { images: photo.images, note: t, mealHint: args.mealHint, day: logDay },
         });
         return;
       }
@@ -1535,7 +1551,7 @@ export default function NutritionScreen() {
       setFlow({
         status: 'error', raw: t, message: res.message,
         ...(auto ? { clientId: auto.clientId, logDate: auto.logDate } : {}),
-        ...(fromPhotoAnswer ? { fromPhoto: true } : {}),
+        ...(fromPhotoAnswer ? { fromPhoto: true, photos: itsPhotos } : {}),
       });
       return;
     }
@@ -1622,6 +1638,7 @@ export default function NutritionScreen() {
       endThreadOnAdd();
       turnsRef.current = [];
       autoLandedRef.current = sectionsOf(res.meal);
+      if (shouldOfferName(res.meal.items, nameMealCloses())) setNameOffer(res.meal.items);
       // The answer to a question asked beside the food still has to be read.
       setFlow(res.answers ? { status: 'declined', raw: t, message: res.meal.drona_line, logged: true } : { status: 'idle' });
       return;
@@ -1671,6 +1688,8 @@ export default function NutritionScreen() {
             mealTypePicked: carried?.mealTypePicked,
             dayIso: carried?.dayIso ?? ymd(logDay),
             tier: carried?.tier ?? tier,
+            photos: cardPhotos(carried?.photos, itsPhotos),
+            name: carried?.name,
           };
         })()
       : (() => {
@@ -1684,6 +1703,8 @@ export default function NutritionScreen() {
             mealTypePicked: carried?.mealTypePicked,
             dayIso: carried?.dayIso ?? ymd(logDay),
             tier: carried?.tier ?? tier,
+            photos: cardPhotos(carried?.photos, itsPhotos),
+            name: carried?.name,
           };
         })());
     // A food that is only PART of a saved meal was searched as asked ("oats",
@@ -2029,7 +2050,7 @@ export default function NutritionScreen() {
   const addedReviewRef = useRef<ParseFlow | null>(null);
   /** Undo from the "Added" toast: the lines come out and the meal goes back
    *  to waiting, so an Undo is never a silent discard. */
-  const onUndoAdd = useCallback(async (ref: LoggedParseRef, review: Extract<ParseFlow, { status: 'review' }>) => {
+  const onUndoAdd = useCallback(async (ref: LoggedParseRef, review: Extract<ParseFlow, { status: 'review' }>, named?: Promise<{ id?: string }>) => {
     if (!supabase) return;
     track('meal_undone', {
       section_count: ref.sections.length,
@@ -2051,6 +2072,13 @@ export default function NutritionScreen() {
     haptics.tap();
     addedReviewRef.current = null;
     if (flowRef.current.status === 'idle') setFlow(review);
+    // The name goes too: the next Add saves it with the foods as they are then.
+    const id = (await named)?.id;
+    if (!id) return;
+    // Left behind, it is an extra saved meal: the next Add's name is newer, so
+    // that one is logged. Only counted, because the food did come out.
+    const left = await deleteSavedMeal(supabase, id).catch(() => ({ error: 'failed' }));
+    if (left.error) track('saved_meal_delete_failed', { via: 'undo' });
   }, [supabase, reload]);
 
   const onAdd = useCallback(() => {
@@ -2104,7 +2132,7 @@ export default function NutritionScreen() {
       addedReviewRef.current = null;
       haptics.warning();
       // Keep the reviewed meal so Retry re-attempts the write (see onRetry).
-      setFlow({ status: 'error', raw: review.raw, message: 'Could not add that. Try again.', meal: review.meal, mealType: review.mealType, words: review.words, origin: review.origin, dayIso: review.dayIso, tier: review.tier });
+      setFlow({ status: 'error', raw: review.raw, message: 'Could not add that. Try again.', meal: review.meal, mealType: review.mealType, words: review.words, origin: review.origin, dayIso: review.dayIso, tier: review.tier, photos: review.photos, name: review.name });
       return;
     }
     editCountRef.current = 0;
@@ -2116,10 +2144,27 @@ export default function NutritionScreen() {
     setCardMinimized(false);
     setFlow({ status: 'idle' });
     haptics.success();
+    const name = nameToSave(review);
+    let named: Promise<{ id?: string; error?: string }> | undefined;
+    let undone = false;
+    if (name) {
+      const items = review.meal.items;
+      named = createSavedMeal(supabase, { name, kind: 'meal', servings: 1, serving_label: null, items })
+        .catch(() => ({ error: 'failed' }));
+      void named.then((r) => {
+        if (r.error) {
+          // After Undo the food is out again, so there is nothing to report.
+          if (!undone) toastRef.current.error('The food is in your diary, but I could not save the name.');
+          return;
+        }
+        setNameMealCloses(0);
+        track('saved_meal_saved', { mode: 'create', source: 'parse_card', item_count: items.length, kcal: Math.round(items.reduce((t, it) => t + it.kcal, 0)), photo: !!review.photos?.length });
+      });
+    }
     toastRef.current.show({
       type: 'success',
-      text: `Added to ${destination}`,
-      action: { label: 'Undo', onPress: () => { void onUndoAdd(ref, review); } },
+      text: name ? `Added to ${destination}. ${sayNextTime(name)}` : `Added to ${destination}`,
+      action: { label: 'Undo', onPress: () => { undone = true; void onUndoAdd(ref, review, named); } },
       durationMs: UNDO_MS,
     });
   }, [flow, supabase, viewDate, viewIso, isToday, onUndoAdd]);
@@ -2135,7 +2180,7 @@ export default function NutritionScreen() {
     // A write failure kept the meal → re-show the review card (tapping Add re-writes
     // it, to the current day). Only re-run the AI parse if the meal is gone.
     if (flow.meal && flow.mealType) {
-      setFlow({ status: 'review', raw: flow.raw, meal: flow.meal, mealType: flow.mealType, words: flow.words, origin: flow.origin, dayIso: flow.dayIso ?? viewIso, tier: flow.tier });
+      setFlow({ status: 'review', raw: flow.raw, meal: flow.meal, mealType: flow.mealType, words: flow.words, origin: flow.origin, dayIso: flow.dayIso ?? viewIso, tier: flow.tier, photos: flow.photos, name: flow.name });
     } else {
       // A failed "Just log it" send retries under its ORIGINAL id (see ParseFlow).
       void runParse(
@@ -2306,6 +2351,9 @@ export default function NutritionScreen() {
     return () => sub.remove();
   }, []);
 
+  // The name row is about the meal just added: it does not wait for a later visit.
+  useFocusEffect(useCallback(() => () => setNameOffer(null), []));
+
   // A sentence the food search's "Log it with Drona" row left for this box.
   // Taking it clears it, so it runs once however often this effect re-runs
   // (runParse changes identity with the day; a re-focus finds nothing). It
@@ -2337,18 +2385,41 @@ export default function NutritionScreen() {
     if (!supabase || !isSignedIn || parseInFlight || photoFlag === null) return;
     const p = takePendingPhoto(Date.now(), discardShots);
     if (!p) return;
-    // The files were only for the camera screen's thumbnails: the send (and
-    // a Retry) use the base64 already in memory, so they go now.
-    discardShots(p.images);
     if (!photoLoggingAllowed({ flag: photoFlag, os: Platform.OS, version: Application.nativeApplicationVersion, dev: __DEV__ })) {
+      discardShots(p.images);
       // Said, not dropped in silence. A card or reply already on screen stays.
       setFlow((f) => (f.status === 'idle'
         ? { status: 'declined', raw: photoShownText(p.note), message: "Meal photos aren't on in this version yet. Type what you ate and I'll log it." }
         : f));
       return;
     }
+    photoFiles.add(p.images.map((i) => i.uri));
     void runParse(p.note, undefined, { mealHint: p.meal, day: p.day }, { images: p.images });
   }, [supabase, isSignedIn, parseInFlight, runParse, photoFlag]));
+  // The photo files stay while a card shows them, and a moment longer: Undo
+  // brings the card back. A card back from a restart names its own files.
+  const [photoFiles] = useState(() => photoKeeper(
+    (uris) => discardShots(uris.map((uri) => ({ uri }))),
+    UNDO_MS + 2000,
+    (uris) => { AsyncStorage.setItem(PHOTO_FILES_KEY, JSON.stringify(uris)).catch(() => {}); },
+  ));
+  // What the last run of the app left behind. Read before this run writes its
+  // own list, and added once a waiting card is back, so its photos are held.
+  const [photosLeft] = useState(() => AsyncStorage.getItem(PHOTO_FILES_KEY).then(keptPhotoFiles, () => []));
+  const cardIsBack = !!readyKey && restoredKey === readyKey;
+  useEffect(() => {
+    if (cardIsBack) void photosLeft.then((uris) => photoFiles.add(uris));
+  }, [cardIsBack, photosLeft, photoFiles]);
+  useEffect(() => {
+    if (flow.status === 'review') photoFiles.add(flow.photos ?? []);
+    if (flow.status === 'idle') photoFiles.release();
+    else photoFiles.hold();
+  }, [flow, photoFiles]);
+  // The app can be closed from the background, so the wait ends there.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => { if (next === 'background') photoFiles.flush(); });
+    return () => { sub.remove(); photoFiles.flush(); };
+  }, [photoFiles]);
   const showPhoto = photoButtonShows({
     flag: photoFlag,
     os: Platform.OS,
@@ -2468,7 +2539,8 @@ export default function NutritionScreen() {
       parseTokenRef.current += 1;
       setChecking(null);
       turnsRef.current = back.turns;
-      setFlow(back.review);
+      // The name is about the meal, not about that message.
+      setFlow({ ...back.review, name: flow.name });
       setText((cur) => boxAfterBack(back.last, cur));
       // The box sits under the result screen: close it so the words are seen.
       setResultOpen(false);
@@ -2506,17 +2578,6 @@ export default function NutritionScreen() {
   };
   const seedAction = seed ? { label: seedButtonLabel(seed.card.name), onPress: openSeed } : null;
 
-  /** Save this meal for later. Not the food guide's example: it is never
-   *  kept, as a diary line or as a saved meal. */
-  const openSave = () => {
-    if (flow.status !== 'review') return;
-    if (exampleCardRef.current) {
-      track('food_guide_example', { step: 'save_not_saved' });
-      toast.info('This one is an example. Save your own meals here.', { durationMs: 4500 });
-      return;
-    }
-    setSaveItems(flow.meal.items);
-  };
   /** The inline card above the food box: a decline, an error, a "Just log
    *  it" send still settling, and a reviewed meal folded to its one-line
    *  strip while it waits (the meal itself opens full screen). */
@@ -2551,9 +2612,7 @@ export default function NutritionScreen() {
         onCheckItem={flow.status === 'review' ? onCheckItem : undefined}
         onRemoveItem={flow.status === 'review' && checkingIndex === null ? onRemoveItem : undefined}
         onSwapItem={flow.status === 'review' && checkingIndex === null ? onSwapItem : undefined}
-        saved={flow.status === 'review' && savedReview}
         onAdd={flow.status === 'review' ? onAdd : undefined}
-        onSave={flow.status === 'review' ? openSave : undefined}
         onRetry={flow.status === 'error' ? onRetry : undefined}
         onDismiss={onDismiss}
         // Editing the words starts this meal over: a send while a card is
@@ -3041,6 +3100,20 @@ export default function NutritionScreen() {
           </View>
         )}
 
+        {nameOffer && flow.status === 'idle' && !saveCard && (
+          <View style={{ marginBottom: Spacing.sm }}>
+            <NameMealRow
+              items={nameOffer}
+              onName={() => { haptics.tap(); track('name_meal_offer', { action: 'opened', item_count: nameOffer.length }); setSaveItems(nameOffer); }}
+              onClose={() => {
+                track('name_meal_offer', { action: 'closed', item_count: nameOffer.length });
+                setNameMealCloses(nameMealCloses() + 1);
+                setNameOffer(null);
+              }}
+            />
+          </View>
+        )}
+
         {isSignedIn ? (
           <View ref={foodBoxTarget} collapsable={false} style={s.input} onLayout={(e) => setInputRowH(e.nativeEvent.layout.height)}>
             {/* No search icon here: each meal's "Add to ..." row opens search.
@@ -3187,7 +3260,9 @@ export default function NutritionScreen() {
         dayLabel={dayLabel(shownReview?.dayIso ? dateFromYmd(shownReview.dayIso) : viewDate)}
         notice={flow.status === 'review' ? flow.notice ?? null : null}
         proposalLabel={flow.status === 'review' ? flow.proposal?.note ?? null : null}
-        saved={savedReview}
+        photos={shownReview?.photos}
+        name={shownReview?.name ?? ''}
+        onName={(name) => setFlow((f) => (f.status === 'review' ? { ...f, name } : f))}
         checkingIndex={flow.status === 'review' ? checkingIndex : null}
         updating={parseInFlight
           ? flow.status === 'analysing' && flow.statusLabel ? `${flow.statusLabel}...` : 'Updating your meal...'
@@ -3206,7 +3281,6 @@ export default function NutritionScreen() {
         onAcceptProposal={acceptProposal}
         onDismissNotice={dismissNotice}
         replyAction={seedAction}
-        onSave={openSave}
         onCorrect={(t) => { void runParse(t); }}
         onPhoto={showPhoto ? openPhoto : undefined}
         onEditWords={editWordsBlocked ? undefined : editWords}
@@ -3233,12 +3307,17 @@ export default function NutritionScreen() {
         onSave={onEditSave}
       />
 
-      {/* Save the current parse as a reusable meal. */}
+      {/* Name a meal "Just log it" added (NameMealRow). A card has its own name box. */}
       <SaveMealSheet
         open={!!saveItems}
         items={saveItems ?? []}
         onClose={() => setSaveItems(null)}
-        onSaved={() => { setSaveItems(null); setSavedReview(true); }}
+        onSaved={(name) => {
+          setSaveItems(null);
+          setNameOffer(null);
+          setNameMealCloses(0);
+          toast.success(`Saved. ${sayNextTime(name)}`, { durationMs: 4500 });
+        }}
       />
 
       {/* Drona's chat, on the change he offered in the food box. */}

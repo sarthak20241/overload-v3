@@ -4,6 +4,7 @@
 // sized before upload, and the hand-off from the camera screen to the food box.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
+import { FakeTime } from "jsr:@std/testing@1/time";
 import {
   FOOD_PHOTO_CAPABILITY,
   FOOD_PHOTO_FLAG,
@@ -11,11 +12,15 @@ import {
   PHOTO_PICK_QUALITY,
   PHOTO_NOTE_CHIPS,
   PHOTO_NOTE_MAX,
+  keptPhotoFiles,
   photoFrameAspect,
+  photoKeeper,
   noteHasChip,
   toggleNoteChip,
   pickedPhoto,
   answersPhotoMeal,
+  CARD_PHOTOS_MAX,
+  cardPhotos,
   centerDistanceM,
   fitLongEdge,
   photoScaleFrom,
@@ -390,4 +395,108 @@ Deno.test("quick notes: \"No oil\" and \"Cooked in oil\" are never both in the n
   assertEquals(toggleNoteChip("paneer, cooked in oil, ate half", "No oil"), "paneer, ate half, no oil");
   // Ghee or butter with no oil is a real meal: both stay.
   assertEquals(toggleNoteChip("Cooked in ghee", "No oil"), "Cooked in ghee, no oil");
+});
+
+Deno.test("a second photo joins the card's photos; the newest stays when there are too many", () => {
+  assertEquals(cardPhotos(undefined, []), []);
+  assertEquals(cardPhotos(undefined, ["a"]), ["a"]);
+  assertEquals(cardPhotos(["a"], ["b", "c"]), ["a", "b", "c"]);
+  assertEquals(cardPhotos(["a"], []), ["a"]); // a typed correction keeps them
+  assertEquals(cardPhotos(["a"], ["a", ""]), ["a"]);
+  const many = Array.from({ length: CARD_PHOTOS_MAX }, (_, i) => `p${i}`);
+  assertEquals(cardPhotos(many, ["new"]).at(-1), "new");
+  assertEquals(cardPhotos(many, ["new"]).length, CARD_PHOTOS_MAX);
+});
+
+// ── Photo files behind a card ──────────────────────────────────────────────
+
+const keeperAt = (ms: number) => {
+  const gone: string[] = [];
+  const saved: string[][] = [];
+  return { gone, saved, keeper: photoKeeper((uris) => gone.push(...uris), ms, (uris) => saved.push(uris)) };
+};
+
+Deno.test("photo files stay while a card shows them, and go a moment after it closes", () => {
+  using time = new FakeTime();
+  const { gone, keeper } = keeperAt(6000);
+  keeper.add(["a", "b"]);
+  keeper.hold();
+  time.tick(60_000);
+  assertEquals(gone, []);
+  keeper.release();
+  time.tick(5999);
+  assertEquals(gone, []);
+  time.tick(1);
+  assertEquals(gone, ["a", "b"]);
+});
+
+Deno.test("Undo in time keeps the files; a second release does not start the wait again", () => {
+  using time = new FakeTime();
+  const { gone, keeper } = keeperAt(6000);
+  keeper.add(["a"]);
+  keeper.release();
+  time.tick(3000);
+  keeper.hold();
+  time.tick(60_000);
+  assertEquals(gone, []);
+  keeper.release();
+  time.tick(4000);
+  keeper.release();
+  time.tick(2000);
+  assertEquals(gone, ["a"]);
+});
+
+Deno.test("the app leaves the screen: files of a closed card go at once, files of an open card stay", () => {
+  using time = new FakeTime();
+  const { gone, keeper } = keeperAt(6000);
+  keeper.add(["a"]);
+  keeper.hold();
+  keeper.flush();
+  assertEquals(gone, []);
+  keeper.release();
+  keeper.flush();
+  assertEquals(gone, ["a"]);
+  time.tick(60_000);
+  assertEquals(gone, ["a"]);
+});
+
+Deno.test("Undo and a quick second Add: the files get the whole wait again", () => {
+  using time = new FakeTime();
+  const { gone, keeper } = keeperAt(6000);
+  keeper.add(["a"]);
+  keeper.release();
+  time.tick(3000);
+  keeper.hold();
+  keeper.release();
+  time.tick(5999);
+  assertEquals(gone, []);
+  time.tick(1);
+  assertEquals(gone, ["a"]);
+});
+
+Deno.test("the list of files is kept, so the next start can delete what a closed app left", () => {
+  using time = new FakeTime();
+  const first = keeperAt(6000);
+  first.keeper.add(["a", "b"]);
+  first.keeper.add(["a"]);
+  assertEquals(first.saved, [["a", "b"]]);
+  first.keeper.hold();
+  // The app is closed here. The next start: the card came back with "b" only.
+  const next = keeperAt(6000);
+  next.keeper.hold();
+  next.keeper.add(["b"]);
+  next.keeper.add(keptPhotoFiles(JSON.stringify(first.saved.at(-1))));
+  time.tick(5999);
+  assertEquals(next.gone, []);
+  next.keeper.release();
+  time.tick(6000);
+  assertEquals(next.gone, ["b", "a"]);
+  assertEquals(next.saved.at(-1), []);
+});
+
+Deno.test("a kept list that cannot be read is no list", () => {
+  assertEquals(keptPhotoFiles(null), []);
+  assertEquals(keptPhotoFiles("{"), []);
+  assertEquals(keptPhotoFiles('{"a":1}'), []);
+  assertEquals(keptPhotoFiles('["file:///a.jpg",3,""]'), ["file:///a.jpg"]);
 });

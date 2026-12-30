@@ -941,14 +941,34 @@ function namedWith(it: PhotoItem): string {
   return it.method && !name.toLowerCase().includes(it.method) && it.method !== "raw" ? `${it.method} ${name}` : name;
 }
 
-/** A label item with no amount from the note is one printed serving. */
-export const assumesOneServing = (it: PhotoItem) => !!it.label && !it.grams && !it.count && it.label.basis === "per_serving";
+/** A label item with no amount from the note is one printed serving, also when
+ *  the numbers are per 100 g ("1 serve = 70 g" beside them). A per 100 g label
+ *  with no printed serving has no amount, and none is made up. */
+export const assumesOneServing = (it: PhotoItem) =>
+  !!it.label && !it.grams && !it.count && (it.label.basis === "per_serving" || it.label.serving_g !== null);
+
+/** A drink's label prints its serving in ml. */
+const servingUnit = (l: PhotoLabel) => (l.basis === "per_100ml" ? "ml" : "g");
 
 function amountOf(it: PhotoItem): string {
   const weight = it.grams ? ` (~${g(it.grams.best)} g)` : "";
   if (it.count) return ` - ${g(it.count)} ${it.unit ?? "piece"}${weight}`;
   if (weight) return weight;
-  return assumesOneServing(it) ? " - 1 serving" : "";
+  if (!assumesOneServing(it)) return "";
+  // A per serving panel says the weight itself ("Per serving (50 g): ...").
+  const l = it.label!;
+  const inPanel = l.basis === "per_serving" && l.kcal !== null;
+  return l.serving_g && !inPanel ? ` - 1 serving (~${g(l.serving_g)} ${servingUnit(l)})` : " - 1 serving";
+}
+
+/** "I assumed 1 serving (70 g)." for the card, or null. Not when the line has
+ *  another weight: the note changed it ("half of it"). */
+function servingNote(it: PhotoItem, line: PhotoLine): string | null {
+  if (!assumesOneServing(it)) return null;
+  const s = it.label!.serving_g;
+  if (s === null) return "I assumed 1 serving.";
+  if (Math.abs(line.grams - s) > Math.max(1, s * 0.02)) return null;
+  return `I assumed 1 serving (${g(s)} ${servingUnit(it.label!)}).`;
 }
 
 /** The printed panel as the words the stated-numbers rule reads ("Per 100 g:
@@ -1070,12 +1090,13 @@ function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confid
       : line.source === "manual"
       ? `${why}, so these are the ones you typed or logged before.`
       : `${why}, so these are from our food list.`;
-    return { text: assumesOneServing(it) ? `${said} I assumed 1 serving.` : said, max: "medium" };
+    return { text: [said, servingNote(it, line)].filter(Boolean).join(" "), max: "medium" };
   }
   if (it.label) {
     const bits = ["Numbers from the label in your photo."];
     if (it.label.unread.length) bits.push(`I could not read ${it.label.unread.join(" or ")}.`);
-    if (assumesOneServing(it)) bits.push("I assumed 1 serving.");
+    const serving = servingNote(it, line);
+    if (serving) bits.push(serving);
     return { text: bits.join(" "), max: it.label.unread.length ? "medium" : "high" };
   }
   // The user gave this weight. It is theirs, not an estimate.
