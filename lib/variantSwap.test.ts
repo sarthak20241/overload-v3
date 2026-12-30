@@ -65,6 +65,9 @@ Deno.test('an estimate with their close food beside it: one tap takes that food,
   assertEquals(swapLabel(guess), null);
   const taken = swapToAlternative(guess, 0);
   assertEquals([taken.food_name, taken.kcal, swapLabel(taken), taken.confidence], ['Gobi matar sabji', 92, 'your log', 'high']);
+  // Also after the card was saved and read back.
+  const reread = { ...taken, alternatives: readSwapOptions(JSON.parse(JSON.stringify(taken.alternatives))) };
+  assertEquals([swapToAlternative(reread, 0).confidence, swapLabel(swapToAlternative(reread, 0))], ['low', null]);
   const back = swapToAlternative(taken, 0);
   assertEquals([back.food_name, back.kcal, swapLabel(back), back.confidence, back.guess], ['Gobi sabji', 85, null, 'low', true]);
 });

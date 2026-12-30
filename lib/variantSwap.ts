@@ -82,6 +82,8 @@ export function readSwapOptions(raw: unknown): SwapOption[] | undefined {
       fiber_g: o.fiber_g == null ? null : n(o.fiber_g),
       source: SOURCES.has(o.source as SwapSource) ? (o.source as SwapSource) : 'estimate',
       assumption: typeof o.assumption === 'string' && o.assumption.trim() ? o.assumption.trim() : null,
+      // A card read back after a swap: the estimate among its options stays one.
+      ...(o.guess === true ? { guess: true } : {}),
     }];
   }).slice(0, 2);
   return out.length > 0 ? out : undefined;

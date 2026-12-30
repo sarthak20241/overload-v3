@@ -200,7 +200,7 @@ export function MealResultScreen(props: Props) {
     // always a real portion ("1 g" for a whole bowl), so - and + would scale
     // the wrong thing. The editor still opens on a tap.
     const stepper = !it.saved_meal;
-    const checkable = uncertain(it) && (options.length === 0 || !!it.guess);
+    const checkable = uncertain(it) && (options.length === 0 || it.guess);
     return (
       <View key={i} style={[s.item, divider && s.itemDivider]}>
         {/* Line 1: what it is, and what it costs */}
