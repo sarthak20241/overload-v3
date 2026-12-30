@@ -417,6 +417,7 @@ deno test --allow-all supabase/functions/ai-coach/foodOne.test.ts supabase/funct
 DRY=1 npx tsx scripts/food-one-eval/run.mts
 # Does the agent judge a match right: a word it cannot place, a kind of food, bad typing and a correction must not become a food they
 # log often, and a true saved food still wins over the catalog in one call. Fixed lists, no web bill. AGENT=<another checkout's foodOne.ts> compares versions.
+# EVAL_VIA_CLI=1 runs it on the Claude CLI (subscription): right or wrong only, no time and no price.
 # API credit: MODEL=haiku|haiku-think|sonnet REPEAT=3 MAX_USD=1. On a PR: the label `food-eval` runs old and new on Haiku and Sonnet (food-match-eval.yml).
 ANTHROPIC_API_KEY=sk-ant-... deno run -A --node-modules-dir=none scripts/food-one-eval/match.ts
 deno test --allow-all supabase/functions/ai-coach/typedWeight.test.ts # "2 slices (~50 g)": the typed weight sets the line's grams in every tier; no label chain on the user's own data

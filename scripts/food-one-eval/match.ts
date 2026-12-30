@@ -4,6 +4,8 @@
 //
 //   ANTHROPIC_API_KEY=sk-ant-... deno run -A --node-modules-dir=none scripts/food-one-eval/match.ts
 //     API credit. MODEL=haiku (the app's call), haiku-think, sonnet. REPEAT=3
+//   EVAL_VIA_CLI=1 deno run ... match.ts   the Claude CLI (subscription, no API credit). Right or wrong only:
+//     its times mean nothing, and Haiku may think there, which the app's call does not let it do.
 //     ONLY=id,id  SHOW=1 (what the model wrote)  MAX_USD=1 (starts no new message past it)
 //     AGENT=/other/checkout/supabase/functions/ai-coach/foodOne.ts runs another version, to compare.
 //     CASES_FILE=/outside/the/repo.json adds cases of your own. Real messages stay out of this repo: it is public.
@@ -33,11 +35,14 @@ const MODELS: Record<string, { id: string; price: [number, number, number, numbe
 const pick = env("MODEL") || "haiku";
 const model = MODELS[pick];
 const KEY = env("ANTHROPIC_API_KEY");
+const VIA_CLI = env("EVAL_VIA_CLI") === "1";
 const URL_ = `${env("API_URL") || "https://api.anthropic.com"}/v1/messages`;
-if (!model || (!KEY && !env("API_URL"))) {
-  console.error(model ? "Set ANTHROPIC_API_KEY (API credit)." : `MODEL is one of ${Object.keys(MODELS).join(", ")}.`);
+if (!model || (!KEY && !VIA_CLI && !env("API_URL"))) {
+  console.error(model ? "Set EVAL_VIA_CLI=1 (the Claude CLI) or ANTHROPIC_API_KEY (API credit)." : `MODEL is one of ${Object.keys(MODELS).join(", ")}.`);
   process.exit(2);
 }
+
+const send: typeof fetch = VIA_CLI ? (await import("../parse-meal-eval/claude-cli-fetch.ts")).makeClaudeCliFetch(model.id, { freeChoice: true }) : fetch;
 
 // ── Fixed data ──────────────────────────────────────────────────────────────
 
@@ -141,7 +146,7 @@ async function run(c: Case): Promise<Ran> {
   let ms = 0, usd = 0;
   const callModel: FoodOneDeps["callModel"] = async (body) => {
     const t = Date.now();
-    const res = await fetch(URL_, { method: "POST", headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ ...body, ...model.body, model: model.id }) });
+    const res = await send(URL_, { method: "POST", headers: { "content-type": "application/json", "x-api-key": KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ ...body, ...model.body, model: model.id }) });
     ms += Date.now() - t;
     if (!res.ok) return { ok: false, status: res.status, body: (await res.text()).slice(0, 300) };
     const data = await res.json();
@@ -201,7 +206,7 @@ const done: { c: Case; r: Ran }[] = [];
 const spent = () => done.reduce((a, d) => a + d.r.usd, 0);
 const cap = Number(env("MAX_USD")) || Infinity;
 await Promise.all(Array.from({ length: Number(env("CONCURRENCY")) || 6 }, async () => {
-  for (let c = jobs.shift(); c && spent() < cap; c = jobs.shift()) done.push({ c, r: await run(c) });
+  for (let c = jobs.shift(); c && (VIA_CLI || spent() < cap); c = jobs.shift()) done.push({ c, r: await run(c) });
 }));
 
 for (const c of cases) {
@@ -219,6 +224,10 @@ for (const kind of ["swap", "plain"] as const) {
   const l = done.filter((d) => d.c.kind === kind).map((d) => d.r);
   if (!l.length) continue;
   const avg = (f: (r: Ran) => number) => l.reduce((a, r) => a + f(r), 0) / l.length;
+  if (VIA_CLI) {
+    console.log(`${kind.padEnd(5)} ${l.filter((r) => !r.bad.length).length}/${l.length} right | ${avg((r) => r.calls).toFixed(2)} calls, ${avg((r) => r.searches).toFixed(2)} web searches a log (CLI: no time, no price)`);
+    continue;
+  }
   console.log(`${kind.padEnd(5)} ${l.filter((r) => !r.bad.length).length}/${l.length} right | ${avg((r) => r.calls).toFixed(2)} calls, ${avg((r) => r.searches).toFixed(2)} web searches a log | model time ${mid(l.map((r) => r.ms), 0.5)} ms middle, ${mid(l.map((r) => r.ms), 0.9)} ms slow end | $${(avg((r) => r.usd) * 1000).toFixed(2)} per 1000 logs`);
 }
-console.log(`spent $${spent().toFixed(3)}${done.length < cases.length * repeat ? `; stopped at MAX_USD, ${done.length} of ${cases.length * repeat} runs` : ""}`);
+if (!VIA_CLI) console.log(`spent $${spent().toFixed(3)}${done.length < cases.length * repeat ? `; stopped at MAX_USD, ${done.length} of ${cases.length * repeat} runs` : ""}`);
