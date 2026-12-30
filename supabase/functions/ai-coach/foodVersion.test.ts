@@ -1,9 +1,32 @@
 // Is the catalog row the same product and version? A question costs a model
 // call, so most of these cases must stay quiet.
 import { assert, assertEquals, assertFalse, assertMatch } from "jsr:@std/assert@1";
-import { alike, otherVersion } from "./foodVersion.ts";
+import { addedIngredients, alike, closeVersion, otherVersion } from "./foodVersion.ts";
 
 const v = (said: string, name: string, row: string, brand: string | null = null) => otherVersion({ said, name, row, brand });
+
+Deno.test("addedIngredients: an ingredient on the row that they did not say, and quiet on a right pick", () => {
+  assertEquals(addedIngredients("homestyle gobi sabji", "Gobi matar sabji"), ["matar"]);
+  assertEquals(addedIngredients("palak sabji", "Aloo palak sabji"), ["aloo"]);
+  assertEquals(addedIngredients("sandwich", "Egg and cheese sandwich"), ["egg", "cheese"]);
+  for (const [said, row] of [
+    ["2 lattee", "Latte"], ["curd", "Dahi"], ["milk", "Low fat milk"], ["dal", "Dal tadka"], ["oats", "Masala oats"], ["cauliflower sabji", "Gobi sabji"],
+    ["paneer masala", "Paneer Butter Masala"], ["anda curry", "Egg Curry"], ["chole", "Chole (Chana Masala)"], ["omelette", "Egg omelette"], ["salmon curry", "Fish curry, salmon"],
+    ["aloo mutter", "Aloo Matar"], ["rajma rice", "Rajma Chawal"], ["whey", "Chocolate whey"], ["chicken 8 oz", "Chicken, breast, boneless"], ["masala dosa", "Masala Dosa"],
+    ["brixel farm sabji", "Brixel Farm low fat paneer sabji"],
+  ]) assertEquals(addedIngredients(said, row), [], `${said} / ${row}`);
+});
+
+Deno.test("closeVersion: their food with one word more, never another dish or a strange word", () => {
+  for (const [said, own, kind] of [
+    ["homestyle gobi sabji", "Gobi matar sabji", false], ["gobi sabji", "Gobi matar sabji", false], ["desi aloo sabji", "Aloo beans sabji", false],
+    ["soup", "Tomato soup", true], ["potato paratha", "Aloo cheese paratha", false],
+  ] as const) assert(closeVersion(said, own, kind), `${said} / ${own}`);
+  for (const [said, own, kind] of [
+    ["zorblax oats", "Kesar pista oats", false], ["curry rice", "Chole rice", true], ["rice", "Lemon rice", false], ["soup", "Hot and sour chicken soup", true],
+    ["mixed veg soup", "Tomato soup", true], ["fish rice", "Salmon, grilled", true], ["gobi sabji", "Gobi sabji", false], ["bread", "Wholewheat bread", false],
+  ] as const) assertFalse(closeVersion(said, own, kind), `${said} / ${own}`);
+});
 
 Deno.test("otherVersion: a version word the row adds or drops, and nothing else", () => {
   // Real picks and the owner's example.

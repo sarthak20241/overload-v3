@@ -1,0 +1,156 @@
+{
+ "muesli": [
+  {"id":"muesli-1","n":"Muesli","b":null,"u":"g","k":354,"p":9.4,"c":70,"f":1.9,"s":[{"label":"1 serving (15 g)","grams":15},{"label":"100 g","grams":100}]},
+  {"id":"muesli-2","n":"Muesli, Swiss style, unfortified","b":null,"u":"g","k":366,"p":9.2,"c":72.6,"f":6.3,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "ciabatta": [
+  {"id":"ciabatta-1","n":"Schär Ciabatta","b":"Schär","u":"g","k":230,"p":0.1,"c":50,"f":3.3,"s":[{"label":"1 serving (50 g)","grams":50},{"label":"100 g","grams":100}]},
+  {"id":"ciabatta-2","n":"Bread, ciabatta","b":null,"u":"g","k":271,"p":10.2,"c":52,"f":3.9,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "chicken": [
+  {"id":"chicken-1","n":"Chicken, breast, boneless, skinless, raw","b":null,"u":"g","k":106,"p":22.5,"c":0,"f":1.9,"s":[{"label":"100 g","grams":100}]},
+  {"id":"chicken-2","n":"Chicken feet","b":null,"u":"g","k":215,"p":19.4,"c":0.2,"f":14.6,"s":[{"label":"1 foot","grams":35},{"label":"100 g","grams":100}]},
+  {"id":"chicken-3","n":"Chicken kiev","b":null,"u":"g","k":280,"p":21.3,"c":5.5,"f":19.2,"s":[{"label":"1 serving (1 whole breast)","grams":258},{"label":"100 g","grams":100}]}
+ ],
+ "roti": [
+  {"id":"roti-1","n":"Roti / Chapati","b":null,"u":"g","k":300,"p":7.5,"c":45,"f":9,"s":[{"label":"1 roti","grams":40},{"label":"100 g","grams":100}]},
+  {"id":"roti-2","n":"Rôti de Poulet - 100% filet","b":"Fleury Michon","u":"g","k":109.3,"p":22,"c":0.5,"f":2.2,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "fish rice": [
+  {"id":"fish-rice-1","n":"Spanish rice, fat added","b":null,"u":"g","k":115,"p":2.9,"c":19.7,"f":2.6,"s":[{"label":"1 cup","grams":243},{"label":"100 g","grams":100}]},
+  {"id":"fish-rice-2","n":"Fish and rice with cream sauce","b":null,"u":"g","k":133,"p":5.5,"c":15.8,"f":5,"s":[{"label":"1 cup","grams":248},{"label":"100 g","grams":100}]}
+ ],
+ "fish": [
+  {"id":"fish-1","n":"Fish, eel","b":null,"u":"g","k":273,"p":20.6,"c":7.8,"f":17.1,"s":[{"label":"1 cup","grams":135},{"label":"100 g","grams":100}]},
+  {"id":"fish-2","n":"Fish, NFS","b":null,"u":"g","k":238,"p":19.3,"c":6.6,"f":14.5,"s":[{"label":"1 small/regular fillet","grams":90},{"label":"100 g","grams":100}]},
+  {"id":"fish-3","n":"Fish, raw","b":null,"u":"g","k":94,"p":17.2,"c":0,"f":2.3,"s":[{"label":"1 cup","grams":135},{"label":"100 g","grams":100}]}
+ ],
+ "tuna steak": [
+  {"id":"tuna-steak-1","n":"Calvo Tuna steak in olive oil","b":"Calvo","u":"g","k":275,"p":21,"c":0,"f":21,"s":[{"label":"1 serving (65 g)","grams":65},{"label":"100 g","grams":100}]},
+  {"id":"tuna-steak-2","n":"Sol&Mar (Lidl) Yellowfin Tuna Steaks","b":"Sol&Mar","u":"g","k":110,"p":26,"c":0,"f":0.7,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "tuna": [
+  {"id":"tuna-1","n":"Tuna cake or patty","b":null,"u":"g","k":206,"p":15.3,"c":2.7,"f":14.9,"s":[{"label":"1 cake or patty","grams":120},{"label":"100 g","grams":100}]},
+  {"id":"tuna-2","n":"Tuna, flesh only, raw","b":null,"u":"g","k":107,"p":25.2,"c":0,"f":0.7,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "not salmon": [
+  {"id":"not-salmon-1","n":"Acme Smoked Nova Salmon","b":"Acme","u":"g","k":125,"p":21.4,"c":0,"f":4.5,"s":[{"label":"1 serving (56 g)","grams":56},{"label":"100 g","grams":100}]},
+  {"id":"not-salmon-2","n":"Lidl Norwegian smoked salmon","b":"Lidl","u":"g","k":149,"p":20.3,"c":0,"f":7.5,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "lattee": [
+  {"id":"lattee-1","n":"Coffee, Latte","b":null,"u":"g","k":43,"p":2.8,"c":4.4,"f":1.6,"s":[{"label":"1 fl oz","grams":30},{"label":"1 cup (8 fl oz)","grams":240},{"label":"1 small","grams":360},{"label":"100 g","grams":100}]},
+  {"id":"lattee-2","n":"Coffee, Latte, nonfat","b":null,"u":"g","k":30,"p":2.9,"c":4.4,"f":0.1,"s":[{"label":"1 cup (8 fl oz)","grams":240},{"label":"100 g","grams":100}]},
+  {"id":"lattee-3","n":"Coffee, Latte, flavored","b":null,"u":"g","k":55,"p":2.7,"c":7.5,"f":1.6,"s":[{"label":"1 cup (8 fl oz)","grams":248},{"label":"100 g","grams":100}]}
+ ],
+ "masala oats": [
+  {"id":"masala-oats-1","n":"Masala oats","b":null,"u":"g","k":362,"p":11.9,"c":64.1,"f":12.1,"s":[{"label":"100 g","grams":100}]},
+  {"id":"masala-oats-2","n":"Saffola Masala Oats","b":"Saffola","u":"g","k":340,"p":9.9,"c":71.8,"f":7.2,"s":[{"label":"1 serving (38 g)","grams":38},{"label":"100 g","grams":100}]}
+ ],
+ "curd": [
+  {"id":"curd-1","n":"Curd","b":null,"u":"g","k":62,"p":3.5,"c":5.2,"f":3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"curd-2","n":"Curd / Dahi","b":null,"u":"g","k":60,"p":3.1,"c":4.7,"f":3.3,"s":[{"label":"1 katori","grams":150},{"label":"100 g","grams":100}]},
+  {"id":"curd-3","n":"Curd Rice","b":null,"u":"g","k":113,"p":2.8,"c":17.3,"f":3.4,"s":[{"label":"1 plate","grams":275},{"label":"100 g","grams":100}]}
+ ],
+ "peanuts": [
+  {"id":"peanuts-1","n":"Peanuts, NFS","b":null,"u":"g","k":587,"p":24.4,"c":21.3,"f":49.7,"s":[{"label":"1 peanut, without shell","grams":1},{"label":"100 g","grams":100}]},
+  {"id":"peanuts-2","n":"Peanuts, raw","b":null,"u":"g","k":551,"p":23.2,"c":26.5,"f":43.3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"peanuts-3","n":"Peanuts, dry roasted","b":null,"u":"g","k":590,"p":25.7,"c":10.3,"f":49.8,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "almonds": [
+  {"id":"almonds-1","n":"Almonds, unroasted","b":null,"u":"g","k":626,"p":21.5,"c":20,"f":51.1,"s":[{"label":"1 nut","grams":1.2},{"label":"1 cup","grams":141},{"label":"100 g","grams":100}]},
+  {"id":"almonds-2","n":"Almonds, NFS","b":null,"u":"g","k":598,"p":21,"c":21,"f":52.5,"s":[{"label":"1 nut","grams":1.2},{"label":"100 g","grams":100}]},
+  {"id":"almonds-3","n":"Almonds, salted","b":null,"u":"g","k":601,"p":20.1,"c":20.2,"f":53.4,"s":[{"label":"1 nut","grams":1.2},{"label":"100 g","grams":100}]}
+ ],
+ "banana": [
+  {"id":"banana-1","n":"Banana, raw","b":null,"u":"g","k":97,"p":0.7,"c":22.7,"f":0.3,"s":[{"label":"1 banana","grams":126},{"label":"1 slice","grams":6},{"label":"100 g","grams":100}]},
+  {"id":"banana-2","n":"Banana chips","b":null,"u":"g","k":519,"p":2.3,"c":58.4,"f":33.6,"s":[{"label":"1 cup","grams":72},{"label":"100 g","grams":100}]},
+  {"id":"banana-3","n":"Banana split","b":null,"u":"g","k":199,"p":2.4,"c":32.6,"f":6.9,"s":[{"label":"1 banana split","grams":490},{"label":"100 g","grams":100}]}
+ ],
+ "milk": [
+  {"id":"milk-1","n":"Milk, NFS","b":null,"u":"g","k":52,"p":3.3,"c":4.8,"f":2.1,"s":[{"label":"1 cup","grams":244},{"label":"100 g","grams":100}]},
+  {"id":"milk-2","n":"Milk, indian buffalo, fluid","b":null,"u":"g","k":97,"p":3.8,"c":5.2,"f":6.9,"s":[{"label":"1 cup","grams":244},{"label":"100 g","grams":100}]},
+  {"id":"milk-3","n":"Milk, whole, pasteurised, average","b":null,"u":"ml","k":63,"p":3.4,"c":4.6,"f":3.6,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "boiled eggs": [
+  {"id":"boiled-eggs-1","n":"Free range hard boiled eggs","b":"Co-op","u":"g","k":120.2,"p":13,"c":1.6,"f":8.5,"s":[{"label":"1 pot (90 g)","grams":90},{"label":"100 g","grams":100}]},
+  {"id":"boiled-eggs-2","n":"Crafty Counter Plant Based Hard Boiled Eggs","b":"Crafty Counter","u":"g","k":167,"p":6.2,"c":8.3,"f":12.5,"s":[{"label":"2 pieces (48 g)","grams":48},{"label":"100 g","grams":100}]}
+ ],
+ "bread": [
+  {"id":"bread-1","n":"Bread, wheat","b":null,"u":"g","k":274,"p":10.7,"c":47.5,"f":4.5,"s":[{"label":"1 slice","grams":29},{"label":"100 g","grams":100}]},
+  {"id":"bread-2","n":"Bread, sour dough","b":null,"u":"g","k":272,"p":10.8,"c":51.9,"f":2.4,"s":[{"label":"1 medium or regular slice","grams":31},{"label":"100 g","grams":100}]},
+  {"id":"bread-3","n":"Bread, egg","b":null,"u":"g","k":287,"p":9.5,"c":47.8,"f":6,"s":[{"label":"1 slice","grams":40},{"label":"100 g","grams":100}]}
+ ],
+ "dal": [
+  {"id":"dal-1","n":"Dal","b":null,"u":"g","k":145,"p":8.6,"c":19.2,"f":4.3,"s":[{"label":"1 cup","grams":240},{"label":"100 g","grams":100}]},
+  {"id":"dal-2","n":"Dal Dhokari, homemade","b":null,"u":"g","k":123,"p":5.6,"c":19.2,"f":3.3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"dal-3","n":"Dal Tadka","b":null,"u":"g","k":134,"p":5.7,"c":16.5,"f":4.4,"s":[{"label":"1 katori","grams":198},{"label":"100 g","grams":100}]}
+ ],
+ "dal tadka": [
+  {"id":"dal-tadka-1","n":"Dal Tadka","b":null,"u":"g","k":134,"p":5.7,"c":16.5,"f":4.4,"s":[{"label":"1 katori","grams":198},{"label":"100 g","grams":100}]},
+  {"id":"dal-tadka-2","n":"Dal","b":null,"u":"g","k":145,"p":8.6,"c":19.2,"f":4.3,"s":[{"label":"1 cup","grams":240},{"label":"100 g","grams":100}]}
+ ],
+ "chicken curry": [
+  {"id":"chicken-curry-1","n":"Chicken Curry","b":null,"u":"g","k":154,"p":17.9,"c":2.4,"f":7.8,"s":[{"label":"1 katori","grams":212},{"label":"100 g","grams":100}]},
+  {"id":"chicken-curry-2","n":"Chicken curry with rice","b":null,"u":"g","k":116,"p":5,"c":15.1,"f":4,"s":[{"label":"1 cup","grams":200},{"label":"100 g","grams":100}]},
+  {"id":"chicken-curry-3","n":"Prozis 6 X Chicken Curry Soup","b":"Prozis","u":"g","k":365,"p":68,"c":10,"f":5.6,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "rice": [
+  {"id":"rice-1","n":"Rice, white, cooked, no added fat","b":null,"u":"g","k":129,"p":2.7,"c":28,"f":0.3,"s":[{"label":"1 cup, cooked","grams":158},{"label":"100 g","grams":100}]},
+  {"id":"rice-2","n":"Rice, cooked, NFS","b":null,"u":"g","k":129,"p":2.7,"c":28,"f":0.3,"s":[{"label":"1 cup, cooked","grams":158},{"label":"100 g","grams":100}]},
+  {"id":"rice-3","n":"Rice and red kidney beans","b":null,"u":"g","k":158,"p":5.2,"c":31.5,"f":2.1,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "rajma chawal": [
+  {"id":"rajma-chawal-1","n":"Rajma Chawal","b":null,"u":"g","k":132,"p":4.6,"c":21.8,"f":2.8,"s":[{"label":"1 plate","grams":328},{"label":"100 g","grams":100}]},
+  {"id":"rajma-chawal-2","n":"Daawat Cuppa Rice Rajma Chawal","b":"Daawat","u":"g","k":284.8,"p":13.1,"c":64.7,"f":10,"s":[{"label":"290.0g","grams":290},{"label":"100 g","grams":100}]}
+ ],
+ "paneer butter masala": [
+  {"id":"paneer-butter-masala-1","n":"Paneer Butter Masala","b":null,"u":"g","k":173,"p":7.8,"c":3.3,"f":14.1,"s":[{"label":"1 katori","grams":205},{"label":"100 g","grams":100}]}
+ ],
+ "poha": [
+  {"id":"poha-1","n":"Poha","b":null,"u":"g","k":159,"p":3.3,"c":23.2,"f":5.8,"s":[{"label":"1 plate","grams":258},{"label":"100 g","grams":100}]},
+  {"id":"poha-2","n":"Poha Jada","b":"DMart Premia","u":"g","k":345,"p":7,"c":77,"f":1,"s":[{"label":"100 g","grams":100}]},
+  {"id":"poha-3","n":"poha (thick)","b":"fortune","u":"g","k":361.3,"p":7.4,"c":77.2,"f":1.6,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "masala dosa": [
+  {"id":"masala-dosa-1","n":"Masala Dosa","b":null,"u":"g","k":139,"p":2.5,"c":20.8,"f":5.1,"s":[{"label":"1 dosa","grams":247},{"label":"100 g","grams":100}]},
+  {"id":"masala-dosa-2","n":"Taureau Ailé Taureau aile doypack basmati garam masala","b":"Taureau Ailé","u":"g","k":148,"p":2.9,"c":27,"f":2.4,"s":[{"label":"1 pack (220 g)","grams":220},{"label":"100 g","grams":100}]}
+ ],
+ "amul butter": [
+  {"id":"amul-butter-1","n":"Amul Butter","b":"Amul","u":"g","k":724,"p":1,"c":0,"f":80,"s":[{"label":"100 g","grams":100}]},
+  {"id":"amul-butter-2","n":"Amul Butter Nankhatai","b":"Amul","u":"g","k":511,"p":6.5,"c":63,"f":27,"s":[{"label":"100 g","grams":100}]},
+  {"id":"amul-butter-3","n":"Amul Buttermilk","b":"Amul","u":"ml","k":23,"p":1.3,"c":2.5,"f":0.7,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "protein bar": [
+  {"id":"protein-bar-1","n":"Protein bar","b":null,"u":"g","k":391,"p":20,"c":47,"f":13,"s":[{"label":"100 g","grams":100}]},
+  {"id":"protein-bar-2","n":"Protein bar caramel","b":null,"u":"g","k":399,"p":28,"c":43,"f":13,"s":[{"label":"50.0g","grams":50},{"label":"100 g","grams":100}]}
+ ],
+ "jeera chawal": [
+  {"id":"jeera-chawal-1","n":"Haldiram's Roasted Chana Cracker Heeng Jeera","b":"Haldiram's","u":"g","k":460,"p":18,"c":61,"f":16,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "jeera rice": [
+  {"id":"jeera-rice-1","n":"Jeera Rice","b":null,"u":"g","k":171,"p":2.6,"c":26.5,"f":5.5,"s":[{"label":"1 plate","grams":190},{"label":"100 g","grams":100}]},
+  {"id":"jeera-rice-2","n":"Britannia Sugar Free Cracker Nature spice Jeera & Ajwain","b":"Britannia","u":"g","k":471,"p":10.5,"c":70.8,"f":16.2,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "anda curry": [
+  {"id":"anda-curry-1","n":"K-Classic (Kaufland) Curry Ananas Sauce","b":"K-Classic","u":"g","k":210,"p":0.7,"c":17,"f":16,"s":[{"label":"1 pack (250 g)","grams":250},{"label":"100 g","grams":100}]},
+  {"id":"anda-curry-2","n":"Curry, egg and potato, homemade","b":null,"u":"g","k":138,"p":7.5,"c":6.5,"f":9.3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"anda-curry-3","n":"Curry, pea and potato, homemade","b":null,"u":"g","k":147,"p":2.5,"c":10.2,"f":11,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "egg curry": [
+  {"id":"egg-curry-1","n":"Egg Curry","b":null,"u":"g","k":140,"p":7.3,"c":3.3,"f":11.1,"s":[{"label":"1 katori","grams":190},{"label":"100 g","grams":100}]},
+  {"id":"egg-curry-2","n":"Curry, egg and potato, homemade","b":null,"u":"g","k":138,"p":7.5,"c":6.5,"f":9.3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"egg-curry-3","n":"Curry, egg, with butter, homemade","b":null,"u":"g","k":135,"p":5.4,"c":4.7,"f":10.6,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "curry rice": [
+  {"id":"curry-rice-1","n":"Ben's Original Curry Rice","b":"Ben's Original","u":"g","k":168,"p":3.3,"c":30,"f":3.3,"s":[{"label":"1 serving (110 g)","grams":110},{"label":"100 g","grams":100}]},
+  {"id":"curry-rice-2","n":"Chef Select (Lidl) Kichererbsencurry (rice dishe)","b":"Chef Select","u":"g","k":131,"p":2.7,"c":17.3,"f":5.2,"s":[{"label":"100 g","grams":100}]},
+  {"id":"curry-rice-3","n":"Beef curry with rice","b":null,"u":"g","k":119,"p":5.6,"c":15.1,"f":4.1,"s":[{"label":"1 cup","grams":200},{"label":"100 g","grams":100}]}
+ ],
+ "mixed veg soup": [
+  {"id":"mixed-veg-soup-1","n":"Classic mixed vegetables, canned, reduced sodium, cooked with oil","b":null,"u":"g","k":71,"p":1.9,"c":8.9,"f":3.6,"s":[{"label":"1 cup","grams":185},{"label":"100 g","grams":100}]},
+  {"id":"mixed-veg-soup-2","n":"Classic mixed vegetables, canned, reduced sodium, cooked, no added fat","b":null,"u":"g","k":44,"p":2,"c":9.2,"f":0.5,"s":[{"label":"1 cup","grams":180},{"label":"100 g","grams":100}]}
+ ],
+ "sabzi rice": [
+  {"id":"sabzi-rice-1","n":"Sable-Hoise Rillettes de Maquereau","b":"Sable-Hoise","u":"g","k":241,"p":15,"c":1.9,"f":19,"s":[{"label":"100 g","grams":100}]}
+ ]
+}

@@ -1,0 +1,67 @@
+name: Food match eval
+
+# scripts/food-one-eval/match.ts on real models: the food agent of main against
+# this PR's, on Haiku (the app's model), Haiku with thinking, and Sonnet.
+#
+# It uses API credit (ANTHROPIC_API_KEY), so nothing starts it by itself: put
+# the label `food-eval` on the PR, or Actions -> Food match eval -> Run workflow.
+# About $2 a run, and each arm stops at its own cap (under $3 in all).
+# Made-up messages only: the logs of this repo are public.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: food-match-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    # Secrets are not given to fork PRs.
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'food-eval' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arm: old, model: haiku, cap: '0.3' }
+          - { arm: new, model: haiku, cap: '0.3' }
+          - { arm: new, model: haiku-think, cap: '0.3' }
+          - { arm: old, model: sonnet, cap: '1' }
+          - { arm: new, model: sonnet, cap: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        if: matrix.arm == 'old'
+        with:
+          ref: main
+          path: old
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run the eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL: ${{ matrix.model }}
+          MAX_USD: ${{ matrix.cap }}
+          REPEAT: '3'
+          SHOW: '1'
+          AGENT: ${{ matrix.arm == 'old' && format('{0}/old/supabase/functions/ai-coach/foodOne.ts', github.workspace) || '' }}
+        run: |
+          set -o pipefail
+          deno run -A --node-modules-dir=none scripts/food-one-eval/match.ts 2>&1 | tee eval.txt
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### ${{ matrix.model }}, ${{ matrix.arm }}'
+            echo '```'
+            grep -E '^(ok|FAIL|model|swap|plain|spent)|^ +!' eval.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -225,6 +225,11 @@ export interface ParsedItem {
    *  whey" served), priced at this line's weight from their own numbers, so
    *  the card can swap the line in one tap with no model call. */
   alternatives?: ParsedSwap[];
+  /** This line is the agent's own estimate, and `alternatives` holds the close
+   *  food they save ("gobi sabji", and their "Gobi matar sabji"). So the card
+   *  must not tag the line "your usual". Sent only to a build that says
+   *  "guess_swap". */
+  guess?: boolean;
   /** The user's own words for this line, when the card names it differently
    *  (a catalog row's name, a rewritten search name). The double check looks
    *  the food up by THESE: looking up the card's name only re-checks the row

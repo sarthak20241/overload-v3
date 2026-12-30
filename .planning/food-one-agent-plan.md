@@ -402,5 +402,19 @@ again, lines that are guesses (45% now).
   word): a strange word next to a food might be a brand, and the model may look
   it up. Not measured on a real model yet. If it still guesses, the next step
   is a check that suggests the lookup once.
+  **Built 2026-12-30** (owner: the agent judges a match itself, and a doubt goes
+  to a search). Each line now says, before its source: `said` (their words),
+  `doubt` (none, kind, brand, word), `nearest` (the nearest row and what differs) and
+  `same_food`. These come first because `tool_choice: any` leaves Haiku no
+  thinking. A row it calls another food is sent back. A search is for
+  what has a label: a `brand` or `word` doubt with no lookup is handed back once,
+  a general dish (`kind`) takes a catalog row that is that very dish, or is
+  estimated, with no search. The catalog hints are also searched under the
+  catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a doubt says so on the card.
+  A saved food that IS the food still beats a catalog row. Eval: `match.ts`.
+  Handed back once each: a row with an ingredient they did not say, and an added
+  line while the food they took back ("not salmon") stays on the card. An
+  estimate beside their own close food carries it in `alternatives`, for a build
+  that says `guess_swap`: one tap on the card swaps it in.
 - **`ask_user` in the app.** A question can be served as a reply today. A
   better look (answer chips) would need an app change by OTA.

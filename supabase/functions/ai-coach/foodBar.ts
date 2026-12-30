@@ -1190,6 +1190,8 @@ export async function runOneMessage(args: {
   web: boolean;
   /** Can this app build draw a save card. */
   supportsCreate: boolean;
+  /** Can it show their own close food beside an estimate (FoodOneInput.guessSwap). */
+  guessSwap?: boolean;
   thread?: Promise<FoodBarThread | null>;
   warm?: FoodBarWarm;
   /** The rest of the app, read on demand (foodOneApp.ts). */
@@ -1237,6 +1239,7 @@ export async function runOneMessage(args: {
         threadIndex: thread?.index ?? null,
         answering: args.pendingMeal ? { text: args.pendingMeal.text, question: args.pendingMeal.question } : null,
         photo: args.photo ?? null,
+        guessSwap: !!args.guessSwap,
       },
       {
         model: env().parseModel,
