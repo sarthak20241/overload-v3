@@ -5812,5 +5812,41 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "6daf595e-f7d2-4663-9d32-57691a199565": {
+  "name": "Lying Face Down Plate Neck Resistance",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-face-down-neck_squat-bands.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0ec6fbce-7226-4e85-837d-1b36fb896b87": {
+  "name": "Extended Range One-Arm Kettlebell Floor Press",
+  "style": "gen",
+  "src": "gen/pairs/p-kettlebell-floor-press_reverse-band-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "34d439ba-0d06-4474-b84b-bec4822f24e5": {
+  "name": "Reverse Band Bench Press",
+  "style": "gen",
+  "src": "gen/pairs/p-kettlebell-floor-press_reverse-band-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "63",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
