@@ -42,7 +42,7 @@ if (!model || (!KEY && !VIA_CLI && !env("API_URL"))) {
   process.exit(2);
 }
 
-const send: typeof fetch = VIA_CLI ? (await import("../parse-meal-eval/claude-cli-fetch.ts")).makeClaudeCliFetch(model.id, { freeChoice: true }) : fetch;
+const send: typeof fetch = VIA_CLI ? (await import("../parse-meal-eval/claude-cli-fetch.ts")).makeClaudeCliFetch(model.id, { freeChoice: true, severalCalls: true }) : fetch;
 
 // ── Fixed data ──────────────────────────────────────────────────────────────
 
@@ -120,7 +120,10 @@ const CASES: Case[] = [
   // A name that may be a brand, and nothing of theirs is near.
   { id: "maybe-a-brand", kind: "swap", text: "1 vortella bar", labels: { vortella: ["Peanut Bar", "Vortella", 480, 20, 45, 24] }, want: { lines: 1, line: [["vortella", 90, 340]], search: true } },
   // The correction names the food by ear: one line changes, none is added.
-  { id: "correction-by-ear", kind: "swap", text: "tunna stake \nNot salmon", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "1 serving of fish rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon" } },
+  { id: "correction-by-ear", kind: "swap", text: "tunna stake \nNot salmon", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "1 serving of fish rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon", oneCall: true } },
+  { id: "correction-amount", kind: "swap", text: "it was 200 g curd not milk", card: [item("Milk", 250, 150, "glass"), item("Banana", 118, 105)], turns: [{ role: "user", text: "banana and a glass of milk" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["curd|dahi", 110, 200], ["banana", 104, 106]], not: "milk", oneCall: true } },
+  // Two changes in one message: edit_line and add_lines in one answer.
+  { id: "correction-and-more", kind: "swap", text: "it was curd not milk, also had 1 roti", card: [item("Milk", 250, 150, "glass"), item("Banana", 118, 105)], turns: [{ role: "user", text: "banana and a glass of milk" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 3, line: [["curd|dahi", 100, 300], ["banana", 104, 106], ["roti", 60, 160]], not: "milk", oneCall: true } },
   { id: "correction-no-not", kind: "swap", text: "actually it was tuna", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "fish and rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon" } },
   { id: "also-had", kind: "plain", text: "also had 1 roti", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], want: { lines: 3, line: [["roti", 60, 130], ["salmon", 308, 310]], oneCall: true } },
   // "Not" about something else, or a food added beside the card: the card stays.

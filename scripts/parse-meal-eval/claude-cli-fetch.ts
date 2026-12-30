@@ -155,6 +155,10 @@ export interface CliFetchOptions {
    *  tool_choice "none", or no tools, is a plain text answer. Off by default,
    *  so parse_meal's forced-tool calls keep their exact contract. */
   freeChoice?: boolean;
+  /** tool_choice "any" the way the API does it: one or more calls in one answer,
+   *  and no answer in words. Without it "any" is exactly one call. A named tool
+   *  (parse_meal) is not touched. */
+  severalCalls?: boolean;
 }
 
 export function makeClaudeCliFetch(model: string, opts: CliFetchOptions = {}): typeof fetch {
@@ -175,6 +179,10 @@ export function makeClaudeCliFetch(model: string, opts: CliFetchOptions = {}): t
       if (choice === "auto" || choice === "none" || !(payload.tools ?? []).length) {
         return freeChoiceCall(callModel, payload, choice === "none" ? [] : payload.tools ?? []);
       }
+    }
+
+    if (opts.severalCalls && payload.tool_choice?.type === "any" && (payload.tools ?? []).length) {
+      return freeChoiceCall(callModel, payload, payload.tools!, true);
     }
 
     const forced = payload.tool_choice?.name;
@@ -292,12 +300,14 @@ async function freeChoiceCall(
   model: string,
   payload: { system?: unknown; messages?: unknown[] },
   tools: ToolDef[],
+  /** tool_choice "any": an answer in words is not one. */
+  mustCall = false,
 ): Promise<Response> {
   const contract = tools.length
     ? [
       "## Output contract",
       "",
-      "You may call these functions:",
+      mustCall ? "You must answer by calling one or more of these functions:" : "You may call these functions:",
       "",
       ...tools.flatMap((t) => [
         `### ${t.name}`,
@@ -306,9 +316,16 @@ async function freeChoiceCall(
         JSON.stringify(t.input_schema, null, 2),
         "",
       ]),
-      "Reply with ONLY one JSON object, nothing else. Either:",
-      '  {"calls": [{"tool": "<function name>", "input": { ...its arguments... }}, ...]}  to call one or more functions (all run at once), or',
-      '  {"text": "<your words to the user>"}  to answer without calling any.',
+      ...(mustCall
+        ? [
+          "Reply with ONLY this JSON object, nothing else. One call is the usual answer; several run at once:",
+          '  {"calls": [{"tool": "<function name>", "input": { ...its arguments... }}, ...]}',
+        ]
+        : [
+          "Reply with ONLY one JSON object, nothing else. Either:",
+          '  {"calls": [{"tool": "<function name>", "input": { ...its arguments... }}, ...]}  to call one or more functions (all run at once), or',
+          '  {"text": "<your words to the user>"}  to answer without calling any.',
+        ]),
       "No prose outside the JSON, no code fence.",
       "Do not use any tools of your own; answer from the conversation alone.",
     ]
@@ -367,6 +384,9 @@ async function freeChoiceCall(
       }
       content = [{ type: "text", text: raw.trim() }];
     }
+  }
+  if (mustCall && !content.some((x) => (x as { type: string }).type === "tool_use")) {
+    return new Response(`claude-cli shim: words where a call was asked: ${raw.slice(0, 200)}`, { status: 502 });
   }
   return new Response(
     JSON.stringify({

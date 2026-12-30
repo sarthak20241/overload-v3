@@ -400,7 +400,7 @@ again, lines that are guesses (45% now).
 - **An unknown brand.** First live logs: "prustlr oats" was read as a typo, then
   guessed with no lookup. The prompt now has a hint, not an order (owner's
   word): a strange word next to a food might be a brand, and the model may look
-  it up. Not measured on a real model yet. If it still guesses, the next step
+  it up. If it still guesses, the next step
   is a check that suggests the lookup once.
   **Built 2026-12-30** (owner: the agent judges a match itself, and a doubt goes
   to a search). Each line now says, before its source: `said` (their words),
@@ -412,8 +412,13 @@ again, lines that are guesses (45% now).
   estimated, with no search. The catalog hints are also searched under the
   catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a doubt says so on the card.
   A saved food that IS the food still beats a catalog row. Eval: `match.ts`.
-  Handed back once each: a row with an ingredient they did not say, and an added
-  line while the food they took back ("not salmon") stays on the card. An
+  A row with an ingredient they did not say is handed back once.
+  "Tuna, not salmon" sent as an added line: code puts the tuna on the salmon's
+  line (`takenBackLine`), with no second call. Only when it is plain: one card
+  line fits, one new food, no "also" or "and". Else the model's call
+  stands as sent: no check asks about the tool it chose (owner, 2026-12-30), since
+  each question is a second call. `log_meal` stays in the tool list with a card
+  open: another list is another prompt cache. An
   estimate beside their own close food carries it in `alternatives`, for a build
   that says `guess_swap`: one tap on the card swaps it in.
 - **`ask_user` in the app.** A question can be served as a reply today. A
