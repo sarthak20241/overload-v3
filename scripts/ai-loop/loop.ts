@@ -97,6 +97,10 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 // ── Step 1: pull ────────────────────────────────────────────────────────────
 
+const PULL = `${HOME}/pull.json`;
+const notePull = (how: C.PullNote["how"], said: string) => writeJson(PULL, { at: new Date().toISOString(), how, said } satisfies C.PullNote);
+const why = () => C.whyNothing(open(), readJson<C.PullNote | null>(PULL, null), new Date().toISOString());
+
 async function start(): Promise<void> {
   const since = flag("since") ?? m.state.pulled_to;
   if (!since) throw new Error("first run: say from when, for example `next --since 2026-12-23T00:00:00Z`");
@@ -106,8 +110,13 @@ async function start(): Promise<void> {
   const until = C.roundEnd(all, new Date(Date.now() - 4 * HOUR).toISOString(), max);
   const mine = all.filter((r) => Date.parse(r.created_at) <= Date.parse(until));
   const least = Number(flag("min") ?? 0);
-  if (mine.length && mine.length < least) { say(`NOTHING TO DO. Only ${mine.length} new messages in finished talks. A round starts at ${least}. They stay for the next run.`); return; }
-  if (!mine.length) { say(`NOTHING TO DO. No new finished talks since ${since.slice(0, 16)}.`); return; }
+  if (mine.length < Math.max(least, 1)) {
+    const later = all.length - mine.length;
+    const said = (mine.length ? `Only ${mine.length} new messages in finished talks. A round starts at ${least}. They stay for the next run.` : `No new finished talks since ${since.slice(0, 16)} UTC.`) +
+      (later ? ` ${later} more are in talks that can still go on.` : "");
+    notePull("quiet", said);
+    return say(`NOTHING TO DO. ${said}`);
+  }
   await namePeople(mine.map((r) => r.user_id));
   const id = `${until.slice(0, 10)}-${String(m.state.rounds.length + 1).padStart(2, "0")}`;
   const dir = roundDir(id);
@@ -124,6 +133,7 @@ async function start(): Promise<void> {
   m.state.rounds.push(r);
   m.state.pulled_to = until;
   save(m);
+  notePull("started", `The truth job started round ${id} with ${mine.length} messages.`);
   say(`Round ${id}: ${mine.length} messages, ${talks.length} talks, ${new Set(mine.map((x) => x.user_id)).size} people. ${all.length - mine.length} newer messages wait for the next round.`);
   askAgents(r, "truth", packs.map((_, i) => i + 1), "TRUTH agents");
 }
@@ -395,7 +405,7 @@ function think(): void {
   for (const r of m.state.rounds.filter((x) => x.stage === "done")) for (const t of traces(r.id)) person.set(C.midOf(t.id), t.user_id);
   if (!s.open) {
     const left = m.state.rounds.filter((r) => r.stage === "done" && !s.thought.includes(r.id));
-    if (!left.length) return say("NOTHING TO DO. No finished round without ideas. See `ideas`.");
+    if (!left.length) return say(`NOTHING TO DO. No finished round without ideas. See \`ideas\`. Tell the owner why there is no new round:\n${why()}`);
     // Oldest first, and as many as one agent can read with care.
     const now: Round[] = [];
     for (const r of left) { if (now.length && now.reduce((a, x) => a + x.messages, 0) + r.messages > 400) break; now.push(r); }
@@ -449,7 +459,10 @@ const runOf = (l?: string) => { const r = m.runs.filter((x) => x.label === l).at
 
 async function next(): Promise<void> {
   const r = open();
-  if (!r) await start();
+  if (!r) {
+    notePull("looking", "");
+    try { await start(); } catch (e) { notePull("failed", (e as Error).message.slice(0, 300)); throw e; }
+  }
   else if (r.stage === "truth") takeTruth(r);
   else if (r.stage === "judge") await takeMarks(r);
   else await finish(r);
@@ -474,7 +487,7 @@ switch (cmd) {
     }
     if (turn === "run") { if (job === "ideas") think(); else await next(); }
     else if (turn === "wait") { say(`WAIT. The ${open()!.stage} step is not finished. Run this same command again (6 times at most, then stop).`); }
-    else say(`NOTHING TO DO for the ${job} job. Stop here.`);
+    else say(`NOTHING TO DO for the ${job} job. Stop here, and tell the owner why:\n${why()}`);
     break;
   }
   case "think":

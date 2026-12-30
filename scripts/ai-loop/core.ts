@@ -647,6 +647,22 @@ export function turnOf(job: Job, open: Stage | null): "run" | "wait" | "nothing"
   return order.indexOf(open) < order.indexOf(job) ? "wait" : "nothing";
 }
 
+/** What the look for new messages ended with. The other jobs run in their own
+ *  sessions, so without this note they can only say "nothing", not why. */
+export interface PullNote { at: string; how: "started" | "quiet" | "looking" | "failed"; said: string }
+/** Why a job has nothing to do, in words for the owner. The jobs run once a day,
+ *  one after the other, so an older note means that the truth job did not run. */
+export function whyNothing(open: { id: string; stage: Stage } | null, note: PullNote | null, now: string): string {
+  if (open) return `Round ${open.id} is already at the ${open.stage} step.`;
+  if (!note) return "No round is open, and the truth job left no note. The reason is not known: look at the last run of food-loop-truth.";
+  const when = new Date(note.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const old = Date.parse(now) - Date.parse(note.at) > 20 * 3_600_000 ? "PROBLEM: the truth job left no newer note, so it did not run today or it broke early. " : "";
+  if (note.how === "failed") return `${old}PROBLEM: the truth job failed at ${when}: ${note.said}`;
+  if (note.how === "looking") return `${old}PROBLEM: the truth job began at ${when} and did not finish.`;
+  if (note.how === "started") return `${old}${note.said} (${when}). That round is finished.`;
+  return `${old}The truth job looked at ${when}. ${note.said}`;
+}
+
 // ── The command line ────────────────────────────────────────────────────────
 
 /** Options that stand alone. Every other --option takes the word after it. */
