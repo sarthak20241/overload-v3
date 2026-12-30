@@ -38,7 +38,6 @@ export function healthExportAllowed(s: { os: string; version: string | null; dev
 /** The part of a finished workout (lib/syncQueue PendingWorkout) this needs. */
 export interface FinishedWorkout {
   clientId: string;
-  name: string;
   startedAtIso: string;
   durationSeconds: number;
   exercises: { def: { muscle_group: string }; sets: unknown[] }[];
@@ -68,7 +67,7 @@ export function healthWorkoutFor(w: FinishedWorkout, nowMs: number): HealthWorko
       // The same sync id twice replaces the first copy instead of adding one.
       HKMetadataKeySyncIdentifier: `overload-workout-${w.clientId}`,
       HKMetadataKeySyncVersion: 1,
-      HKWorkoutBrandName: w.name,
+      HKWorkoutBrandName: 'Overload',
     },
   };
 }

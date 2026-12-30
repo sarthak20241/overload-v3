@@ -21,7 +21,6 @@ import {
   StyleSheet,
   Platform,
   Dimensions,
-  Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -29,6 +28,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
+import { Toggle } from '@/components/ui/Toggle';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -725,14 +725,10 @@ export default function HealthScreen() {
                     Lifting sessions you finish from now on, with their start and end time.
                   </Text>
                 </View>
-                <Switch
+                <Toggle
                   value={exportOn}
-                  onValueChange={toggleExport}
-                  disabled={exportBusy}
-                  trackColor={{ true: C.primary, false: C.border }}
-                  thumbColor={exportOn ? C.primaryFg : undefined}
-                  ios_backgroundColor={C.border}
-                  accessibilityLabel="Save workouts to Apple Health"
+                  onChange={toggleExport}
+                  label="Save workouts to Apple Health"
                 />
               </View>
             )}

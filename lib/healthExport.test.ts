@@ -10,7 +10,6 @@ const T0 = Date.parse("2026-12-30T07:00:00Z");
 const NOW = T0 + 3 * 3_600_000;
 const w = (over: Partial<FinishedWorkout> = {}): FinishedWorkout => ({
   clientId: "abc",
-  name: "Push",
   startedAtIso: new Date(T0).toISOString(),
   durationSeconds: 3600,
   exercises: [{ def: { muscle_group: "Chest" }, sets: [{}] }],
