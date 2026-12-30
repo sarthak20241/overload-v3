@@ -5,7 +5,7 @@
 // judged against its own goal and what the summary counts.
 
 import { assertEquals } from 'jsr:@std/assert@1';
-import { calorieBars, canStepBack, daysIn, labelEvery, periodFor, rangeFor, statusFor, versusGoal, versusText, weekBars, WEEKS_DAYS } from './calorieBars.ts';
+import { calorieBars, canStepBack, daysFrom, daysIn, labelEvery, periodFor, rangeFor, statusFor, versusGoal, versusText, weekBars, WEEKS_DAYS } from './calorieBars.ts';
 
 Deno.test('the range is the goal plus or minus 10%', () => {
   assertEquals(rangeFor(1800), { lo: 1620, hi: 1980 });
@@ -172,4 +172,27 @@ Deno.test('a week with nothing logged, or with only today, has no bar', () => {
     () => 2000, '2026-12-21',
   );
   assertEquals(weekBars(bars, () => 2000).map((w) => [w.status, w.logged, w.days]), [['none', 0, 7], ['none', 0, 0]]);
+});
+
+Deno.test('every short period is cut from the 3 months already read; a day outside is a miss, never a gap', () => {
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // A Monday and a Sunday: the long period is at its shortest and its longest.
+  for (const today of [new Date(2026, 11, 28), new Date(2027, 0, 3)]) {
+    const long = periodFor(today, WEEKS_DAYS, 0);
+    const held = Array.from({ length: daysIn(long) }, (_, i) => ({
+      dayIso: iso(new Date(long.start.getFullYear(), long.start.getMonth(), long.start.getDate() + i)),
+    }));
+    for (const days of [7, 14, 30, WEEKS_DAYS]) {
+      const span = periodFor(today, days, 0);
+      const cut = daysFrom(held, iso(span.start), daysIn(span));
+      assertEquals(cut?.length, daysIn(span));
+      assertEquals(cut?.at(-1)?.dayIso, iso(today));
+    }
+    const before = periodFor(today, WEEKS_DAYS, 1);
+    assertEquals(daysFrom(held, iso(before.start), daysIn(before)), null);
+    // Kept days that end yesterday do not pass for days up to today.
+    const week = periodFor(today, 7, 0);
+    assertEquals(daysFrom(held.slice(0, -1), iso(week.start), 7), null);
+  }
+  assertEquals(daysFrom(null, '2026-12-28', 7), null);
 });

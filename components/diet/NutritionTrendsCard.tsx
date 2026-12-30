@@ -8,11 +8,15 @@
  *
  * 7, 14 or 30 days with a bar a day (14 by default), or 3 months with a bar a
  * week, and back to earlier periods. A touched bar takes over the big number.
- * Self-contained (loads its own history, reloads on focus). It opens with the
- * days it showed last; with no food logged it shows a faded example
+ * Self-contained (loads its own history, reloads on focus). It reads the 3
+ * months once and cuts every period from them, so a change of period waits for
+ * nothing; only a step back past them reads again. It opens with the days it
+ * showed last. Days not read yet are shimmering bars, never another period's
+ * numbers. With no food logged it shows a faded example
  * (components/ui/SampleChart) and the way to the diary.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { useFocusEffect } from '@/hooks/useFocusEffect';
@@ -24,10 +28,11 @@ import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { useSupabaseClient } from '@/lib/supabase';
 import { hasLoggedFood, loadNutritionRange, useNutritionTargets, ymd, type DayNutrition, type NutritionTargets } from '@/lib/dietData';
 import {
-  calorieBars, canStepBack, daysIn, periodFor, PERIODS, versusGoal, versusText, weekBars, WEEKS_DAYS,
+  calorieBars, canStepBack, daysFrom, daysIn, periodFor, PERIODS, versusGoal, versusText, weekBars, WEEKS, WEEKS_DAYS,
   type BarRule, type PeriodDays,
 } from '@/lib/calorieBars';
-import { CalorieBarChart } from '@/components/diet/CalorieBarChart';
+import { CalorieBarChart, CalorieBarsLoading, loadingFill } from '@/components/diet/CalorieBarChart';
+import { Skeleton } from '@/components/diet/DayLoading';
 import { PeriodPicker } from '@/components/ui/ChartParts';
 import { useViewChoice } from '@/lib/viewChoice';
 import { SampleChart } from '@/components/ui/SampleChart';
@@ -85,8 +90,8 @@ function colorsFor(C: Theme, key: MetricKey) {
   };
 }
 
-/** What the card keeps on the phone: the days it showed last. */
-type Loaded = { key: string; weekly: boolean; history: DayNutrition[] };
+/** What the card keeps on the phone: the last 3 months, oldest first. */
+type Kept = { history: DayNutrition[] };
 
 export function NutritionTrendsCard() {
   const supabase = useSupabaseClient();
@@ -99,20 +104,20 @@ export function NutritionTrendsCard() {
   const days: number = view === 'weeks' ? WEEKS_DAYS : pickedDays;
   // 0 ends today; 1 is the period just before it, and so on.
   const [offset, setOffset] = useState(0);
-  // The loaded days and which period they are, so a period still loading is
-  // drawn dimmed instead of under the new period's header. It starts from the
-  // days shown last time, so the card is there when the tab opens.
-  const [loaded, setLoaded] = useState<Loaded | null>(() => readCache<Loaded>('nutritionTrend', userId));
+  // The last 3 months. They start from the ones kept on the phone, so the card
+  // is there when the tab opens.
+  const [recent, setRecent] = useState<DayNutrition[] | null>(() => readCache<Kept>('nutritionTrend', userId)?.history ?? null);
+  // Earlier periods, by their span, once stepped back to.
+  const [past, setPast] = useState<Record<string, DayNutrition[]>>({});
   // Whether the user has ever logged food. Then the real card stays, with its
   // controls, even for a period with nothing logged; only a user who never
   // logged sees the example. Days are kept on the phone only for a logger.
-  const [everLogged, setEverLogged] = useState(() => loaded != null);
+  const [everLogged, setEverLogged] = useState(() => recent != null);
   // Bumped each time the screen comes into focus, so food logged elsewhere
   // shows on return. Starts at 0: the first focus does the first load.
   const [focusTick, setFocusTick] = useState(0);
-  // The period whose load failed, so the card says so instead of leaving the
-  // last period's bars dimmed under the new header for good.
-  const [failed, setFailed] = useState<string | null>(null);
+  // The spans whose last read failed, so the card says so instead of shimmering for good.
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
   useFocusEffect(useCallback(() => { setFocusTick((t) => t + 1); }, []));
 
   // The tab is built early, maybe before the phone's saved days are read.
@@ -120,51 +125,79 @@ export function NutritionTrendsCard() {
     if (!userId) return;
     let on = true;
     hydrateCache(userId, ['nutritionTrend']).then(() => {
-      const kept = readCache<Loaded>('nutritionTrend', userId);
+      const kept = readCache<Kept>('nutritionTrend', userId)?.history;
       if (!on || !kept) return;
       setEverLogged(true);
-      setLoaded((now) => now ?? kept);
+      setRecent((now) => now ?? kept);
     });
     return () => { on = false; };
   }, [userId]);
 
-  const span = periodFor(new Date(), days, offset);
-  const key = `${ymd(span.start)}:${daysIn(span)}`;
+  const now = new Date();
+  const keyOf = (p: { start: Date; end: Date }) => `${ymd(p.start)}:${daysIn(p)}`;
+  const long = periodFor(now, WEEKS_DAYS, 0);
+  const longKey = keyOf(long);
   useEffect(() => {
     if (focusTick === 0) return;
     let on = true;
-    setFailed(null);
+    setFailed((f) => ({ ...f, [longKey]: false }));
     // strict: a failed read must not pass for "no food logged" and show the example.
-    loadNutritionRange(supabase, span.start, daysIn(span), { strict: true })
+    loadNutritionRange(supabase, long.start, daysIn(long), { strict: true })
       .then(async (h) => {
-        // An empty period is not "never": ask once more before the example.
+        // Three empty months are not "never": ask once more before the example.
         const ever = h.some((d) => d.kcal > 0) || everLogged || await hasLoggedFood(supabase);
         if (!on) return;
-        const next = { key, weekly: days === WEEKS_DAYS, history: h };
         if (ever) {
           setEverLogged(true);
-          // Only a view the card can open in: 7 and 30 days are not remembered.
-          if (offset === 0 && (days === DEFAULT_DAYS || days === WEEKS_DAYS)) writeCache('nutritionTrend', userId, next);
+          writeCache<Kept>('nutritionTrend', userId, { history: h });
         }
-        setLoaded(next);
+        setRecent(h);
       })
-      .catch(() => { if (on) setFailed(key); });
+      .catch(() => { if (on) setFailed((f) => ({ ...f, [longKey]: true })); });
     return () => { on = false; };
-    // `key` stands for the span; everLogged only saves a read here, and a
+    // `longKey` stands for the span; everLogged only saves a read here, and a
     // change to it needs no reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [supabase, userId, key, focusTick]);
+  }, [supabase, userId, longKey, focusTick]);
 
+  // A period that starts before the 3 months has its own read.
+  const span = periodFor(now, days, offset);
+  const key = keyOf(span);
+  const isPast = span.start < long.start;
+  useEffect(() => {
+    if (focusTick === 0 || !isPast) return;
+    let on = true;
+    setFailed((f) => ({ ...f, [key]: false }));
+    loadNutritionRange(supabase, span.start, daysIn(span), { strict: true })
+      .then((h) => { if (on) setPast((p) => ({ ...p, [key]: h })); })
+      .catch(() => { if (on) setFailed((f) => ({ ...f, [key]: true })); });
+    return () => { on = false; };
+    // `key` stands for the span.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [supabase, userId, key, isPast, focusTick]);
+
+  // Until this visit's read lands, days kept from an earlier date are shown as
+  // what they are: a period that ends on the last kept day, under its own dates.
+  const lastKept = recent?.length ? recent[recent.length - 1].dayIso : null;
+  const cut = (p: { start: Date; end: Date }) => daysFrom(recent, ymd(p.start), daysIn(p));
+  let shown = span;
+  let history = isPast ? past[key] ?? null : cut(span);
+  if (!history && !isPast && lastKept && lastKept < ymd(now)) {
+    const kept = periodFor(dateOf(lastKept), days, offset);
+    history = cut(kept);
+    if (history) shown = kept;
+  }
+
+  const didFail = !!failed[isPast ? key : longKey];
   const retry = () => setFocusTick((t) => t + 1);
-  if (!loaded) return <Waiting failed={failed === key} onRetry={retry} />;
+  if (!recent) return <Waiting failed={didFail} onRetry={retry} />;
 
   return (
     <NutritionTrendsView
-      history={loaded.history}
-      weekly={loaded.weekly}
-      stale={loaded.key !== key}
+      history={history}
+      span={shown}
       everLogged={everLogged}
-      failed={failed === key}
+      failed={didFail}
       onRetry={retry}
       days={days}
       offset={offset}
@@ -180,41 +213,60 @@ export function NutritionTrendsCard() {
   );
 }
 
+const NO_DAYS: DayNutrition[] = [];
+
+/** The read failed: says so, and a tap tries again. */
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  const { C } = useTheme();
+  return (
+    <TouchableOpacity onPress={onRetry} accessibilityRole="button">
+      <Text style={[s.failed, { color: C.textMuted }]}>Couldn't load these days. Tap to try again.</Text>
+    </TouchableOpacity>
+  );
+}
+
+/** The big number and its line, not known yet. As tall as the real ones. */
+function HeroLoading() {
+  const { C } = useTheme();
+  return (
+    <View accessible accessibilityLabel="Loading">
+      <View style={[s.hero, s.heroLoading]}><Skeleton color={loadingFill(C)} width={124} height={28} radius={Radius.sm} /></View>
+      <View style={s.lineLoading}><Skeleton color={loadingFill(C)} width={176} height={11} radius={4} /></View>
+    </View>
+  );
+}
+
 /** The card's place while its first days are read, so the page below does not jump. */
 export function Waiting({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
   const { C } = useTheme();
-  const block = { backgroundColor: C.muted, borderRadius: Radius.md };
+  const { width } = useWindowDimensions();
   return (
     <View style={[s.card, { backgroundColor: C.card }]}>
       <View style={s.header}>
         <Text style={[s.title, { color: C.foreground }]}>Nutrition</Text>
       </View>
-      {failed ? (
-        <TouchableOpacity onPress={onRetry} accessibilityRole="button">
-          <Text style={[s.failed, { color: C.textMuted }]}>Couldn't load these days. Tap to try again.</Text>
-        </TouchableOpacity>
-      ) : (
-        <View accessibilityLabel="Loading" accessible>
-          <View style={[block, { width: 130, height: 34, marginTop: Spacing.sm + 4 }]} />
-          <View style={[block, { height: 34, marginTop: Spacing.lg + 21 }]} />
-          <View style={[block, { height: CHART_H, marginTop: Spacing.lg }]} />
-          <View style={[block, { height: 78, marginTop: Spacing.lg + 42 }]} />
-        </View>
+      {failed ? <LoadFailed onRetry={onRetry} /> : (
+        <>
+          <HeroLoading />
+          <View style={s.periods}><Skeleton color={loadingFill(C)} width="100%" height={34} radius={Radius.md} /></View>
+          <View style={s.plot}>
+            <CalorieBarsLoading count={DEFAULT_DAYS} width={width - Spacing.xl * 2 - Spacing.lg * 2} height={CHART_H} />
+          </View>
+          <View style={s.tilesLoading}><Skeleton color={loadingFill(C)} width="100%" height={88} radius={Radius.md} /></View>
+        </>
       )}
     </View>
   );
 }
 
-/** The card itself, from days already read. */
+/** The card itself. With no days yet (`history` null) every number and bar shimmers; the controls work. */
 export function NutritionTrendsView({
-  history, weekly, stale, everLogged, failed, onRetry, days, offset, onDays, onOffset, targetsOn,
+  history: read, span: { start, end }, everLogged, failed, onRetry, days, offset, onDays, onOffset, targetsOn,
 }: {
-  history: DayNutrition[];
-  /** Drawn as one bar a week. It belongs to these days, not to the picked
-   *  period: while the next one loads, the last one keeps its own shape. */
-  weekly: boolean;
-  /** These are the last period's days: the new ones are still being read. */
-  stale: boolean;
+  /** The picked period's days, or null while they are being read. */
+  history: DayNutrition[] | null;
+  /** The days they cover, for the header. */
+  span: { start: Date; end: Date };
   everLogged: boolean;
   failed: boolean;
   onRetry: () => void;
@@ -233,6 +285,9 @@ export function NutritionTrendsView({
   const metric = METRICS.find((m) => m.key === metricKey)!;
   const colors = colorsFor(C, metric.key);
   const todayIso = ymd(new Date());
+  const loading = read == null;
+  const history = read ?? NO_DAYS;
+  const weekly = days === WEEKS_DAYS;
 
   // Each day against the goal it had: fuel days, one-day goals, past changes.
   const all = useMemo(() => METRICS.map((m) => {
@@ -269,9 +324,8 @@ export function NutritionTrendsView({
   const { bars: dayBars, summary, versus, goalFor } = all.find((x) => x.m.key === metric.key)!;
   const weeks = weekly ? weekBars(dayBars, goalFor, metric.rule) : null;
   const bars = weeks ?? dayBars;
-  const { start, end } = periodFor(new Date(), days, offset);
   const backOk = canStepBack(days, offset);
-  const span = days === WEEKS_DAYS ? '3 months' : `${days} days`;
+  const spanText = days === WEEKS_DAYS ? '3 months' : `${days} days`;
   const pickedIndex = pickedIso == null ? -1 : bars.findIndex((b) => b.dayIso === pickedIso);
   const picked = pickedIndex >= 0 ? bars[pickedIndex] : null;
   const pickedWeek = pickedIndex >= 0 ? weeks?.[pickedIndex] : undefined;
@@ -314,7 +368,7 @@ export function NutritionTrendsView({
             disabled={!backOk}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel={`Previous ${span}`}
+            accessibilityLabel={`Previous ${spanText}`}
           >
             <Icon name="chevron-left" size={16} color={backOk ? C.textSecondary : C.borderLight} />
           </TouchableOpacity>
@@ -324,20 +378,17 @@ export function NutritionTrendsView({
             disabled={offset === 0}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel={`Next ${span}`}
+            accessibilityLabel={`Next ${spanText}`}
           >
             <Icon name="chevron-right" size={16} color={offset > 0 ? C.textSecondary : C.borderLight} />
           </TouchableOpacity>
         </View>
       </View>
 
-      {failed && (
-        <TouchableOpacity onPress={onRetry} accessibilityRole="button">
-          <Text style={[s.failed, { color: C.textMuted }]}>Couldn't load these days. Tap to try again.</Text>
-        </TouchableOpacity>
-      )}
+      {failed && <LoadFailed onRetry={onRetry} />}
 
-      <View style={stale && s.stale}>
+      {loading ? (failed ? null : <HeroLoading />) : (
+      <Animated.View key={`hero:${days}`} entering={FadeIn.duration(180)}>
         <View style={s.hero}>
           <View style={s.heroLeft}>
             <Text style={[s.big, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
@@ -363,14 +414,22 @@ export function NutritionTrendsView({
           )}
         </View>
         <Text style={[s.line, { color: C.textMuted }]}>{line}</Text>
-      </View>
+      </Animated.View>
+      )}
 
       <View style={s.periods}>
         <PeriodPicker options={PERIOD_OPTIONS} selected={days} onSelect={(d) => { setPickedIso(null); onDays(d); }} />
       </View>
 
+      {loading && !failed && (
+        <View style={s.plot}>
+          <CalorieBarsLoading count={weekly ? WEEKS : days} width={chartWidth} height={CHART_H} />
+          {/* The legend's row, so the tiles below keep their place. */}
+          {metric.rule !== 'none' && <View style={s.legendRoom} />}
+        </View>
+      )}
       {loggedAny && (
-        <View style={[s.plot, stale && s.stale]}>
+        <Animated.View key={`plot:${days}`} entering={FadeIn.duration(220)} style={s.plot}>
           <CalorieBarChart
             bars={bars}
             weekly={weekly}
@@ -389,10 +448,10 @@ export function NutritionTrendsView({
               {metric.rule === 'range' && <Key color={colors.over} label="Over" C={C} />}
             </View>
           )}
-        </View>
+        </Animated.View>
       )}
 
-      <View style={[s.tiles, { borderTopColor: C.borderSubtle }, stale && s.stale]}>
+      <View style={[s.tiles, { borderTopColor: C.borderSubtle }]}>
         {all.map(({ m, summary: sum, versus: v, goalToday, bars: b }) => {
           const on = m.key === metric.key;
           // Only today is logged: today, like the big number.
@@ -405,12 +464,14 @@ export function NutritionTrendsView({
               onPress={() => { if (!on) { haptics.selection(); setMetricKey(m.key); } }}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`${m.label}: ${value == null ? 'nothing logged' : `${num(value)} ${m.unit} a day`}${goal > 0 ? `, goal ${num(goal)}` : ''}. Show in the chart`}
+              accessibilityLabel={`${m.label}: ${loading && !failed ? 'loading' : value == null ? 'nothing logged' : `${num(value)} ${m.unit} a day`}${goal > 0 ? `, goal ${num(goal)}` : ''}. Show in the chart`}
             >
               <Text style={[s.tileLabel, { color: on ? C.foreground : C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{m.label}</Text>
+              {loading && !failed ? <View style={s.tileLoading}><Skeleton color={loadingFill(C)} width={44} height={15} radius={4} /></View> : (
               <Text style={[s.tileValue, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>
                 {value == null ? '–' : `${num(value)}${m.short}`}
               </Text>
+              )}
               <View style={[s.track, { backgroundColor: colorWithAlpha(C.macro[m.key], 0.2) }]}>
                 <View style={[s.fill, { backgroundColor: C.macro[m.key], width: `${goal > 0 && value != null ? Math.min(100, (value / goal) * 100) : 0}%` }]} />
               </View>
@@ -436,13 +497,14 @@ function Key({ color, label, C }: { color: string; label: string; C: Theme }) {
 
 const s = StyleSheet.create({
   card: { borderRadius: Radius.xl, padding: Spacing.lg },
-  stale: { opacity: 0.4 },
   failed: { fontSize: FontSize.sm, marginTop: Spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 28 },
   title: { fontSize: FontSize.base, fontWeight: FontWeight.medium },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   range: { fontSize: FontSize.sm, fontVariant: ['tabular-nums'] },
-  hero: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: Spacing.sm, minHeight: 42 },
+  // As tall as the right side's two lines, so the card keeps its height with
+  // or without them: while it loads, and when a bar is touched.
+  hero: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: Spacing.sm, minHeight: 50 },
   heroLeft: { flexShrink: 1 },
   big: { fontSize: 34, lineHeight: 42, fontWeight: FontWeight.semibold, letterSpacing: -0.8 },
   bigUnit: { fontSize: FontSize.base, fontWeight: FontWeight.medium, letterSpacing: 0 },
@@ -450,9 +512,12 @@ const s = StyleSheet.create({
   side: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold },
   sideLabel: { fontSize: 11, marginTop: 1 },
   line: { fontSize: FontSize.sm, lineHeight: 17 },
+  heroLoading: { alignItems: 'flex-end', paddingBottom: 7, justifyContent: 'flex-start' },
+  lineLoading: { height: 17, justifyContent: 'center' },
   periods: { marginTop: Spacing.lg },
   plot: { marginTop: Spacing.lg },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.lg, rowGap: 4, marginTop: Spacing.md },
+  legendRoom: { height: 14, marginTop: Spacing.md },
   key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   swatch: { width: 8, height: 8, borderRadius: 2 },
   keyText: { fontSize: 11 },
@@ -462,6 +527,9 @@ const s = StyleSheet.create({
   tile: { flex: 1, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.sm, borderRadius: Radius.md },
   tileLabel: { fontSize: 11, fontWeight: FontWeight.medium },
   tileValue: { fontSize: FontSize.lg, fontWeight: FontWeight.semibold, marginTop: 2 },
+  // A tile's number is one line of FontSize.lg.
+  tileLoading: { height: Math.round(FontSize.lg * 1.21), justifyContent: 'center', marginTop: 2 },
+  tilesLoading: { marginTop: Spacing.lg + 28 },
   tileGoal: { fontSize: 11, marginTop: 5 },
   track: { height: 4, borderRadius: 2, marginTop: 6, overflow: 'hidden' },
   fill: { height: 4, borderRadius: 2 },

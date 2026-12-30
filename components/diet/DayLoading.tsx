@@ -17,9 +17,8 @@ import { ThinkingOrb } from 'expo-thinking-orbs';
 import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 
-/** One shimmering block standing in for a number or a row. */
-export function Skeleton({ width, height, radius }: { width: number | `${number}%`; height: number; radius?: number }) {
-  const { C } = useTheme();
+/** The shimmer: a slow fade in and out, or still when motion is reduced. */
+export function usePulse() {
   const pulse = useSharedValue(0.35);
   const reduced = useReducedMotion();
 
@@ -28,12 +27,18 @@ export function Skeleton({ width, height, radius }: { width: number | `${number}
     pulse.value = withRepeat(withTiming(0.75, { duration: 820, easing: Easing.inOut(Easing.ease) }), -1, true);
   }, [reduced, pulse]);
 
-  const style = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return useAnimatedStyle(() => ({ opacity: pulse.value }));
+}
+
+/** One shimmering block standing in for a number or a row. */
+export function Skeleton({ width, height, radius, color }: { width: number | `${number}%`; height: number; radius?: number; color?: string }) {
+  const { C } = useTheme();
+  const style = usePulse();
 
   return (
     <Animated.View
       style={[
-        { width, height, borderRadius: radius ?? Radius.sm, backgroundColor: C.borderSubtle },
+        { width, height, borderRadius: radius ?? Radius.sm, backgroundColor: color ?? C.borderSubtle },
         style,
       ]}
     />
