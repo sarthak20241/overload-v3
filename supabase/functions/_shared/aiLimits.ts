@@ -15,6 +15,11 @@ export const AI_LIMITS = {
   // purpose: the cap-hit line (it reads the server's number) and Drona's app
   // guide (appGuide.ts), which must state the real limit if asked.
   freeFood: 9,
+  // Fixes to a food card that is still open, per rolling 24 hours. They do not
+  // use a food log (ai-coach freeCorrections.ts). Past this many, a fix uses a
+  // normal log again. Not in the client meter: get_coach_access_status counts
+  // food logs only.
+  freeFoodCorrections: 9,
   // One Drona goal plan per free account, for life: the onboarding build plus
   // turns of the Goal screen's program chat. Enforced by
   // try_claim_free_goal_turn (migration 20261106130000), which must hold the

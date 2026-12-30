@@ -257,6 +257,7 @@ Deno.test("instructions use the same fuel bounds and AI allowances as enforcemen
     access,
     `${AI_LIMITS.freeChat} coach messages and ${AI_LIMITS.freeFood} AI food logs`,
   );
+  assertStringIncludes(access, `up to ${AI_LIMITS.freeFoodCorrections} fixes per rolling 24 hours`);
   // Pro is sold as unlimited: Drona must never quote a daily cap for it, and
   // the cooldown it describes must be the one enforcement uses.
   assertStringIncludes(access, "no daily stop");
