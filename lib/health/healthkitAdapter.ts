@@ -1,7 +1,7 @@
 /**
  * iOS HealthKit adapter for the holistic healthSync pipeline. It reads daily
- * metrics and workouts, and writes finished workouts only for people who switch
- * that on (lib/healthExport).
+ * metrics and workouts, and writes finished lifting workouts (lib/healthExport).
+ * Both are asked for in the one sheet shown on connect.
  *
  * APIs verified against @kingstinct/react-native-healthkit v14.0.2 installed
  * types. Cumulative metrics (steps, active energy) use statistics collection
@@ -12,6 +12,7 @@
  * treat empty results as "no data" (see plan section 4, the read-denial quirk).
  * Plan: .planning/holistic-tracking-plan.md.
  */
+import * as Application from 'expo-application';
 import {
   isHealthDataAvailableAsync,
   requestAuthorization,
@@ -27,6 +28,7 @@ import {
 } from '@kingstinct/react-native-healthkit';
 import type { DailyReading, HealthAdapter, ReadableMetric } from '../healthSync';
 import type { HubWorkout } from '../healthCardio';
+import { healthExportAllowed } from '../healthExport';
 
 // Workouts feed the cardio import (lib/healthCardioSync), not daily_metrics.
 // Asking for the list again only shows the sheet for types not yet asked
@@ -40,6 +42,13 @@ const READ_TYPES = [
   'HKCategoryTypeIdentifierSleepAnalysis',
   'HKWorkoutTypeIdentifier',
 ] as const;
+
+// Saving workouts is part of the same ask, on builds whose Info.plist says so.
+const MAY_WRITE = healthExportAllowed({ os: 'ios', version: Application.nativeApplicationVersion, dev: __DEV__ });
+const ACCESS = {
+  toRead: READ_TYPES as unknown as never,
+  ...(MAY_WRITE ? { toShare: ['HKWorkoutTypeIdentifier'] as const } : {}),
+};
 
 type Stat = 'cumulativeSum' | 'discreteAverage' | 'mostRecent';
 type StatField = 'sumQuantity' | 'averageQuantity' | 'mostRecentQuantity';
@@ -89,9 +98,8 @@ export const healthkitAdapter: HealthAdapter = {
 
   async requestAuthorization() {
     try {
-      // v14 takes an object { toRead, toShare }. Reading only: writing has its own
-      // prompt (requestWorkoutWrite), asked when the user switches it on.
-      await requestAuthorization({ toRead: READ_TYPES as unknown as never });
+      // v14 takes an object { toRead, toShare }.
+      await requestAuthorization(ACCESS);
       return true;
     } catch {
       return false;
@@ -108,7 +116,7 @@ export const healthkitAdapter: HealthAdapter = {
   // Whether the SHEET would show, not whether read was granted (iOS never says).
   async needsAuthorization() {
     try {
-      const s = await getRequestStatusForAuthorization({ toRead: READ_TYPES as unknown as never });
+      const s = await getRequestStatusForAuthorization(ACCESS);
       if (s === AuthorizationRequestStatus.shouldRequest) return true;
       if (s === AuthorizationRequestStatus.unnecessary) return false;
       return null;
@@ -118,12 +126,7 @@ export const healthkitAdapter: HealthAdapter = {
   },
 
   canWriteWorkouts() {
-    return authorizationStatusFor('HKWorkoutTypeIdentifier') === AuthorizationStatus.sharingAuthorized;
-  },
-
-  async requestWorkoutWrite() {
-    await requestAuthorization({ toShare: ['HKWorkoutTypeIdentifier'] });
-    return authorizationStatusFor('HKWorkoutTypeIdentifier') === AuthorizationStatus.sharingAuthorized;
+    return MAY_WRITE && authorizationStatusFor('HKWorkoutTypeIdentifier') === AuthorizationStatus.sharingAuthorized;
   },
 
   async writeWorkout(w) {
