@@ -2401,6 +2401,7 @@ export default function NutritionScreen() {
   }, []);
 
   const eaten = { kcal: totals.kcal, protein: totals.protein_g, carb: totals.carb_g, fat: totals.fat_g };
+  const viewDayHasFood = MEALS.some((m) => byMeal[m.type].some((e) => !removedIds.has(e.id)));
   // One story, one narrator: Drona's line must agree with the ring. Placeholder
   // logic until the coach reads the day for real (edge fn).
   const surplus = eaten.kcal - targets.kcal;
@@ -2411,6 +2412,10 @@ export default function NutritionScreen() {
       : 'Planning ahead. Build the day here and keep the ring inside your goal.'
     : surplus > 0
     ? `You're ${fmtK(surplus)} over today. Ease up at dinner and the week still balances.`
+    : !viewDayHasFood
+    ? viewIso < todayIso
+      ? 'No food logged on this day.'
+      : "Nothing logged yet today. Tell me what you ate and I'll add it up."
     : "Good start. Get one more protein hit in at lunch and you're on pace.";
 
   const s = makeStyles(C);

@@ -8,7 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/ui/Icon';
-import { Colors, FontSize, Radius, Spacing } from '@/constants/theme';
+import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark, type DronaMarkState } from '@/components/coach/DronaMark';
 
@@ -55,7 +55,7 @@ export default function DronaMarkPreview() {
               style={[
                 styles.segBtn,
                 {
-                  backgroundColor: state === s ? Colors.primary : C.card,
+                  backgroundColor: state === s ? C.primary : C.card,
                   borderColor: C.border,
                 },
               ]}
@@ -63,7 +63,7 @@ export default function DronaMarkPreview() {
               <Text
                 style={[
                   styles.segLabel,
-                  { color: state === s ? '#0a0c07' : C.textSecondary },
+                  { color: state === s ? C.primaryFg : C.textSecondary },
                 ]}
               >
                 {s}
