@@ -5488,5 +5488,185 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "851154ce-2a83-461d-9efd-ab68735e7d50": {
+  "name": "Sled Row",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-row_natural-glute-ham-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "edd22b48-bc2a-4f57-b824-0097c4b9a6d4": {
+  "name": "Natural Glute Ham Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-row_natural-glute-ham-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c2925c9e-ccca-4629-9068-f96fe8d2c825": {
+  "name": "Leverage Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-leverage-deadlift_jerk-balance.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ca3de09f-07c6-491d-bcc3-33ba4e920280": {
+  "name": "Smith Machine Reverse Calf Raises",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-reverse-calf-raise_weighted-squat-benches.mp4",
+  "side": "L",
+  "env": {
+   "T0": "166",
+   "T1": "236",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "411854b3-4ce7-4c84-bfa8-3dc340f465cd": {
+  "name": "Weighted Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-reverse-calf-raise_weighted-squat-benches.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "236",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ef426382-4408-420d-a35b-9868e7334665": {
+  "name": "Smith Incline Shoulder Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-incline-shoulder-raise_rocking-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cb46a5b7-cf08-45df-9d32-fddbfa0fe287": {
+  "name": "Power Partials",
+  "style": "gen",
+  "src": "gen/pairs/p-power-partials_rocking-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "78",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ce99f6f9-aa03-4877-98e9-8ad92dc7b1f3": {
+  "name": "Rocking Standing Calf Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-rocking-calf-raise_jerk-balance.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "26",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "226d5be7-619a-4280-9f8d-90578da9153b": {
+  "name": "Incline Dumbbell Flyes - With A Twist",
+  "style": "gen",
+  "src": "gen/pairs/p-incline-flyes-twist_seated-1arm-wrist-curl-down.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "64122be6-dc79-4bf8-abf8-6afa772c7a8b": {
+  "name": "Smith Machine Hip Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hip-raise_low-pulley-wrist-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "32",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1070092e-10e2-48dd-be9b-cc9646a074e6": {
+  "name": "Seated Two-Arm Palms-Up Low-Pulley Wrist Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hip-raise_low-pulley-wrist-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "38",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "91790143-7d34-49f7-95cf-610619e5888a": {
+  "name": "Hip Flexion with Band",
+  "style": "gen",
+  "src": "gen/pairs/p-hip-flexion-band_triceps-press-to-chin.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "312b9c1a-c3d0-44bd-8fe7-6e1b92e1e276": {
+  "name": "Lying Close-Grip Barbell Triceps Press To Chin",
+  "style": "gen",
+  "src": "gen/pairs/p-hip-flexion-band_triceps-press-to-chin.mp4",
+  "side": "R",
+  "env": {
+   "T0": "187",
+   "T1": "238",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f6edda4c-fb0b-49cc-ab20-3ef56a7a7ba2": {
+  "name": "Janda Sit-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-janda-sit-up_cable-incline-pushdown.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "51",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "20123888-8857-4a1a-8eb1-2de2aab29e48": {
+  "name": "Cable Incline Pushdown",
+  "style": "gen",
+  "src": "gen/pairs/p-janda-sit-up_cable-incline-pushdown.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "87",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
