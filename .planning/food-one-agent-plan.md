@@ -406,13 +406,15 @@ again, lines that are guesses (45% now).
   to a search). Each line now says, before its source: `said` (their words),
   `doubt` (none, kind, brand, word), `nearest` (the nearest row and what differs) and
   `same_food`. These come first because `tool_choice: any` leaves Haiku no
-  thinking. A row it calls another food is sent back. A search is for
+  thinking. A line on a row carries the model's own fact too. A search is for
   what has a label: a `brand` or `word` doubt with no lookup is handed back once,
   a general dish (`kind`) takes a catalog row that is that very dish, or is
   estimated, with no search. The catalog hints are also searched under the
   catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a doubt says so on the card.
   A saved food that IS the food still beats a catalog row. Eval: `match.ts`.
-  A row with an ingredient they did not say is handed back once.
+  A row that the model calls another food, or that has an ingredient they did not
+  say, gives way to that fact in the same call: no second one (`place`). With no
+  usable fact the row stays, marked unsure.
   "Tuna, not salmon" sent as an added line: code puts the tuna on the salmon's
   line (`takenBackLine`), with no second call. Only when it is plain: one card
   line fits, one new food, no "also" or "and". Else the model's call

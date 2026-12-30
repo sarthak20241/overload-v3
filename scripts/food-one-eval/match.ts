@@ -100,8 +100,8 @@ const CASES: Case[] = [
   // Many slips: the food itself, not another of the same sort that they log.
   { id: "bad-typing", kind: "swap", text: "chicken 8 oz 2 slcies ciabtaa", want: { lines: 2, line: [["ciabatta", 120, 330]], not: "toast" } },
   // One main ingredient more than they said.
-  { id: "extra-ingredient", kind: "swap", text: "homestyle gobi sabji 100g and 1 roti", want: { lines: 2, line: [["gobi", 50, 160]], not: "matar", swap: "Gobi matar sabji" } },
-  { id: "extra-ingredient-2", kind: "swap", text: "palak sabji 150 g", foods: [...FOODS, ["Aloo palak sabji", 88, 2.6, 10, 4.2, 150, "g", 6]], want: { lines: 1, line: [["palak", 60, 200]], not: "aloo", swap: "Aloo palak sabji" } },
+  { id: "extra-ingredient", kind: "swap", text: "homestyle gobi sabji 100g and 1 roti", want: { lines: 2, line: [["gobi", 50, 160]], not: "matar", swap: "Gobi matar sabji", oneCall: true } },
+  { id: "extra-ingredient-2", kind: "swap", text: "palak sabji 150 g", foods: [...FOODS, ["Aloo palak sabji", 88, 2.6, 10, 4.2, 150, "g", 6]], want: { lines: 1, line: [["palak", 60, 200]], not: "aloo", swap: "Aloo palak sabji", oneCall: true } },
   // The same words, the same food: no question about it, one call.
   { id: "same-ingredients", kind: "plain", text: "150 g gobi matar", want: { lines: 1, line: [["gobi", 130, 146]], oneCall: true } },
   // A kind of food, and they log one of that kind.
