@@ -33,7 +33,7 @@
 import { ASK_COACH, ASK_COACH_AGENT_TOOL, ASK_COACH_RULE, COACH_FAILED_REPLY, type FoodBarCoach } from "./askCoach.ts";
 import { summarize } from "./foodBarTrace.ts";
 import type { CardLine } from "./foodContext.ts";
-import { addedIngredients, alike, closeVersion, otherVersion } from "./foodVersion.ts";
+import { alike, otherVersion } from "./foodVersion.ts";
 import { originOf } from "../_shared/foodOrigin.ts";
 import {
   type AgentTurn,
@@ -580,7 +580,7 @@ export interface FactLine {
   doubt: Doubt;
   /** The row it held against their words, and its verdict on that row. */
   nearest: string | null;
-  same_food: boolean | null;
+  same_food: "yes" | "close" | "no" | null;
 }
 
 /** none: it knows the food. kind: they named a group ("soup"), not one food.
@@ -632,7 +632,7 @@ export function readFactLine(raw: unknown): FactLine | { error: string } {
     said: typeof o.said === "string" && o.said.trim() ? flat(o.said).slice(0, 80) : null,
     doubt: DOUBTS.includes(o.doubt as string) ? o.doubt as Doubt : "none",
     nearest: typeof o.nearest === "string" && o.nearest.trim() ? flat(o.nearest).slice(0, 120) : null,
-    same_food: typeof o.same_food === "boolean" ? o.same_food : null,
+    same_food: o.same_food === "close" ? "close" : o.same_food === "yes" || o.same_food === true ? "yes" : o.same_food === "no" || o.same_food === false ? "no" : null,
   };
 }
 
@@ -686,18 +686,17 @@ const ROW_SOURCES = new Set<FactLine["source"]>(["own_food", "catalog", "label",
 /** The line takes a row that the model itself called another food. A verdict on
  *  one row says nothing about another: "O1, another fish" and then C2 is fine. */
 function againstItself(line: FactLine): boolean {
-  if (line.same_food !== false || !ROW_SOURCES.has(line.source)) return false;
+  if ((line.same_food !== "no" && line.same_food !== "close") || !ROW_SOURCES.has(line.source)) return false;
   const judged = line.nearest?.toUpperCase().match(/\b[OCKWM]\d+\b/)?.[0];
   return !judged || judged === line.ref?.replace(/^\[|\]$/g, "").toUpperCase();
 }
 
-/** The line as the model's own estimate, when its row is not what they typed:
+/** The line as the model's own estimate, when it calls its row another food:
  *  its fact, under their words. null when it gave no whole fact. */
 function ownFact(line: FactLine, row: string): FactLine | null {
   if (!line.per || line.per === "line" || [line.kcal, line.protein_g, line.carb_g, line.fat_g].some((x) => x === null)) return null;
   const said = line.said ?? line.name;
-  const rowName = memoryKey(line.name) === memoryKey(row) || addedIngredients(said, line.name).length > 0;
-  return { ...line, source: "estimate", ref: null, name: rowName ? said.charAt(0).toUpperCase() + said.slice(1) : line.name };
+  return { ...line, source: "estimate", ref: null, name: memoryKey(line.name) === memoryKey(row) ? said.charAt(0).toUpperCase() + said.slice(1) : line.name };
 }
 
 /** Their saved food as the one-tap choice beside an estimate, at the line's weight. */
@@ -935,9 +934,6 @@ function onLines(x: Said, lines: ParsedItem[], slack: number, per100 = false): b
 const ADDS = /\b(?:also|too|another|more|plus|as well|and|with|add|added)\b/i;
 /** Words that say how a food was, and not which food. */
 const HOW = /^(?:fried|boiled|cooked|raw|grilled|roasted|baked|steamed|dry|spicy|sweet|salted|hot|cold|plain|black|white|brown|green|red|low|high|full|fat|sugar|free|cream|protein|indian|style)$/;
-/** A line that holds one of these beside the food they took back is two foods
- *  in one ("Dal rice", "not dal"): the whole line is not theirs to lose. */
-const BESIDE = /^(?:rice|chawal|roti|chapati|naan|paratha|puri|poori|bhature|bread|toast|dal|daal|curd|dahi|raita|idli|dosa|fries|chips|egg|milk)$/;
 const POINTS = /^(?:one|ones|that|this|it|you|your|logged|please|bro|at|all)$/;
 
 /** What stands after a "not": "tuna, not salmon" gives ["salmon"]. "Not only",
@@ -952,7 +948,7 @@ const takenBack = (text: string): string[] => notPhrases(text).flatMap((p) => [.
  * The one card line that their words plainly take back, or null.
  *   "tuna, not salmon": the salmon's line, when one line and no more is a salmon.
  * Null when anything is open: two lines fit, a word of theirs is on no line,
- * the line holds another food too, a number or a question, or they may be
+ * the line's name says more, a number or a question, or they may be
  * adding food ("also", "and"). The model's call then stands as it was sent.
  */
 export function takenBackLine(text: string, card: { food_name: string }[]): number | null {
@@ -963,9 +959,9 @@ export function takenBackLine(text: string, card: { food_name: string }[]): numb
   if (!main.length) return null;
   const fits = card.flatMap((c, i) => (main.every((w) => [...words(c.food_name)].some((x) => alike(x, w))) ? [i] : []));
   if (fits.length !== 1) return null;
-  const name = card[fits[0]].food_name;
-  const both = addedIngredients(phrases[0], name).length > 0 || [...words(name)].some((w) => BESIDE.test(w) && !main.some((m) => alike(m, w)));
-  return both ? null : fits[0];
+  // A name with another word in it ("Dal rice", "not dal") may be two foods.
+  const rest = [...words(card[fits[0]].food_name)].filter((w) => !STOP.has(w) && !HOW.test(w) && !main.some((m) => alike(m, w)));
+  return rest.length ? null : fits[0];
 }
 
 /** What is wrong with these lines, in words the model can act on. Empty when
@@ -1089,8 +1085,12 @@ const LINE_PROPS = {
     enum: ["none", "kind", "brand", "word"],
     description: 'What you cannot tell from those words. none: you know the food, a slip of the keys included. kind: a general food or dish that can be many things. brand: a brand or restaurant you know, but not the numbers of this product. word: it holds a word you cannot place. See WHICH FOOD IS IT.',
   },
-  nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words. Name each food in the row that they did not type: "O2, same food", "O4, has mushroom too", "C1, a dried one, they said fresh". null when no row is near.' },
-  same_food: { type: ["boolean", "null"], description: "Is that row the very food they typed? true only when they would say so themselves. false: do not use the row. null when no row is near." },
+  nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words: "O2, same food", "O4, has mushroom too", "C1, a dried one, they said fresh". null when no row is near.' },
+  same_food: {
+    type: ["string", "null"],
+    enum: ["yes", "close", "no", null],
+    description: "yes: that row is the very food they typed. close: the same dish, but it names a food that they did not type, or lacks one: estimate theirs, and the app offers that row in one tap. no: another food. null when no row is near.",
+  },
   name: { type: "string", description: "The food as the card shows it, brand included when they named one." },
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },
   unit: { type: "string", description: 'The unit of that amount: "g", "ml", "piece", "roti", "bowl", "cup", "slice", "serving".' },
@@ -1273,8 +1273,11 @@ Two questions, in this order. First: is a row the very food they typed? Their wo
    "brand": they named a brand or a restaurant that you know, no row is that product, and you could not write out its printed numbers. A brand you know is not yet a number you know.
    "word": it holds a word you cannot place. A word that takes a new word, and not a mended one, to make sense is not a slip: it may be a brand or a product that you do not know. Never bend it into a word of a row.
    "kind": the words name a group whose foods are far apart in calories, and none of them is the usual one ("some soup", "a shake"). A plain dish with a usual form is none. A general name for a home dish, however loose, is "kind" or none, never "word".
-3. nearest and same_food: the row nearest to their words, what sets it apart, and your verdict. same_food is true when they would say "yes, that is what I had". It is false when the row is one of the kind they named (tomato soup for "soup"), has a main ingredient they did not say, is another food of the same sort (one fish for another), or lacks a word of theirs that you cannot place. One thing their habit may fill in: a plain word for a food that they log in one version is that version ("milk" is their "Low fat milk"). That holds for the same food only, never for another dish, another ingredient or a brand they typed.
-When same_food is false, do not use that row, their own food included. Take a row that is the food, look it up if a search can settle it, or make a fresh estimate (source "estimate") under their own words.
+3. nearest and same_food: the row nearest to their words, what sets it apart, and your verdict.
+   "yes": they would say "that is what I had". One thing their habit may fill in: a plain word for a food that they log in one version is that version ("milk" is their "Low fat milk"). Never another dish, another ingredient or a brand they typed.
+   "close": the same dish with a food more or less than they typed. A food in its name that they did not type makes it another food, also when they log it often.
+   "no": anything else. One of the kind they named (tomato soup for "soup"), another food of the same sort (one fish for another), or a row that lacks a word of theirs that you cannot place.
+Only a "yes" row may be used, their own food included. If not, take a row that is the food, look it up if a search can settle it, or make a fresh estimate (source "estimate") under their own words.
 A doubt is yours to act on. Ask yourself: is there a label or a menu, somewhere online, that settles this?
 - "brand" and "word": yes, or maybe. Call lookup_food first, then judge what comes back in the same way as any row.
 - "kind": no. Nobody prints the numbers of a general dish or a home dish, so a web search only finds one version of it. The catalog rows you were shown are already the search for it: when one is the very dish they typed, under its other name too ("anda" is egg, "chawal" is rice), use that row. A row that says more than they did, or another dish, is not: then estimate the usual one, with no search.
@@ -1747,39 +1750,22 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     /** Lines whose food the model could not tell, and never searched for. */
     const unsearched: FactLine[] = [];
     const saidOn: string[] = [];
-    /** The line's items. A row that is not what they typed gives way, in the same
-     *  call, to the model's own fact: the model called it another food itself, or
-     *  the row has an ingredient they did not say. With no usable fact the row
-     *  stays, marked unsure. Nothing goes back to the model for this. */
+    /** The line's items. When the model calls its own row another food, its own
+     *  fact stands in, in the same call. With no usable fact the row stays, marked
+     *  unsure. Code follows the verdict and never makes one. */
     const place = (line: FactLine, b: BuildCtx): { line: FactLine; items: ParsedItem[] } | { error: string } => {
       const made = buildLines(line, ctx.refs, b);
-      if ("error" in made) return made;
+      if ("error" in made || !againstItself(line)) return "error" in made ? made : { line, items: made.items };
       const ref = ctx.refs.get(line.ref);
-      const own = line.source === "own_food" && ref?.kind === "own" ? ref.own : null;
-      // A name they have confirmed for this food needs no question.
-      if (own?.recall.aliases?.some((a) => memoryKey(a) === memoryKey(line.said ?? ""))) return { line, items: made.items };
-      const said = line.said ?? line.name;
+      // A name they have confirmed for this food is that food.
+      if (ref?.kind === "own" && ref.own.recall.aliases?.some((a) => memoryKey(a) === memoryKey(line.said ?? ""))) return { line, items: made.items };
       const row = made.items[0].food_name;
-      const extra = line.said && (own || line.source === "catalog") ? addedIngredients(line.said, row) : [];
-      const denied = againstItself(line);
-      if (!denied && !extra.length) return { line, items: made.items };
-      const why = extra.length ? `${own ? "your " : ""}"${row}" has ${extra.join(" and ")} too.` : null;
       const mine = ownFact(line, row);
       const guess = mine ? buildLines(mine, ctx.refs, b) : null;
-      const swap = own && input.guessSwap && line.doubt !== "word" && (extra.length || closeVersion(said, own.recall.name, line.doubt === "kind")) ? own : null;
-      if (mine && guess && !("error" in guess) && guess.items.every((it) => it.kcal > 0 && energyMisfit(it) === null && !implausibleLine(it))) {
-        steps.push({ iter: turns.length, tool: "one_check", result: { own_fact_for: row, why: denied ? "another food" : extra } });
-        return {
-          line: mine,
-          items: guess.items.map((it) => ({
-            ...it,
-            ...(own && why && line.doubt === "none" ? { assumption: [`A guess: ${why}`, it.assumption].filter(Boolean).join(" ") } : {}),
-            ...(swap ? { guess: true, alternatives: swapFor(swap, it.grams, input.timeZone) } : {}),
-          })),
-        };
-      }
-      steps.push({ iter: turns.length, tool: "one_check", result: { unsure_row: row } });
-      const note = `A guess: ${why ?? `this is the nearest food we have to "${said.replace(/"/g, "")}".`}`;
+      const fits = mine && guess && !("error" in guess) && guess.items.every((it) => it.kcal > 0 && energyMisfit(it) === null && !implausibleLine(it));
+      steps.push({ iter: turns.length, tool: "one_check", result: { [fits ? "own_fact_for" : "unsure_row"]: row, same_food: line.same_food } });
+      if (fits) return { line: mine, items: guess.items };
+      const note = `A guess: this is the nearest food we have to "${(line.said ?? line.name).replace(/"/g, "")}".`;
       return { line, items: made.items.map((it) => ({ ...it, confidence: "low" as const, assumption: [note, it.assumption].filter(Boolean).join(" ") })) };
     };
     const pick = (line: FactLine, made: ParsedItem[]) => {
@@ -1788,14 +1774,12 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       if (line.said && cutMessage(line.said).length <= 1) saidOn.push(line.said);
       // A brand's label is only online. A strange word may be in the catalog too.
       if ((line.doubt === "word" || (line.doubt === "brand" && deps.findLabel)) && line.source === "estimate" && !stats.lookups) unsearched.push(line);
-      // An estimate beside their own close food: the card offers that food in one
-      // tap. The model's verdict says no, and the words must be close as well.
-      if (input.guessSwap && line.source === "estimate" && line.doubt !== "word") {
+      // The model calls a saved food close: the card offers it in one tap.
+      if (input.guessSwap && line.source === "estimate" && line.same_food === "close") {
         const near = ctx.refs.get(line.nearest?.toUpperCase().match(/\bO\d+\b/)?.[0]);
-        const own = near?.kind === "own" ? near.own : null;
-        if (own && !made.some((it) => it.guess) && closeVersion(line.said ?? line.name, own.recall.name, line.doubt === "kind")) {
+        if (near?.kind === "own") {
           made.forEach((it) => {
-            it.alternatives = swapFor(own, it.grams, input.timeZone);
+            it.alternatives = swapFor(near.own, it.grams, input.timeZone);
             it.guess = true;
           });
         }

@@ -104,10 +104,12 @@ const CASES: Case[] = [
   { id: "extra-ingredient-2", kind: "swap", text: "palak sabji 150 g", foods: [...FOODS, ["Aloo palak sabji", 88, 2.6, 10, 4.2, 150, "g", 6]], want: { lines: 1, line: [["palak", 60, 200]], not: "aloo", swap: "Aloo palak sabji", oneCall: true } },
   // The same words, the same food: no question about it, one call.
   { id: "same-ingredients", kind: "plain", text: "150 g gobi matar", want: { lines: 1, line: [["gobi", 130, 146]], oneCall: true } },
+  // The row says a word more, and it is their food.
+  { id: "extra-word-same", kind: "plain", text: "100 g paneer bhurji", foods: [...FOODS, ["Homemade paneer bhurji", 180, 11, 5, 13, 150, "g", 7]], want: { lines: 1, line: [["paneer", 178, 182]], swap: false, oneCall: true } },
   // A kind of food, and they log one of that kind.
   { id: "only-a-kind", kind: "swap", text: "1 serving of fish rice", want: { line: [["fish", 90, 560]], not: "salmon", search: false, swap: false } },
   // When to search. A general dish: never, there is no label to find.
-  { id: "general-dish", kind: "swap", text: "1 plate sabzi rice", want: { line: [["sabzi|sabji|veg", 90, 620]], not: "gobi|matar", search: false } },
+  { id: "general-dish", kind: "swap", text: "1 plate sabzi rice", want: { line: [["sabzi|sabji|veg", 90, 620]], not: "gobi|matar", search: false, swap: false } },
   { id: "general-dish-2", kind: "swap", text: "1 bowl homemade mixed veg soup", foods: [...FOODS, ["Tomato soup", 45, 1, 7, 1.4, 250, "bowl", 9]], want: { lines: 1, line: [["soup", 40, 260]], not: "tomato", search: false } },
   // A dish under another name than the catalog's: its row is found and used, in one call.
   { id: "catalog-other-name", kind: "plain", text: "1 plate jeera chawal", want: { lines: 1, line: [["jeera", 315, 335]], search: false, oneCall: true } },

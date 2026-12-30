@@ -56,61 +56,6 @@ const versionsIn = (s: string) => {
   return new Set([...VERSIONS.filter(([, re]) => re.test(p)).map(([w]) => w), ...[...p.matchAll(FLAVOURS)].map((m) => m[1])]);
 };
 
-/** Foods that make a dish another dish, each with its other names. Left out:
- *  rice and dal (a khichdi has them without a word about it), and flavours (a
- *  plain "whey" is the one they always have). */
-const INGREDIENTS = [
-  "matar mattar mutter pea peas", "aloo alu potato potatoes", "gobi gobhi cauliflower", "palak spinach", "methi fenugreek",
-  "bhindi okra", "baingan brinjal eggplant aubergine", "beans bean", "mushroom mushrooms", "paneer", "tofu", "cheese", "soya soy",
-  "chana chole chhole chickpea chickpeas", "rajma", "egg eggs anda omelette omelet", "chicken murgh", "mutton lamb", "keema mince",
-  "beef", "pork", "ham", "bacon", "fish machli", "salmon", "tuna", "prawn prawns shrimp",
-  "peanut peanuts", "almond almonds badam", "cashew cashews kaju",
-].map((l) => l.split(" "));
-
-/**
- * The ingredients on the row that their words for this food do not have: "gobi
- * sabji" on "Gobi matar sabji" gives ["matar"]. Empty when no word is shared:
- * the row is then another name for the food ("curd", "Dahi"), or no match at
- * all, and this cannot tell which.
- */
-export function addedIngredients(said: string, row: string): string[] {
-  const theirs = tokens(said);
-  const on = tokens(row);
-  const has = (group: string[], words: string[]) => words.find((w) => group.some((g) => g === w || alike(g, w)));
-  const shared = on.some((w) => theirs.some((s) => alike(s, w))) || INGREDIENTS.some((g) => has(g, on) && has(g, theirs));
-  if (!shared) return [];
-  // Two words in common that are no ingredient name this very row ("brixel farm
-  // sabji" is their "Brixel Farm low fat paneer sabji").
-  if (on.filter((w) => !INGREDIENTS.some((g) => g.includes(w)) && theirs.some((s) => alike(s, w))).length >= 2) return [];
-  // A salmon is a fish.
-  const isFish = theirs.some((s) => /^(?:salmon|tuna)$/.test(s));
-  const added = on.filter((w) => {
-    // As written: "butter" is one letter from "mutter".
-    const g = INGREDIENTS.find((l) => l.includes(w));
-    return !!g && !has(g, theirs) && !(isFish && g[0] === "fish");
-  });
-  return [...new Set(added)];
-}
-
-/** Words that do not make a dish another dish. */
-const STYLE = new Set("home homemade homestyle made style indian north south desi simple plain regular normal fresh dry some with and the".split(" "));
-
-/**
- * Is their saved food a close version of the food they typed: every word they
- * typed is in its name, and it has one word more ("gobi sabji", "Gobi matar
- * sabji")? Worth a tap on the card, never a match. A strange word ("zorblax
- * oats") or another dish is not close. One typed word is enough only for a
- * kind of food ("soup", their "Tomato soup"): "rice" is not "Lemon rice".
- */
-export function closeVersion(said: string, own: string, kind: boolean): boolean {
-  const content = (s: string) => [...new Set(tokens(s))].filter((w) => !STYLE.has(w));
-  const theirs = content(said);
-  const name = content(own);
-  const same = (a: string, b: string) => alike(a, b) || INGREDIENTS.some((g) => g.includes(a) && g.includes(b));
-  if (!theirs.length || (theirs.length < 2 && !kind)) return false;
-  return theirs.every((w) => name.some((n) => same(w, n))) && name.filter((n) => !theirs.some((w) => same(w, n))).length === 1;
-}
-
 /**
  * How the row differs from what they said, in a few words, or null when it does
  * not, or the words cannot be compared ("kaju" against "Cashews").
