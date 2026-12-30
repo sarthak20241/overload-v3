@@ -4876,5 +4876,989 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "eeff8e9c-6dee-4072-97c6-803205acff6d": {
+  "name": "Alternating Kettlebell Press",
+  "style": "gen",
+  "src": "gen/pairs/p-alternating-kettlebell-press_frankenstein-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f1c125e8-b0c5-4751-a795-5be7944a1bdd": {
+  "name": "Frankenstein Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-alternating-kettlebell-press_frankenstein-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "128",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0e29a5ff-a056-42a3-8560-e918c1a5c9a2": {
+  "name": "Power Snatch from Blocks",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_snatch-from-blocks.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "22cef3b1-53ca-4f9d-acba-f375d0f31048": {
+  "name": "One Arm Floor Press",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-floor-press_snatch-from-blocks.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "136",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3f733e33-e0bf-4a3e-bd9a-5c9caa845db4": {
+  "name": "Single Dumbbell Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-single-dumbbell-raise_jerk-dip-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "86",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "840d9134-677d-47d1-adce-d81f6e52c812": {
+  "name": "Jerk Dip Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-single-dumbbell-raise_jerk-dip-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "aa7ebcbe-c7c9-4266-bcc7-20d70773bea6": {
+  "name": "Reverse Triceps Bench Press",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-triceps-bench-press_seated-barbell-twist.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6e7a9578-c80a-468f-abcc-89185baf5c10": {
+  "name": "Seated Barbell Twist",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-triceps-bench-press_seated-barbell-twist.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "234",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "62b61f2e-46a0-4de7-bacd-a4d466b4f494": {
+  "name": "Elevated Back Lunge",
+  "style": "gen",
+  "src": "gen/pairs/p-elevated-back-lunge_double-kettlebell-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6fdba01d-531a-4c29-a80f-5461a9235e87": {
+  "name": "Double Kettlebell Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_double-kettlebell-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "85",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ad8a5603-5d4f-4ef9-a3c7-567eabcc6657": {
+  "name": "Standing Palm-In One-Arm Dumbbell Press",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-palm-in-press_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "1",
+   "T1": "55",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "10b7eecc-9271-4459-97dc-b2f1f71406f0": {
+  "name": "Snatch Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-deadlift_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5523a8be-18cc-4105-a00b-b3e48ad55071": {
+  "name": "Standing Bradford Press",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_bradford-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "46",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "030aea06-7cf2-46df-b291-a05449c087a7": {
+  "name": "Side Laterals to Front Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-side-lateral-front_xx.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "121",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5038569b-2d5f-42a9-aa9e-614ba4bb051d": {
+  "name": "Middle Back Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_middle-back-shrug.mp4",
+  "side": "R",
+  "env": {
+   "T0": "48",
+   "T1": "95",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "04440056-c1f5-4206-a346-13931ee4472f": {
+  "name": "Two-Arm Kettlebell Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-xx_two-arm-kettlebell-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "109",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "59a17ab8-976c-48d7-b466-4fdc24b18e4c": {
+  "name": "Lying One-Arm Lateral Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-one-arm-lateral_ball-side-bend.mp4",
+  "side": "L",
+  "env": {
+   "T0": "174",
+   "T1": "223",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a21bb48f-158c-498f-a95b-255853c3fde0": {
+  "name": "Weighted Ball Side Bend",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-one-arm-lateral_ball-side-bend.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "120",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b9f3b1d1-8b0a-4da8-890e-f132f30450f3": {
+  "name": "Bent Over One-Arm Long Bar Row",
+  "style": "gen",
+  "src": "gen/pairs/p-long-bar-row_oblique-crunch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "185",
+   "T1": "227",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "42b572f9-edd2-49ba-897c-28d07b8d2f2c": {
+  "name": "Oblique Crunches",
+  "style": "gen",
+  "src": "gen/pairs/p-long-bar-row_oblique-crunch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "57",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "75265356-6487-4a30-8dd5-a28d4a6d40e3": {
+  "name": "Double Kettlebell Windmill",
+  "style": "gen",
+  "src": "gen/pairs/p-double-kettlebell-windmill_kneeling-cable-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "9",
+   "T1": "102",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cd5f5d29-ef91-40b5-ad2a-e0ad0de014e4": {
+  "name": "Kneeling Cable Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-double-kettlebell-windmill_kneeling-cable-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "175",
+   "T1": "226",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5689ccee-6d7e-41e4-bb92-135ccc48e59f": {
+  "name": "Weighted Ball Hyperextension",
+  "style": "gen",
+  "src": "gen/pairs/p-ball-hyperextension_one-arm-kb-side-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "dcf3ac25-03d0-4033-bb0d-cfed177cfb20": {
+  "name": "One-Arm Kettlebell Military Press To The Side",
+  "style": "gen",
+  "src": "gen/pairs/p-ball-hyperextension_one-arm-kb-side-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "23",
+   "T1": "95",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1bdd53ab-fcc3-4d5c-a04b-e1aa9e8ea6d1": {
+  "name": "Low Pulley Row To Neck",
+  "style": "gen",
+  "src": "gen/pairs/p-low-pulley-row-neck_low-pulley-side-lateral.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c489d039-1ce5-49ba-a9eb-30696041c274": {
+  "name": "Bent Over Low-Pulley Side Lateral",
+  "style": "gen",
+  "src": "gen/pairs/p-low-pulley-row-neck_low-pulley-side-lateral.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "57",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "77903505-4a2b-43b3-abc7-9f26800ad784": {
+  "name": "Standing Inner-Biceps Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-kickback-one-arm_inner-biceps-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "21",
+   "T1": "129",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8f0a81e9-adaf-4729-b3c0-ee21072ea581": {
+  "name": "Close-Grip Standing Barbell Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-close-grip-barbell-curl_one-arm-kb-overhead-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "56",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "bf52d44b-d46b-463a-9262-6371b2f6a4db": {
+  "name": "One-Arm Overhead Kettlebell Squats",
+  "style": "gen",
+  "src": "gen/pairs/p-close-grip-barbell-curl_one-arm-kb-overhead-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "51",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "25e019d5-326b-41bc-9f35-7106a1343cb4": {
+  "name": "Smith Machine One-Arm Upright Row",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-one-arm-upright-row_one-arm-kb-para-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8c814565-64b2-439d-b820-637afb78973e": {
+  "name": "One-Arm Kettlebell Para Press",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-one-arm-upright-row_one-arm-kb-para-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "48",
+   "T1": "81",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4a784b1a-37ae-4655-a141-b49d0338d99e": {
+  "name": "Oblique Crunches - On The Floor",
+  "style": "gen",
+  "src": "gen/pairs/p-oblique-crunch-floor_one-arm-curl-over-incline.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "54",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2654b73a-0d69-4f98-b3eb-1361f3aa8c64": {
+  "name": "Standing One-Arm Dumbbell Curl Over Incline Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-oblique-crunch-floor_one-arm-curl-over-incline.mp4",
+  "side": "R",
+  "env": {
+   "T0": "45",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a3060592-75ea-4191-9e61-2cba48dc3b7d": {
+  "name": "Leverage Decline Chest Press",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-kickback-one-arm_leverage-decline-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "165",
+   "T1": "225",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "856ce0df-0859-41fa-90d4-94a221e20a47": {
+  "name": "Lying Machine Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-machine-squat_one-arm-side-deadlift.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "180",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e3ddcd71-a415-472e-ae22-7a8e25ae3651": {
+  "name": "One-Arm Side Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-machine-squat_one-arm-side-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "21",
+   "T1": "156",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "73f498b2-a474-4d0e-ae59-66bb71cd7dc9": {
+  "name": "See-Saw Press (Alternating Side Press)",
+  "style": "gen",
+  "src": "gen/pairs/p-see-saw-press_incline-straight-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "96",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "13967423-a314-4fee-ae01-998e38462e8f": {
+  "name": "Straight Raises on Incline Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-see-saw-press_incline-straight-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "60",
+   "T1": "105",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ce402ff6-c287-4691-9b20-be1ee0473083": {
+  "name": "Kettlebell Seesaw Press",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-seesaw-press_side-jackknife.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "81",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "fcef0652-2047-4081-b8ee-77500e2d91ed": {
+  "name": "Side Jackknife",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-seesaw-press_side-jackknife.mp4",
+  "side": "R",
+  "env": {
+   "T0": "42",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "96872ce9-6aa1-47a8-be49-1ecce553a173": {
+  "name": "Wide-Grip Decline Barbell Pullover",
+  "style": "gen",
+  "src": "gen/pairs/p-wide-grip-decline-pullover_wrist-curl-over-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "46",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "54adaa15-6ce9-4ff9-b0b5-f0e508928fa0": {
+  "name": "Palms-Up Barbell Wrist Curl Over A Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-wide-grip-decline-pullover_wrist-curl-over-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "43",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1ccb5397-c899-4747-8621-c6d45abc1fab": {
+  "name": "Snatch Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-shrug_one-arm-kb-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "45",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1933804c-8f10-4908-9a8f-d1ecbfe6a43f": {
+  "name": "One-Arm Kettlebell Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-shrug_one-arm-kb-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "60",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "34012750-dc44-460e-8a82-322e64c73c8a": {
+  "name": "Clean Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-clean-shrug_seated-concentration-bb-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "477774bd-9074-4d52-975b-25751a0f4b30": {
+  "name": "Seated Close-Grip Concentration Barbell Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-spare_seated-concentration-bb-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b3fa9211-f7ff-4403-b58b-1a2d3015c9ba": {
+  "name": "Lying High Bench Barbell Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-high-bench-curl_seated-1arm-wrist-curl-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d1ab38c8-8901-4422-9848-d86366156dc0": {
+  "name": "Seated One-Arm Dumbbell Palms-Up Wrist Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-high-bench-curl_seated-1arm-wrist-curl-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "34",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "71207fe0-9380-495d-9adb-b0aa80997f95": {
+  "name": "Barbell Incline Shoulder Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-barbell-incline-shoulder-raise_calf-machine-shrug.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1b1cfe87-0f32-46c5-8303-2c15eb4a96a4": {
+  "name": "Calf-Machine Shoulder Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-barbell-incline-shoulder-raise_calf-machine-shrug.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "fd9196d1-684f-449b-b50a-b4a4ee81a32b": {
+  "name": "Dumbbell Incline Shoulder Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-dumbbell-incline-shoulder-raise_smith-reverse-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "851154ce-2a83-461d-9efd-ab68735e7d50": {
+  "name": "Sled Row",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-row_natural-glute-ham-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "edd22b48-bc2a-4f57-b824-0097c4b9a6d4": {
+  "name": "Natural Glute Ham Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-row_natural-glute-ham-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c2925c9e-ccca-4629-9068-f96fe8d2c825": {
+  "name": "Leverage Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-leverage-deadlift_jerk-balance.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ca3de09f-07c6-491d-bcc3-33ba4e920280": {
+  "name": "Smith Machine Reverse Calf Raises",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-reverse-calf-raise_weighted-squat-benches.mp4",
+  "side": "L",
+  "env": {
+   "T0": "166",
+   "T1": "236",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "411854b3-4ce7-4c84-bfa8-3dc340f465cd": {
+  "name": "Weighted Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-reverse-calf-raise_weighted-squat-benches.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "236",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ef426382-4408-420d-a35b-9868e7334665": {
+  "name": "Smith Incline Shoulder Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-incline-shoulder-raise_rocking-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cb46a5b7-cf08-45df-9d32-fddbfa0fe287": {
+  "name": "Power Partials",
+  "style": "gen",
+  "src": "gen/pairs/p-power-partials_rocking-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "78",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "ce99f6f9-aa03-4877-98e9-8ad92dc7b1f3": {
+  "name": "Rocking Standing Calf Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-rocking-calf-raise_jerk-balance.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "26",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "226d5be7-619a-4280-9f8d-90578da9153b": {
+  "name": "Incline Dumbbell Flyes - With A Twist",
+  "style": "gen",
+  "src": "gen/pairs/p-incline-flyes-twist_seated-1arm-wrist-curl-down.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "64122be6-dc79-4bf8-abf8-6afa772c7a8b": {
+  "name": "Smith Machine Hip Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hip-raise_low-pulley-wrist-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "32",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1070092e-10e2-48dd-be9b-cc9646a074e6": {
+  "name": "Seated Two-Arm Palms-Up Low-Pulley Wrist Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-hip-raise_low-pulley-wrist-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "38",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "91790143-7d34-49f7-95cf-610619e5888a": {
+  "name": "Hip Flexion with Band",
+  "style": "gen",
+  "src": "gen/pairs/p-hip-flexion-band_triceps-press-to-chin.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "312b9c1a-c3d0-44bd-8fe7-6e1b92e1e276": {
+  "name": "Lying Close-Grip Barbell Triceps Press To Chin",
+  "style": "gen",
+  "src": "gen/pairs/p-hip-flexion-band_triceps-press-to-chin.mp4",
+  "side": "R",
+  "env": {
+   "T0": "187",
+   "T1": "238",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f6edda4c-fb0b-49cc-ab20-3ef56a7a7ba2": {
+  "name": "Janda Sit-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-janda-sit-up_cable-incline-pushdown.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "51",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "20123888-8857-4a1a-8eb1-2de2aab29e48": {
+  "name": "Cable Incline Pushdown",
+  "style": "gen",
+  "src": "gen/pairs/p-janda-sit-up_cable-incline-pushdown.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "87",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "10eaded0-1042-48e7-8d76-a9aca2a4953f": {
+  "name": "Front Raise And Pullover",
+  "style": "gen",
+  "src": "gen/pairs/p-front-raise-pullover_high-pulley-lying-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "40",
+   "T1": "230",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "9063e331-7ebe-4b02-ba72-109b352daae5": {
+  "name": "Lying Close-Grip Bar Curl On High Pulley",
+  "style": "gen",
+  "src": "gen/pairs/p-press-sit-up_high-pulley-lying-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "182",
+   "T1": "237",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f659267f-9ef8-4023-90da-86a6f8780151": {
+  "name": "Press Sit-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-press-sit-up_high-pulley-lying-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "88",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "dd619164-d7b0-4c12-abb9-2ee769b59557": {
+  "name": "Reverse Flyes With External Rotation",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-flyes-rotation_one-arm-pronated-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "5f4b1f4b-3de5-4641-8a87-8e3ba6f9c675": {
+  "name": "Good Morning off Pins",
+  "style": "gen",
+  "src": "gen/pairs/p-good-morning-off-pins_sled-overhead-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7c003ca6-8e86-422f-9950-ae282a66ac2c": {
+  "name": "Sled Overhead Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-good-morning-off-pins_sled-overhead-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "44",
+   "T1": "94",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b4e1446b-3001-4a9e-830c-fef0a58ec619": {
+  "name": "Sled Reverse Flye",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-reverse-flye_rickshaw-deadlift.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "55",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e7edab18-c72e-4cb1-9041-edba92adf0b3": {
+  "name": "Rickshaw Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-reverse-flye_rickshaw-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "80",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c8c30fb6-85d1-4e5c-811e-dc6ce812a49a": {
+  "name": "Squat with Chains",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-chains_gironda-chins.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e6b91ca8-a0b2-473e-8a4f-0fba9cc0ab52": {
+  "name": "Gironda Sternum Chins",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-chains_gironda-chins.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "73",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f7af04b2-a196-4814-b7db-aa1979337362": {
+  "name": "Floor Press with Chains",
+  "style": "gen",
+  "src": "gen/pairs/p-floor-press-chains_one-arm-supinated-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "908f8f6a-80ae-4fce-92bf-8fcdc5f220ad": {
+  "name": "One Arm Supinated Dumbbell Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-floor-press-chains_one-arm-supinated-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "60",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "6daf595e-f7d2-4663-9d32-57691a199565": {
+  "name": "Lying Face Down Plate Neck Resistance",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-face-down-neck_squat-bands.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0ec6fbce-7226-4e85-837d-1b36fb896b87": {
+  "name": "Extended Range One-Arm Kettlebell Floor Press",
+  "style": "gen",
+  "src": "gen/pairs/p-kettlebell-floor-press_reverse-band-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "82",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "34d439ba-0d06-4474-b84b-bec4822f24e5": {
+  "name": "Reverse Band Bench Press",
+  "style": "gen",
+  "src": "gen/pairs/p-kettlebell-floor-press_reverse-band-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "63",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "914aa1ac-0d72-4113-9353-188010fc0953": {
+  "name": "Squat with Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-face-down-neck_squat-bands.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "226",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }

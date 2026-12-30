@@ -12,5 +12,17 @@
     "smoke": true,
     "images": ["smoke/not-food.jpg"],
     "kind": "not_food"
+  },
+  {
+    "id": "smoke-menu",
+    "smoke": true,
+    "images": ["smoke/menu.jpg"],
+    "kind": "menu"
+  },
+  {
+    "id": "smoke-order",
+    "smoke": true,
+    "images": ["smoke/order.jpg"],
+    "kind": "order"
   }
 ]

@@ -43,6 +43,7 @@ import {
   type ReadableMetric,
   type HealthConnectionStatus,
 } from '@/lib/healthSync';
+import { healthExportAvailable } from '@/lib/healthExportSync';
 import { logSleepForToday, loadRecentSleep, type SleepEntry } from '@/lib/sleepLog';
 import { bandColor, directive, bandPillTextColor, contributorImpact, bandForScore, type ReadinessBand, type ReadinessContributor, type ReadinessResult, type ReadinessTier } from '@/lib/readiness';
 import { ReadinessRing } from '@/components/ui/ReadinessRing';
@@ -544,7 +545,7 @@ export default function HealthScreen() {
                   )}
                 </Pressable>
                 <Text style={[styles.caption, { color: C.textMuted, marginTop: 0, textAlign: 'center' }]}>
-                  Works with {WEARABLES}.
+                  Works with {WEARABLES}.{healthExportAvailable() ? ' Your finished lifting workouts are saved to Apple Health too.' : ''}
                 </Text>
               </View>
             )}
@@ -650,11 +651,13 @@ export default function HealthScreen() {
             {/* MANAGE. The connect card lives under the hero; this is for a hub
                 that is already connected. */}
             {connected && (needsAsk ? (
-              // Connected before workouts were read: one tap shows the hub's
-              // sheet with just the new switch. Never asked on its own.
+              // Connected before workouts were read or saved: one tap shows the hub's
+              // sheet with just what is new. Never asked on its own.
               <>
                 <Text style={[styles.worksWith, { color: C.textMuted }]}>
-                  Allow workouts and your runs, rides and swims land in History.
+                  {healthExportAvailable()
+                    ? 'Allow workouts: your runs, rides and swims land in History, and your lifting is saved to Apple Health.'
+                    : 'Allow workouts and your runs, rides and swims land in History.'}
                 </Text>
                 <Pressable
                   onPress={() => {

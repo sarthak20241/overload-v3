@@ -78,6 +78,16 @@ Deno.test('with no usable id, the name finds it: case, hyphens and a plural "s" 
   assertEquals(findClipId({ name: 'Seated Cable Row' }, has, INDEX), 'row');
 });
 
+// "Squats - With Bands" (a band under the feet) and "Squat with Bands" (a barbell
+// with bands) are two moves whose names read alike once normalized.
+Deno.test('two exercises whose names read alike each keep their own clip', () => {
+  const two = clipNameIndex({ feet: 'Squats - With Bands', bar: 'Squat with Bands' });
+  const all = () => true;
+  assertEquals(findClipId({ name: 'Squats - With Bands' }, all, two), 'feet');
+  assertEquals(findClipId({ name: 'Squat with Bands' }, all, two), 'bar');
+  assertEquals(findClipId({ name: ' squat with bands ' }, all, two), 'bar');
+});
+
 Deno.test('a different exercise never borrows a clip', () => {
   assertEquals(findClipId({ name: 'Incline Bench Press' }, has, INDEX), null);
   assertEquals(findClipId({ name: 'Bench' }, has, INDEX), null);
@@ -110,7 +120,9 @@ Deno.test('a manifest with no info still parses, with an empty info map', () => 
 // Two catalog rows can normalize to one name (Pull-up / Pull-ups, Hammer Curl /
 // Hammer Curls). A name lookup then gives the first id, so every such pair must
 // be the same exercise with the same clip: never two different movements that
-// happen to share a normalized name.
+// happen to share a normalized name. The one exception is listed here: two moves
+// that the exact name keeps apart (see clipNameIndex).
+const TOLD_APART_BY_EXACT_NAME = ['squat with band'];
 Deno.test('catalog names that normalize alike always share the same clip source', () => {
   type Recipe = { name: string; src: string; start?: number; end?: number; env?: unknown; vf?: string };
   const recipes: Record<string, Recipe> = JSON.parse(
@@ -125,7 +137,7 @@ Deno.test('catalog names that normalize alike always share the same clip source'
   const clashes: string[] = [];
   for (const [key, ids] of byName) {
     const sources = new Set(ids.map((id) => source(recipes[id])));
-    if (sources.size > 1) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
+    if (sources.size > 1 && !TOLD_APART_BY_EXACT_NAME.includes(key)) clashes.push(`${key}: ${ids.map((id) => recipes[id].name).join(' / ')}`);
   }
   assertEquals(clashes, []);
 });
@@ -209,6 +221,71 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
     'Wide Grip Seated Row': ['Seated Cable Row - Bar Wide Grip', 'Wide Grip Seated Cable Row'],
     'Single Leg Press': ['Single Leg Leg Press'],
     'Pull Up (Assisted)': ['Assisted Pull Up (Machine)', 'Machine Assisted Pull Up'],
+    'Floor Press with Chains': ['Chain Floor Press'],
+    'Gironda Sternum Chins': ['Sternum Chin-Up'],
+    'Squat with Chains': ['Chain Squat'],
+    'Good Morning off Pins': ['Pin Good Morning'],
+    'Press Sit-Up': ['Barbell Press Sit-Up'],
+    'Lying Close-Grip Bar Curl On High Pulley': ['Lying High Pulley Curl'],
+    'Front Raise And Pullover': ['Barbell Front Raise And Pullover'],
+    'Hip Flexion with Band': ['Banded Hip Flexion'],
+    'Seated Two-Arm Palms-Up Low-Pulley Wrist Curl': ['Seated Low-Pulley Wrist Curl'],
+    'Rocking Standing Calf Raise': ['Rocking Calf Raise'],
+    'Smith Incline Shoulder Raise': ['Smith Machine Incline Shoulder Raise'],
+    'Leverage Deadlift': ['Leverage Machine Deadlift'],
+    'Natural Glute Ham Raise': ['Bodyweight Glute Ham Raise'],
+    'Sled Row': ['Standing Sled Row'],
+    'Dumbbell Incline Shoulder Raise': ['Incline Dumbbell Shoulder Raise'],
+    'Calf-Machine Shoulder Shrug': ['Calf Machine Shrug'],
+    'Barbell Incline Shoulder Raise': ['Incline Barbell Shoulder Raise'],
+    'Seated One-Arm Dumbbell Palms-Up Wrist Curl': ['One Arm Dumbbell Wrist Curl'],
+    'Lying High Bench Barbell Curl': ['Prone High Bench Barbell Curl'],
+    'Seated Close-Grip Concentration Barbell Curl': ['Barbell Concentration Curl'],
+    'Clean Shrug': ['Clean Grip Shrug'],
+    'One-Arm Kettlebell Jerk': ['Single Arm Kettlebell Jerk'],
+    'Snatch Shrug': ['Snatch Grip Shrug'],
+    'Palms-Up Barbell Wrist Curl Over A Bench': ['Barbell Wrist Curl Over Bench'],
+    'Wide-Grip Decline Barbell Pullover': ['Decline Barbell Pullover'],
+    'Side Jackknife': ['Lying Side Jackknife'],
+    'Kettlebell Seesaw Press': ['Double Kettlebell Seesaw Press'],
+    'Straight Raises on Incline Bench': ['Prone Incline Barbell Front Raise'],
+    'See-Saw Press (Alternating Side Press)': ['See Saw Press'],
+    'One-Arm Side Deadlift': ['Barbell Suitcase Deadlift'],
+    'Lying Machine Squat': ['Lying Squat Machine'],
+    'Leverage Decline Chest Press': ['Plate Loaded Decline Chest Press'],
+    'Standing One-Arm Dumbbell Curl Over Incline Bench': ['One Arm Dumbbell Curl Over Incline Bench'],
+    'Oblique Crunches - On The Floor': ['Side Lying Oblique Crunch'],
+    'One-Arm Kettlebell Para Press': ['Kettlebell Para Press'],
+    'Smith Machine One-Arm Upright Row': ['One Arm Smith Machine Upright Row'],
+    'One-Arm Overhead Kettlebell Squats': ['One Arm Kettlebell Overhead Squat'],
+    'Close-Grip Standing Barbell Curl': ['Close Grip Barbell Curl'],
+    'Standing Inner-Biceps Curl': ['Dumbbell Inner Biceps Curl'],
+    'Bent Over Low-Pulley Side Lateral': ['Bent Over Low Cable Lateral Raise'],
+    'Low Pulley Row To Neck': ['Seated Low Cable Row to Neck'],
+    'One-Arm Kettlebell Military Press To The Side': ['One Arm Kettlebell Side Press'],
+    'Weighted Ball Hyperextension': ['Weighted Stability Ball Back Extension'],
+    'Kneeling Cable Triceps Extension': ['Kneeling Cable Overhead Triceps Extension'],
+    'Double Kettlebell Windmill': ['Two Kettlebell Windmill'],
+    'Oblique Crunches': ['Feet Up Oblique Crunch'],
+    'Bent Over One-Arm Long Bar Row': ['Bent Over One Arm Landmine Row'],
+    'Weighted Ball Side Bend': ['Weighted Stability Ball Side Bend', 'Weighted Swiss Ball Side Bend'],
+    'Lying One-Arm Lateral Raise': ['Prone One Arm Lateral Raise'],
+    'Two-Arm Kettlebell Jerk': ['Double Kettlebell Push Jerk'],
+    'Middle Back Shrug': ['Incline Dumbbell Middle Back Shrug'],
+    'Side Laterals to Front Raise': ['Front Raise to Lateral Raise'],
+    'Standing Bradford Press': ['Bradford Press', 'Barbell Bradford Press'],
+    'Snatch Deadlift': ['Snatch Grip Deadlift', 'Barbell Snatch Grip Deadlift'],
+    'Standing Palm-In One-Arm Dumbbell Press': ['Standing Neutral Grip One Arm Dumbbell Press'],
+    'Double Kettlebell Jerk': ['Kettlebell Double Jerk'],
+    'Elevated Back Lunge': ['Deficit Reverse Lunge', 'Barbell Deficit Reverse Lunge'],
+    'Seated Barbell Twist': ['Barbell Seated Twist'],
+    'Reverse Triceps Bench Press': ['Reverse Grip Bench Press', 'Reverse Grip Triceps Bench Press'],
+    'Jerk Dip Squat': ['Jerk Dip'],
+    'Single Dumbbell Raise': ['Two Hand Dumbbell Front Raise'],
+    'One Arm Floor Press': ['One Arm Barbell Floor Press'],
+    'Power Snatch from Blocks': ['Block Power Snatch'],
+    'Frankenstein Squat': ['Zombie Squat', 'Zombie Front Squat'],
+    'Alternating Kettlebell Press': ['Kettlebell Alternating Press'],
     'Kneeling Squat': ['Barbell Kneeling Squat'],
     'Clean Deadlift': ['Barbell Clean Deadlift'],
     'Snatch Pull': ['Barbell Snatch Pull'],

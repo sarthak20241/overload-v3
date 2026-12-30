@@ -29,6 +29,7 @@ import { findGuestRoutine, addGuestWorkout, addGuestRoutine, getGuestRoutines, u
 import { getActiveWorkoutSnapshot, clearActiveWorkout, takeResumeCapture, type ActiveWorkoutCapture, type InputDraft } from '@/lib/activeWorkoutPersistence';
 import { findCatalogExerciseByName, resolveExerciseRow } from '@/lib/exerciseResolve';
 import { enqueueWorkout, newClientId, type PendingWorkout } from '@/lib/syncQueue';
+import { exportWorkoutToHealth } from '@/lib/healthExportSync';
 import { takeCardioStart } from '@/lib/cardioLog';
 import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
@@ -95,6 +96,7 @@ import {
   type RoutineTargets,
 } from '@/lib/routineTargets';
 import { setVolumeKg } from '@/lib/sets';
+import { totalRestSeconds } from '@/lib/restTime';
 import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
@@ -1485,6 +1487,9 @@ export default function ActiveWorkoutScreen() {
       leftW = L.weight_kg; leftReps = L.reps; leftRpe = L.rpe;
       rightW = R.weight_kg; rightReps = R.reps; rightRpe = R.rpe;
     }
+    // From the start time, not elapsedClock: that one stands still while the phone is locked.
+    const { startMs, pausedElapsed } = workout.timerAnchor();
+    const loggedAt = pausedElapsed ?? Math.max(0, Math.round((Date.now() - startMs) / 1000));
     const newSet: ActiveSet = {
       weight_kg: leftW,
       reps: leftReps,
@@ -1499,6 +1504,7 @@ export default function ActiveWorkoutScreen() {
       rpe_right: activeUnilateral ? rightRpe : null,
       weight_kg_right: activeUnilateral ? rightW : null,
       weights_held: activeUnilateral ? 1 : weightsHeld(currentEx.exercise),
+      logged_at_seconds: loggedAt,
     };
 
     // Find first incomplete set or add new
@@ -2943,6 +2949,7 @@ export default function ActiveWorkoutScreen() {
       // numbers so the event can never disagree with what the user just saw.
       track('workout_completed', {
         duration_seconds: elapsed,
+        rest_seconds: totalRestSeconds(exercises),
         set_count: allCompleted.length,
         exercise_count: savedExercises.length,
         volume_kg: Math.round(vol),
@@ -3070,6 +3077,7 @@ export default function ActiveWorkoutScreen() {
         createdAt: Date.now(),
       };
       await enqueueWorkout(clerkId, entry);
+      void exportWorkoutToHealth(clerkId, entry);
 
       // Best-effort immediate push, bounded so an offline finish never hangs.
       await Promise.race([flushNow(), sleep(2500)]);
@@ -3117,6 +3125,7 @@ export default function ActiveWorkoutScreen() {
     .reduce((a, b) => a + b, 0));
   // One decimal in kg; in lbs the number is twice as long, so whole.
   const shownVolume = units.lift === 'kg' ? totalVolume : Math.round(weightIn(totalVolume, units.lift));
+  const finishRest = showFinishSheet ? totalRestSeconds(exercises) : null;
   const finishedCount = exerciseFinished.filter(Boolean).length;
 
   // Rest timer: `restClock` counts up since the last logged set. We present it
@@ -4327,9 +4336,10 @@ export default function ActiveWorkoutScreen() {
                   {[
                     { label: 'Sets', value: String(finishSetCount) },
                     { label: 'Duration', value: <ClockText clock={elapsedClock} format={(s) => `${Math.floor(s / 60)}m`} /> },
+                    ...(finishRest != null ? [{ label: 'Rest between sets', value: `${Math.floor(finishRest / 60)}m` }] : []),
                     { label: 'Volume', value: `${shownVolume}${units.lift}` },
                   ].map((s) => (
-                    <View key={s.label} style={[styles.finishStatCard, { backgroundColor: C.muted }]}>
+                    <View key={s.label} style={[styles.finishStatCard, finishRest != null && styles.finishStatHalf, { backgroundColor: C.muted }]}>
                       <Text style={[styles.finishStatValue, { color: C.foreground }]}>{s.value}</Text>
                       <Text style={[styles.finishStatLabel, { color: C.textMuted }]}>{s.label}</Text>
                     </View>
@@ -5018,6 +5028,7 @@ const styles = StyleSheet.create({
   // Finish sheet (blank workouts)
   finishStatsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginBottom: Spacing.lg,
   },
@@ -5027,6 +5038,8 @@ const styles = StyleSheet.create({
     borderRadius: Radius.xl,
     alignItems: 'center',
   },
+  // Four tiles: two rows of two, so a 360 px phone has room for each.
+  finishStatHalf: { flexBasis: '45%' },
   finishStatValue: { fontSize: FontSize.lg, fontWeight: FontWeight.black },
   finishStatLabel: { fontSize: 10, marginTop: 2 },
   finishNotesInput: {

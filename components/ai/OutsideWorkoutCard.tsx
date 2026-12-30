@@ -8,7 +8,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Icon } from '@/components/ui/Icon';
-import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { useUnits } from '@/hooks/useBasicInfo';
@@ -88,13 +88,13 @@ export function OutsideWorkoutCard({
         <TouchableOpacity
           onPress={onApply}
           disabled={busy}
-          style={[s.apply, { backgroundColor: Colors.primary, opacity: busy ? 0.6 : 1 }]}
+          style={[s.apply, { backgroundColor: C.accent, opacity: busy ? 0.6 : 1 }]}
           activeOpacity={0.85}
           accessibilityRole="button"
           accessibilityLabel="Save to History"
         >
-          {busy ? <OrbLoader size="small" color={Colors.primaryFg} /> : <Icon name="check" size={14} color={Colors.primaryFg} />}
-          <Text style={s.applyText}>Save to History</Text>
+          {busy ? <OrbLoader size="small" color={C.accentFg} /> : <Icon name="check" size={14} color={C.accentFg} />}
+          <Text style={[s.applyText, { color: C.accentFg }]}>Save to History</Text>
         </TouchableOpacity>
       )}
     </Animated.View>
@@ -132,5 +132,5 @@ const s = StyleSheet.create({
     borderRadius: Radius.md,
     marginTop: 2,
   },
-  applyText: { fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: Colors.primaryFg },
+  applyText: { fontSize: FontSize.sm, fontWeight: FontWeight.bold },
 });

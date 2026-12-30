@@ -119,6 +119,11 @@ jobs:
         if: github.event_name == 'pull_request'
         run: deno test --allow-read lib/androidAssetNames.test.ts
 
+      - name: First open crash fixes fit the installed Expo
+        if: github.event_name == 'pull_request'
+        # plugins/withReloadCrashFix.js changes a file of expo-modules-core.
+        run: deno test --allow-read --allow-env --allow-sys lib/firstOpenCrash.test.ts
+
       - name: Token present?
         id: token
         if: env.PUBLISH == 'true'

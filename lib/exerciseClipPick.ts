@@ -103,12 +103,22 @@ export function normClipName(name: string): string {
     .join(' ');
 }
 
-/** id -> catalog name, turned into normalized name -> id. The first id wins a tie. */
+/** The whole name with only case and outer spaces ignored. "=" keeps it apart from a normalized name. */
+const exactKey = (name: string) => `=${name.trim().toLowerCase()}`;
+
+/**
+ * id -> catalog name, turned into name -> id: the exact name, and the normalized
+ * one. The first id wins a tie. The exact name keeps "Squats - With Bands" and
+ * "Squat with Bands" apart, two moves that normalize alike.
+ */
 export function clipNameIndex(names: Record<string, string>): Map<string, string> {
   const index = new Map<string, string>();
   for (const id of Object.keys(names).sort()) {
     const key = normClipName(names[id]);
-    if (key && !index.has(key)) index.set(key, id);
+    if (!key) continue;
+    if (!index.has(key)) index.set(key, id);
+    const exact = exactKey(names[id]);
+    if (!index.has(exact)) index.set(exact, id);
   }
   return index;
 }
@@ -283,6 +293,71 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Snatch Pull': ['Barbell Snatch Pull'],
   'Clean Deadlift': ['Barbell Clean Deadlift'],
   'Kneeling Squat': ['Barbell Kneeling Squat'],
+  'Alternating Kettlebell Press': ['Kettlebell Alternating Press'],
+  'Frankenstein Squat': ['Zombie Squat', 'Zombie Front Squat'],
+  'Power Snatch from Blocks': ['Block Power Snatch'],
+  'One Arm Floor Press': ['One Arm Barbell Floor Press'],
+  'Single Dumbbell Raise': ['Two Hand Dumbbell Front Raise'],
+  'Jerk Dip Squat': ['Jerk Dip'],
+  'Reverse Triceps Bench Press': ['Reverse Grip Bench Press', 'Reverse Grip Triceps Bench Press'],
+  'Seated Barbell Twist': ['Barbell Seated Twist'],
+  'Elevated Back Lunge': ['Deficit Reverse Lunge', 'Barbell Deficit Reverse Lunge'],
+  'Double Kettlebell Jerk': ['Kettlebell Double Jerk'],
+  'Standing Palm-In One-Arm Dumbbell Press': ['Standing Neutral Grip One Arm Dumbbell Press'],
+  'Snatch Deadlift': ['Snatch Grip Deadlift', 'Barbell Snatch Grip Deadlift'],
+  'Standing Bradford Press': ['Bradford Press', 'Barbell Bradford Press'],
+  'Side Laterals to Front Raise': ['Front Raise to Lateral Raise'],
+  'Middle Back Shrug': ['Incline Dumbbell Middle Back Shrug'],
+  'Two-Arm Kettlebell Jerk': ['Double Kettlebell Push Jerk'],
+  'Lying One-Arm Lateral Raise': ['Prone One Arm Lateral Raise'],
+  'Weighted Ball Side Bend': ['Weighted Stability Ball Side Bend', 'Weighted Swiss Ball Side Bend'],
+  'Bent Over One-Arm Long Bar Row': ['Bent Over One Arm Landmine Row'],
+  'Oblique Crunches': ['Feet Up Oblique Crunch'],
+  'Double Kettlebell Windmill': ['Two Kettlebell Windmill'],
+  'Kneeling Cable Triceps Extension': ['Kneeling Cable Overhead Triceps Extension'],
+  'Weighted Ball Hyperextension': ['Weighted Stability Ball Back Extension'],
+  'One-Arm Kettlebell Military Press To The Side': ['One Arm Kettlebell Side Press'],
+  'Low Pulley Row To Neck': ['Seated Low Cable Row to Neck'],
+  'Bent Over Low-Pulley Side Lateral': ['Bent Over Low Cable Lateral Raise'],
+  'Standing Inner-Biceps Curl': ['Dumbbell Inner Biceps Curl'],
+  'Close-Grip Standing Barbell Curl': ['Close Grip Barbell Curl'],
+  'One-Arm Overhead Kettlebell Squats': ['One Arm Kettlebell Overhead Squat'],
+  'Smith Machine One-Arm Upright Row': ['One Arm Smith Machine Upright Row'],
+  'One-Arm Kettlebell Para Press': ['Kettlebell Para Press'],
+  'Oblique Crunches - On The Floor': ['Side Lying Oblique Crunch'],
+  'Standing One-Arm Dumbbell Curl Over Incline Bench': ['One Arm Dumbbell Curl Over Incline Bench'],
+  'Leverage Decline Chest Press': ['Plate Loaded Decline Chest Press'],
+  'Lying Machine Squat': ['Lying Squat Machine'],
+  'One-Arm Side Deadlift': ['Barbell Suitcase Deadlift'],
+  'See-Saw Press (Alternating Side Press)': ['See Saw Press'],
+  'Straight Raises on Incline Bench': ['Prone Incline Barbell Front Raise'],
+  'Kettlebell Seesaw Press': ['Double Kettlebell Seesaw Press'],
+  'Side Jackknife': ['Lying Side Jackknife'],
+  'Wide-Grip Decline Barbell Pullover': ['Decline Barbell Pullover'],
+  'Palms-Up Barbell Wrist Curl Over A Bench': ['Barbell Wrist Curl Over Bench'],
+  'Snatch Shrug': ['Snatch Grip Shrug'],
+  'One-Arm Kettlebell Jerk': ['Single Arm Kettlebell Jerk'],
+  'Clean Shrug': ['Clean Grip Shrug'],
+  'Seated Close-Grip Concentration Barbell Curl': ['Barbell Concentration Curl'],
+  'Lying High Bench Barbell Curl': ['Prone High Bench Barbell Curl'],
+  'Seated One-Arm Dumbbell Palms-Up Wrist Curl': ['One Arm Dumbbell Wrist Curl'],
+  'Barbell Incline Shoulder Raise': ['Incline Barbell Shoulder Raise'],
+  'Calf-Machine Shoulder Shrug': ['Calf Machine Shrug'],
+  'Dumbbell Incline Shoulder Raise': ['Incline Dumbbell Shoulder Raise'],
+  'Sled Row': ['Standing Sled Row'],
+  'Natural Glute Ham Raise': ['Bodyweight Glute Ham Raise'],
+  'Leverage Deadlift': ['Leverage Machine Deadlift'],
+  'Smith Incline Shoulder Raise': ['Smith Machine Incline Shoulder Raise'],
+  'Rocking Standing Calf Raise': ['Rocking Calf Raise'],
+  'Seated Two-Arm Palms-Up Low-Pulley Wrist Curl': ['Seated Low-Pulley Wrist Curl'],
+  'Hip Flexion with Band': ['Banded Hip Flexion'],
+  'Front Raise And Pullover': ['Barbell Front Raise And Pullover'],
+  'Lying Close-Grip Bar Curl On High Pulley': ['Lying High Pulley Curl'],
+  'Press Sit-Up': ['Barbell Press Sit-Up'],
+  'Good Morning off Pins': ['Pin Good Morning'],
+  'Squat with Chains': ['Chain Squat'],
+  'Gironda Sternum Chins': ['Sternum Chin-Up'],
+  'Floor Press with Chains': ['Chain Floor Press'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry', 'Farmers Walk'],
   // The names Strong and Hevy write, which come in with an import: "Lateral Raise (Dumbbell)".
   'Lat Pulldown': ['Lat Pulldown (Cable)'],
@@ -353,6 +428,8 @@ export function findClipId(
   if (ex.id && has(ex.id)) return ex.id;
   const key = ex.name ? normClipName(ex.name) : '';
   if (!key) return null;
+  const exact = index.get(exactKey(ex.name!));
+  if (exact) return exact;
   const same = OTHER_NAMES.get(key);
   return index.get(key) ?? (same && index.get(same)) ?? null;
 }

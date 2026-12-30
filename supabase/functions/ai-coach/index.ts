@@ -38,6 +38,9 @@ import { isVoiceTurn, modelSettings, VOICE_MAX_TOKENS, VOICE_MODEL, withVoiceBlo
 import { AI_LIMITS, FORM_PICTURE_LIMITS } from "../_shared/aiLimits.ts";
 import { aiBlocked, connectRefusal } from "../_shared/connectAccess.ts";
 import { cooldownBody, reserveProSlot } from "../_shared/aiCooldown.ts";
+import {
+  type FreeCorrection, freeFoodCapBody, NO_LOG_LEFT_REPLY, reserveFreeCorrection, settleFreeCorrection,
+} from "./freeCorrections.ts";
 import { isTimeZone, wallClock } from "../_shared/wallClock.ts";
 import { AREAS as WORD_AREAS, QUESTIONS as WORD_QUESTIONS, YES as WORD_YES } from "../_shared/dronaWords.ts";
 import { decideMoment, type MomentCandidate, momentRow } from "../_shared/dronaMoments.ts";
@@ -3807,7 +3810,27 @@ async function handleParseMealRequest(args: {
   // through the atomic try_reserve_parse_meal_slot RPC (migration 0089), so a
   // concurrent burst can't bypass the cap of 3. Paid/trialing: no daily stop,
   // only the cooldown (_shared/aiCooldown.ts).
+  //
+  // A fix to a card that is still open goes to its own bucket first
+  // (freeCorrections.ts), so it works with the food logs used up. Whether it
+  // really was a fix is settled after the answer (settleCorrection below).
+  let correctionSlot: FreeCorrection | null = null;
   if (parseFreeTier) {
+    const c = await reserveFreeCorrection((fn, a) => admin.rpc(fn, a), userId, body);
+    correctionSlot = c.slot;
+    if (c.reason !== "no_card") {
+      fbTrace.step({ src: "edge", tool: "free_correction", result: { reserved: !!c.slot, reason: c.reason } });
+    }
+  }
+  /** Null: serve the answer. Else it added food and no log was left for it. */
+  const settleCorrection = async (outcome: FoodBarOutcome, result: ParseMealResult) => {
+    const blocked = await settleFreeCorrection((fn, a) => admin.rpc(fn, a), userId, correctionSlot, outcome.action, result.parsed);
+    if (blocked) fbTrace.step({ src: "edge", tool: "free_correction", result: { served: false, reason: "new_food_no_log_left" } });
+    return blocked;
+  };
+  if (correctionSlot) {
+    // Reserved above: no food log is used.
+  } else if (parseFreeTier) {
     const { data: parseSlotData, error: parseSlotErr } = await userClient
       .rpc("try_reserve_parse_meal_slot", { p_cap: FREE_PARSE_LIMIT });
     if (parseSlotErr) {
@@ -3820,16 +3843,7 @@ async function handleParseMealRequest(args: {
       const count = Number(parseSlotRow?.current_count ?? 0);
       trace.status = "unauthorized";
       trace.error_message = `parse_free_cap_hit: count=${count} cap=${FREE_PARSE_LIMIT}`;
-      return respond(
-        {
-          error: "free_cap_hit",
-          state: "free",
-          feature: "parse",
-          parses_today: count,
-          parse_daily_limit: FREE_PARSE_LIMIT,
-        },
-        402,
-      );
+      return respond(freeFoodCapBody(count), 402);
     }
   } else {
     const slot = await reserveProSlot((fn, args) => userClient.rpc(fn, args), "food");
@@ -3917,7 +3931,7 @@ async function handleParseMealRequest(args: {
       trace.error_message = photoRes.error;
       return respond({ error: "photo_read_failed", message: "I could not read that photo. Try again, or type what you ate." }, 502);
     }
-    const said = photoDecline(photoRes.read);
+    const said = photoDecline(photoRes.read, photoReq.note);
     const made = said ? null : photoToText(photoRes.read, photoReq.note);
     if (said || !made?.text) {
       trace.status = "success";
@@ -4564,13 +4578,17 @@ async function handleParseMealRequest(args: {
               },
             );
             streamFirstParse = firstParse;
-            const outcome = one ? one.outcome : await resolveFoodBarOutcome({
+            let outcome = one ? one.outcome : await resolveFoodBarOutcome({
               result: firstParse!, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentP ?? startAgent(), recentTurns, cardOpen,
               earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
             });
-            streamOutcome = outcome;
             // The agent's meal replaces the first parse when it finished with a log.
             const result = one ? one.result : outcome.result ?? firstParse!;
+            // New food beside a card with no food log left: say so, card kept.
+            if (await settleCorrection(outcome, result)) {
+              outcome = { ...outcome, action: "reply", reply: NO_LOG_LEFT_REPLY, result: undefined, coach: false, coachCard: null };
+            }
+            streamOutcome = outcome;
             // What `end` carried, for the food box trace.
             let endBody: ServedBody = {};
             // A create is NOT a log: the user asked to save, so "Just log it"
@@ -4959,6 +4977,16 @@ async function handleParseMealRequest(args: {
       tier_selected: tierSelected,
       tier_used: result.tier ?? null,
     });
+
+    // New food beside a card with no food log left: the same 402 as any log
+    // past the limit. The app keeps the card. The tokens are logged above.
+    const noLogLeft = await settleCorrection(outcome, result);
+    if (noLogLeft) {
+      trace.status = "unauthorized";
+      trace.error_message = `parse_free_cap_hit: new food on a correction, count=${noLogLeft.used} cap=${FREE_PARSE_LIMIT}`;
+      setTraceResponse(trace, null);
+      return respond(freeFoodCapBody(noLogLeft.used), 402);
+    }
 
     // Full agent-flow trace (input -> tool trail -> resolved items) for
     // observability + eval, whether or not the user ends up logging it.

@@ -1,8 +1,8 @@
 // deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
-import { assert, assertEquals, assertAlmostEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assertEquals, assertAlmostEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import {
-  weightTrend, goalDirection, paceTone, dayIndex, dayLabel, msToNextLocalDay,
-  inPeriod, periodChange, periodRate,
+  weightTrend, goalDirection, paceTone, dayIndex, msToNextLocalDay,
+  inPeriod, periodChange, goalDay, dayNumberLabel, valueTicks, dateTicks,
 } from './weightTrend.ts';
 
 // Local noon on a given day, so the day never slips in any time zone.
@@ -147,17 +147,6 @@ Deno.test('period change: last average minus first average in the period, null u
   assertEquals(periodChange([]), null);
 });
 
-Deno.test('period pace: the change per week across the period, so +0.2 over 3 months is no news', () => {
-  const pts = weightTrend([
-    { date: d(2026, 9, 1), value: 80 },
-    { date: d(2026, 12, 1), value: 80.2 },
-  ]).points;
-  const r = periodRate(pts)!;
-  assertAlmostEquals(r, 0.2 * 7 / 91, 1e-9);
-  assertEquals(paceTone(r, 'lose', 'kg'), 'neutral');
-  assertEquals(periodRate(pts.slice(0, 1)), null);
-});
-
 // ─── Time zones, the hold band, labels, midnight ─────────────────────────────
 // Run this file under a zone west of UTC too:
 //   TZ=America/Los_Angeles deno test --allow-all --unstable-sloppy-imports lib/weightTrend.test.ts
@@ -182,21 +171,49 @@ Deno.test('near the goal, moving toward it is good, not red', () => {
   assertEquals(paceTone(0.1, 'hold', 'kg', 52 - 52.4), 'good');
 });
 
-Deno.test('period rate needs a week: two readings 2 days apart give no color', () => {
-  const t = weightTrend([{ date: d(2026, 9, 1), value: 60 }, { date: d(2026, 9, 3), value: 59.2 }]);
-  assertEquals(periodRate(t.points), null);
-  const w = weightTrend([{ date: d(2026, 9, 1), value: 60 }, { date: d(2026, 9, 8), value: 59.2 }]);
-  assert(periodRate(w.points) != null);
-});
-
 Deno.test('a date-only day keeps its own label in every zone', () => {
   // Run under TZ=America/Los_Angeles too: new Date(iso) there reads Sep 9.
-  assertEquals(dayLabel('2026-09-10T00:00:00.000Z'), 'Sep 10');
-  assertEquals(dayLabel(d(2026, 9, 10)), 'Sep 10');
+  assertEquals(dayNumberLabel(dayIndex('2026-09-10T00:00:00.000Z')), 'Sep 10');
+  assertEquals(dayNumberLabel(dayIndex(d(2026, 9, 10))), 'Sep 10');
 });
 
 Deno.test('the card wakes at the next local midnight, not 24 h later', () => {
   const now = new Date(2026, 11, 8, 23, 59, 30);
   assertEquals(msToNextLocalDay(now), 30_000);
   assertEquals(msToNextLocalDay(new Date(2026, 11, 8, 0, 0, 0)), new Date(2026, 11, 9).getTime() - new Date(2026, 11, 8).getTime());
+});
+
+const D = (iso: string) => dayIndex(`${iso}T00:00:00.000Z`);
+
+Deno.test('goal date: the pace carried on to the goal', () => {
+  const today = D('2026-12-24');
+  assertEquals(goalDay(-3.5, -0.5, today, 'kg'), today + 49);
+  assertEquals(dayNumberLabel(today + 49), 'Feb 11');
+  assertEquals(goalDay(3, 0.5, today, 'kg'), today + 42); // a gain works the same
+});
+
+Deno.test('goal date: none when moving away, standing still, there already, or over a year off', () => {
+  const today = D('2026-12-24');
+  assertEquals(goalDay(-3.5, 0.5, today, 'kg'), null);
+  assertEquals(goalDay(-3.5, -0.01, today, 'kg'), null);
+  assertEquals(goalDay(-0.3, -0.5, today, 'kg'), null);
+  assertEquals(goalDay(-30, -0.1, today, 'kg'), null);
+  assertEquals(goalDay(null, -0.5, today, 'kg'), null);
+  assertEquals(goalDay(-3.5, null, today, 'kg'), null);
+});
+
+Deno.test('scale: round values inside the range, a round step apart', () => {
+  assertEquals(valueTicks(77.1, 80.4), [78, 79, 80]);
+  assertEquals(valueTicks(171.2, 186.9), [175, 180, 185]);
+  assertEquals(valueTicks(77.6, 80), [78, 79, 80]);
+  assertEquals(valueTicks(5, 5), []);
+});
+
+Deno.test('dates under the chart: days for a short span, months for a long one, five at most', () => {
+  const last = D('2026-12-24');
+  assertEquals(dateTicks(last - 30, last).map((t) => t.label), ['Nov 24', 'Dec 4', 'Dec 14', 'Dec 24']);
+  assertEquals(dateTicks(last - 90, last).map((t) => t.label), ['Oct', 'Nov', 'Dec']);
+  assertEquals(dateTicks(last - 700, last).length <= 5, true);
+  assertEquals(dateTicks(last - 700, last).at(-1)?.label, 'Dec ’26');
+  assertEquals(dateTicks(last, last), []);
 });

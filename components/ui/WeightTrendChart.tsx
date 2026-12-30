@@ -1,29 +1,32 @@
 /**
- * The Analytics Weight Trend chart (numbers from lib/weightTrend.ts).
+ * The Analytics weight chart (numbers from lib/weightTrend.ts).
  *
  *   - x is the calendar: each weigh-in sits on its own day, so gaps show.
- *   - the 7-day average is the line (with a soft fill); the day's weigh-ins
- *     are faint dots around it, so a salty day reads as a dot, not a spike.
- *   - the goal is a dashed line when it is near the readings; when it is far,
- *     a small "Goal 75 kg ↓" note sits at that edge instead, so the readings
- *     are not squashed into a flat line.
+ *   - the 7-day average is the line; the weigh-ins are small dots around it, so
+ *     a salty day reads as a dot, not a spike.
+ *   - the goal is a dashed line with its number at the right end, when it is
+ *     near the readings. When it is far, the card's own "to goal" number says
+ *     it, and the readings are not squashed into a flat line.
  *   - the y range is at least MIN_SPAN_KG tall, so 0.3 kg does not fill the
- *     chart, and three small value labels on the right give the scale.
- * Tap anywhere: the nearest day shows its date, weigh-in and average.
+ *     chart; round values on the right and dates below give the scale.
+ * The touched day is shown by the card, in its big number.
  */
-import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Pressable, type GestureResponderEvent } from 'react-native';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
+import { useMemo } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import { FontWeight } from '@/constants/theme';
 import { monotonePath } from '@/components/ui/MiniAreaChart';
-import { dayLabel, type TrendPoint, type WeightUnit } from '@/lib/weightTrend';
+import { ChartTouch } from '@/components/ui/ChartParts';
+import { dateTicks, valueTicks, type TrendPoint, type WeightUnit } from '@/lib/weightTrend';
 import { KG_PER_LB } from '@/lib/bodyLog';
 
 const MIN_SPAN_KG = 2;
-const PAD_TOP = 14;
-const PAD_BOTTOM = 18; // room for the two date labels
-const Y_LABEL_W = 30;
-const PAD_LEFT = 4;
+const PAD_TOP = 10;
+const LABEL_H = 20;
+const GUTTER = 40; // the scale's numbers
+const DATE_W = 48;
+/** Over this many weigh-ins the dots touch and hide the line. */
+const MAX_DOTS = 100;
 
 interface Props {
   points: TrendPoint[];
@@ -32,28 +35,30 @@ interface Props {
   unit: WeightUnit;
   goal?: number | null;
   color: string;
-  goalColor: string;
+  /** The card behind the chart: the ring around a dot that sits on the line. */
+  surface: string;
   gridColor: string;
+  goalColor: string;
   labelColor: string;
-  tooltipBg: string;
-  tooltipText: string;
+  labelStrong: string;
   /** Run the x axis on to this day (today), so a stretch with no weigh-ins shows as empty space. */
   endDay?: number;
+  /** The touched point, by its place in `points`. */
+  active: number | null;
+  onActive: (index: number | null) => void;
+  valueText?: string;
 }
 
 const fmt = (v: number) => (Math.round(v * 10) / 10).toString();
-const shortDate = dayLabel;
 
 export function WeightTrendChart({
-  points, width, height = 150, unit, goal, color, goalColor, gridColor, labelColor, tooltipBg, tooltipText, endDay,
+  points, width, height = 190, unit, goal, color, surface, gridColor, goalColor, labelColor, labelStrong,
+  endDay, active, onActive, valueText,
 }: Props) {
-  // The picked calendar day, not a list index: a new period keeps the same reading or none.
-  const [activeDay, setActiveDay] = useState<number | null>(null);
-
   const geo = useMemo(() => {
     if (points.length < 2) return null;
-    const x0 = PAD_LEFT;
-    const x1 = width - Y_LABEL_W;
+    const x0 = 5; // half a dot, so the first one is whole
+    const x1 = width - GUTTER - 6;
     const dFirst = points[0].day;
     const dLast = Math.max(points[points.length - 1].day, endDay ?? -Infinity);
     const X = (day: number) => x0 + ((day - dFirst) / Math.max(1, dLast - dFirst)) * (x1 - x0);
@@ -67,112 +72,92 @@ export function WeightTrendChart({
     const goalOn = goal != null && goal > 0 && goal >= lo - span0 && goal <= hi + span0;
     if (goalOn) { lo = Math.min(lo, goal!); hi = Math.max(hi, goal!); }
     if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
-    const pad = (hi - lo) * 0.12;
+    const pad = (hi - lo) * 0.1;
     lo -= pad; hi += pad;
-    const plotH = height - PAD_TOP - PAD_BOTTOM;
+    const plotH = height - PAD_TOP - LABEL_H;
+    const bottom = PAD_TOP + plotH;
     const Y = (v: number) => PAD_TOP + ((hi - v) / (hi - lo)) * plotH;
 
     const avgPts = points.map((p) => ({ x: X(p.day), y: Y(p.avg) }));
     const line = monotonePath(avgPts);
-    const bottom = PAD_TOP + plotH;
     const area = `${line} L ${avgPts[avgPts.length - 1].x},${bottom} L ${avgPts[0].x},${bottom} Z`;
-    const ticks = [hi - pad, (hi + lo) / 2, lo + pad];
-    const goalOff: 'above' | 'below' | null = goal != null && goal > 0 && !goalOn ? (goal > hi ? 'above' : 'below') : null;
-    return { X, Y, avgPts, line, area, ticks, goalOn, goalOff, bottom, x1 };
+    // A scale value that would sit under the goal's own label steps aside.
+    const ticks = valueTicks(lo, hi).filter((v) => !goalOn || Math.abs(Y(v) - Y(goal!)) > 16);
+    // Dates keep clear of each other whatever the period.
+    let lastRight = -Infinity;
+    const dates = dateTicks(dFirst, dLast)
+      .map((t) => ({ ...t, left: Math.max(0, Math.min(X(t.day) - DATE_W / 2, width - GUTTER - DATE_W + 6)) }))
+      .filter((t) => { if (t.left < lastRight) return false; lastRight = t.left + DATE_W - 8; return true; });
+    return { X, Y, avgPts, line, area, ticks, dates, goalOn, bottom, x1 };
   }, [points, width, height, unit, goal, endDay]);
 
   if (!geo) return null;
-  const { X, Y, avgPts, line, area, ticks, goalOn, goalOff, bottom, x1 } = geo;
-
-  // The Svg and the tip take no touches (pointerEvents none), so locationX is
-  // always measured from the Pressable's own left edge.
-  const onPress = (e: GestureResponderEvent) => {
-    const tx = e.nativeEvent.locationX;
-    let best = 0;
-    let dist = Infinity;
-    avgPts.forEach((p, i) => { const dd = Math.abs(p.x - tx); if (dd < dist) { dist = dd; best = i; } });
-    const day = points[best].day;
-    setActiveDay(activeDay === day ? null : day);
-  };
-
-  const a = activeDay != null ? points.find((p) => p.day === activeDay) ?? null : null;
-  const ax = a ? X(a.day) : 0;
-  const last = avgPts[avgPts.length - 1];
+  const { X, Y, avgPts, line, area, ticks, dates, goalOn, bottom, x1 } = geo;
+  const a = active != null ? points[active] ?? null : null;
+  const lastIndex = points.length - 1;
+  const mark = a ? { x: X(a.day), y: Y(a.avg) } : avgPts[lastIndex];
 
   return (
-    <Pressable
-      onPress={onPress}
-      style={{ width, height }}
-      accessibilityLabel={`Weight chart, ${points.length} days. 7-day average now ${fmt(points[points.length - 1].avg)} ${unit}.`}
-    >
+    <View style={{ width, height }}>
       <Svg width={width} height={height} pointerEvents="none">
         <Defs>
           <LinearGradient id="weightTrendFill" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
-            <Stop offset="100%" stopColor={color} stopOpacity={0.02} />
+            <Stop offset="0%" stopColor={color} stopOpacity={0.14} />
+            <Stop offset="100%" stopColor={color} stopOpacity={0} />
           </LinearGradient>
         </Defs>
 
-        {/* Scale: three faint lines with their values on the right. */}
-        {ticks.map((v, i) => (
-          <React.Fragment key={`t${i}`}>
-            <Line x1={PAD_LEFT} y1={Y(v)} x2={x1} y2={Y(v)} stroke={gridColor} strokeWidth={1} opacity={0.6} />
-            <SvgText x={width - 2} y={Y(v) + 3} fontSize={9} fill={labelColor} textAnchor="end">{fmt(v)}</SvgText>
-          </React.Fragment>
-        ))}
-
+        {ticks.map((v) => <Line key={v} x1={0} y1={Y(v)} x2={x1} y2={Y(v)} stroke={gridColor} strokeWidth={1} />)}
         <Path d={area} fill="url(#weightTrendFill)" />
+        {goalOn && (
+          <Line x1={0} y1={Y(goal!)} x2={x1} y2={Y(goal!)} stroke={goalColor} strokeWidth={1.5} strokeDasharray="5,4" />
+        )}
 
-        {/* The day's weigh-ins, faint. */}
-        {points.map((p, i) => (
-          <Circle key={`d${i}`} cx={X(p.day)} cy={Y(p.value)} r={2.2} fill={color} opacity={0.35} />
+        {points.length <= MAX_DOTS && points.map((p) => (
+          <Circle key={p.day} cx={X(p.day)} cy={Y(p.value)} r={2} fill={color} opacity={0.35} />
         ))}
-
-        {/* The 7-day average. */}
-        <Path d={line} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-        <Circle cx={last.x} cy={last.y} r={3.5} fill={color} />
-
-        {goalOn && goal != null && (
-          <>
-            <Line x1={PAD_LEFT} y1={Y(goal)} x2={x1} y2={Y(goal)} stroke={goalColor} strokeWidth={1.2} strokeDasharray="4,4" />
-            <SvgText x={PAD_LEFT + 2} y={Y(goal) - 4} fontSize={9} fontWeight="700" fill={goalColor}>
-              {`Goal ${fmt(goal)}`}
-            </SvgText>
-          </>
-        )}
-        {goalOff && goal != null && (
-          <SvgText x={PAD_LEFT + 2} y={goalOff === 'above' ? PAD_TOP - 4 : bottom - 4} fontSize={9} fontWeight="700" fill={goalColor}>
-            {`Goal ${fmt(goal)} ${unit} ${goalOff === 'above' ? '↑' : '↓'}`}
-          </SvgText>
-        )}
-
-        {/* Dates under the first and last day. */}
-        <SvgText x={PAD_LEFT} y={height - 4} fontSize={9} fill={labelColor}>{shortDate(points[0].date)}</SvgText>
-        <SvgText x={x1} y={height - 4} fontSize={9} fill={labelColor} textAnchor="end">{endDay != null && endDay > points[points.length - 1].day ? 'Today' : shortDate(points[points.length - 1].date)}</SvgText>
+        <Path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
 
         {a && (
           <>
-            <Line x1={ax} y1={PAD_TOP} x2={ax} y2={bottom} stroke={color} strokeWidth={1} strokeDasharray="3,3" opacity={0.5} />
-            <Circle cx={ax} cy={Y(a.value)} r={4} fill={color} opacity={0.5} />
-            <Circle cx={ax} cy={Y(a.avg)} r={3.5} fill={color} />
+            <Line x1={mark.x} y1={PAD_TOP} x2={mark.x} y2={bottom} stroke={labelColor} strokeWidth={1} />
+            <Circle cx={mark.x} cy={Y(a.value)} r={3} fill={color} opacity={0.7} />
           </>
         )}
+        <Circle cx={mark.x} cy={mark.y} r={5} fill={color} stroke={surface} strokeWidth={2} />
       </Svg>
 
-      {a && (
-        <View pointerEvents="none" style={[styles.tip, { backgroundColor: tooltipBg, left: Math.max(0, Math.min(ax - 90, width - 180)) }]}>
-          <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tipText, { color: tooltipText }]}>
-            <Text style={{ opacity: 0.6 }}>{shortDate(a.date)}  </Text>
-            {fmt(a.value)} {unit}
-            <Text style={{ opacity: 0.6 }}>  avg {fmt(a.avg)}</Text>
-          </Text>
+      {ticks.map((v) => (
+        <Text key={v} pointerEvents="none" numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.label, s.value, { top: Y(v) - 7, color: labelColor }]}>{fmt(v)}</Text>
+      ))}
+      {goalOn && (
+        <View pointerEvents="none" style={[s.value, { top: Y(goal!) - 14 }]}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.label, { color: labelColor }]}>Goal</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.label, { color: labelStrong }]}>{fmt(goal!)}</Text>
         </View>
       )}
-    </Pressable>
+      {dates.map((t) => (
+        <Text key={t.day} pointerEvents="none" numberOfLines={1} maxFontSizeMultiplier={1.2} style={[s.label, s.date, { top: bottom + 6, left: t.left, color: labelColor }]}>{t.label}</Text>
+      ))}
+
+      <ChartTouch
+        indexAt={(x) => {
+          let best = 0;
+          avgPts.forEach((p, i) => { if (Math.abs(p.x - x) < Math.abs(avgPts[best].x - x)) best = i; });
+          return best;
+        }}
+        active={active}
+        onChange={onActive}
+        count={points.length}
+        label={`Weight chart, ${points.length} days with a weigh-in. 7-day average now ${fmt(points[lastIndex].avg)} ${unit}.`}
+        valueText={valueText}
+      />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  tip: { position: 'absolute', top: -6, width: 180, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, alignItems: 'center' },
-  tipText: { fontSize: 10, fontWeight: FontWeight.bold },
+const s = StyleSheet.create({
+  label: { fontSize: 10, lineHeight: 14, fontWeight: FontWeight.medium, fontVariant: ['tabular-nums'] },
+  value: { position: 'absolute', right: 0, width: GUTTER - 6 },
+  date: { position: 'absolute', width: DATE_W, textAlign: 'center' },
 });

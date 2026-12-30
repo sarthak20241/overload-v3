@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import type { Href } from 'expo-router';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { Colors, FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
+import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { useCoachDeviceAction } from '@/hooks/useCoachDeviceAction';
 import { HevyImportFlow } from '@/components/workout/HevyImportFlow';
@@ -170,11 +170,11 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
             accessibilityRole="button"
             accessibilityState={{ disabled: status === 'saving', busy: status === 'saving' }}
             disabled={status === 'saving'}
-            style={[styles.primary, { backgroundColor: description.destructive ? C.foreground : Colors.primary }]}
+            style={[styles.primary, { backgroundColor: description.destructive ? C.foreground : C.accent }]}
             onPress={() => void apply()}
           >
-            {status === 'saving' && <OrbLoader size="small" color={Colors.primaryFg} />}
-            <Text style={[styles.buttonText, { color: description.destructive ? C.card : Colors.primaryFg }]}>{description.button}</Text>
+            {status === 'saving' && <OrbLoader size="small" color={description.destructive ? C.card : C.accentFg} />}
+            <Text style={[styles.buttonText, { color: description.destructive ? C.card : C.accentFg }]}>{description.button}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             accessibilityRole="button"
