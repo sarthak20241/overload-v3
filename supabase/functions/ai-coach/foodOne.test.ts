@@ -554,7 +554,15 @@ Deno.test("a verdict it will not give up ends the run with an unsure line, not w
   const m = scripted([same, same, same]);
   const out = await runFoodOne(input({ text: "200 g soup" }), deps(m, { ownFoods: () => Promise.resolve([own("Tomato soup")]) }));
   assertEquals(logged(out)[0].confidence, "low");
+  assertStringIncludes(logged(out)[0].assumption ?? "", "A guess: this is the nearest food we have to");
   assertEquals(out.stats.calls, 3);
+});
+
+Deno.test("no for the row it uses holds also when it names no row in nearest", async () => {
+  const no = rowLine({ nearest: "nothing close", same_food: false, source: "catalog", ref: "C1", name: "Guava" });
+  const m = scripted([[{ name: "log_meal", input: { lines: [no] } }], [{ name: "log_meal", input: { lines: [judged({})] } }]]);
+  const out = await runFoodOne(input({}), deps(m, { searchText: () => Promise.resolve([row()]) }));
+  assertMatch(out.stats.refused[0], /you say that C1 is not the same food/);
 });
 
 Deno.test("a doubt that stays open: their word stays on the card, and the card says it is a guess", async () => {
@@ -618,13 +626,35 @@ Deno.test("a saved food under another name is not asked about as a food with no 
 
 Deno.test("each mode says when a doubt is worth a search, and the choice stays the model's", () => {
   for (const mode of ["auto", "super"] as const) {
-    assertStringIncludes(modeLine(mode, true), "a word may be a product you do not know");
+    assertStringIncludes(modeLine(mode, true), "a word that may be a product you do not know");
+    assertStringIncludes(modeLine(mode, true), "A brand or restaurant product whose numbers you are not sure of");
     assertStringIncludes(modeLine(mode, true), "search it online");
     // No promise of the web to an account that has none.
     assert(!modeLine(mode, false).includes("online"));
     assertStringIncludes(modeLine(mode, false), "see if the catalog has it");
   }
   assertStringIncludes(modeLine("fast", true), "no reason to search in this mode");
+  // A general dish has no label to find.
+  assertStringIncludes(modeLine("auto", true), "A general dish (doubt kind) and a food you know need no search");
+  assertStringIncludes(FOOD_ONE_SYSTEM, "Nobody prints the numbers of a general dish");
+});
+
+Deno.test("a search is for a brand or a strange word: a general dish is a guess in one call", async () => {
+  const found = { searchCatalog: () => Promise.resolve([]), findLabel: () => Promise.resolve(null) };
+  const line = (doubt: string, said: string) => [{ name: "log_meal", input: { lines: [judged({ said, doubt, name: said })] } }];
+  const run = (text: string, doubt: string, mode: "fast" | "auto", d = {}) => runFoodOne(input({ text, mode }), deps(scripted([line(doubt, text), line(doubt, text)]), d));
+  const dish = await run("veg rice", "kind", "auto", found);
+  assertEquals(dish.stats.calls, 1);
+  assertStringIncludes(logged(dish)[0].assumption ?? "", "can be many foods");
+  // A brand it knows, with numbers it does not: handed back once, as a strange word is.
+  const brand = await run("zorblax latte", "brand", "auto", found);
+  assertEquals(brand.stats.calls, 2);
+  assertMatch(brand.stats.warnings[0], /You do not know the label numbers of "zorblax latte", and you did not look/);
+  assertStringIncludes(logged(brand)[0].assumption ?? "", 'do not have the label numbers of "zorblax latte"');
+  assertEquals(logged(brand)[0].confidence, "low");
+  // Quick stays one call. So does an account with no web: no label can be read there.
+  assertEquals((await run("zorblax latte", "brand", "fast", found)).stats.calls, 1);
+  assertEquals((await run("zorblax latte", "brand", "auto", { searchCatalog: () => Promise.resolve([]) })).stats.calls, 1);
 });
 
 Deno.test("the mode line is in the message, never in the system prompt, and the tools are the same in all modes", async () => {

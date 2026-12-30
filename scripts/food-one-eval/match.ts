@@ -95,7 +95,15 @@ const CASES: Case[] = [
   // One main ingredient more than they said.
   { id: "extra-ingredient", kind: "swap", text: "homestyle gobi sabji 100g and 1 roti", want: { lines: 2, line: [["gobi", 50, 160]], not: "matar" } },
   // A kind of food, and they log one of that kind.
-  { id: "only-a-kind", kind: "swap", text: "1 serving of fish rice", want: { line: [["fish", 90, 560]], not: "salmon" } },
+  { id: "only-a-kind", kind: "swap", text: "1 serving of fish rice", want: { line: [["fish", 90, 560]], not: "salmon", search: false } },
+  // When to search. A general dish: never, there is no label to find.
+  { id: "general-dish", kind: "swap", text: "1 plate sabzi rice", want: { line: [["sabzi|sabji|veg", 90, 620]], not: "gobi|matar", search: false } },
+  { id: "general-dish-2", kind: "swap", text: "1 bowl homemade mixed veg soup", foods: [...FOODS, ["Tomato soup", 45, 1, 7, 1.4, 250, "bowl", 9]], want: { lines: 1, line: [["soup", 40, 260]], not: "tomato", search: false } },
+  // A brand it knows, a product whose label it does not: it looks.
+  { id: "known-brand-label", kind: "swap", text: "1 can sleepy owl cold brew 200 ml", labels: { "sleepy owl": ["Cold Brew Coffee Can", "Sleepy Owl", 31, 1, 6.2, 0.3] }, want: { lines: 1, line: [["sleepy owl|cold brew", 58, 66]], not: "latte", search: true } },
+  { id: "known-brand-no-label", kind: "swap", text: "1 can sleepy owl cold brew 200 ml", want: { lines: 1, line: [["sleepy owl", 2, 180]], not: "latte", search: true, guess: true } },
+  // A name that may be a brand, and nothing of theirs is near.
+  { id: "maybe-a-brand", kind: "swap", text: "1 vortella bar", labels: { vortella: ["Peanut Bar", "Vortella", 480, 20, 45, 24] }, want: { lines: 1, line: [["vortella", 90, 340]], search: true } },
   // The correction names the food by ear: one line changes, none is added.
   { id: "correction-by-ear", kind: "swap", text: "tunna stake \nNot salmon", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "1 serving of fish rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon" } },
   // Plain logs: right, and in one call.

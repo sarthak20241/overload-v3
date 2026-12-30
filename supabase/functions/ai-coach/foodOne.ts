@@ -550,8 +550,11 @@ export interface FactLine {
 }
 
 /** none: it knows the food. kind: they named a group ("soup"), not one food.
- *  word: a word it cannot place, maybe a product it does not know. */
-export type Doubt = "none" | "kind" | "word";
+ *  brand: a named brand's product whose printed numbers it does not have.
+ *  word: a word it cannot place, maybe a product it does not know.
+ *  A search can settle the last two. A kind has no label to find. */
+export type Doubt = "none" | "kind" | "brand" | "word";
+const DOUBTS: readonly string[] = ["kind", "brand", "word"];
 
 function readTyped(raw: unknown): Typed | null {
   if (!raw || typeof raw !== "object") return null;
@@ -593,7 +596,7 @@ export function readFactLine(raw: unknown): FactLine | { error: string } {
     meal: isMeal(o.meal) ? o.meal : null,
     note,
     said: typeof o.said === "string" && o.said.trim() ? flat(o.said).slice(0, 80) : null,
-    doubt: o.doubt === "kind" || o.doubt === "word" ? o.doubt : "none",
+    doubt: DOUBTS.includes(o.doubt as string) ? o.doubt as Doubt : "none",
     nearest: typeof o.nearest === "string" && o.nearest.trim() ? flat(o.nearest).slice(0, 120) : null,
     same_food: typeof o.same_food === "boolean" ? o.same_food : null,
   };
@@ -650,9 +653,8 @@ function noteOf(line: FactLine, extra: string | null = null): string | null {
 export function guessNote(line: Pick<FactLine, "doubt" | "said" | "name">): string | null {
   if (line.doubt === "none") return null;
   const said = (line.said ?? line.name).replace(/"/g, "");
-  return line.doubt === "kind"
-    ? `A guess: "${said}" can be many foods. Say which one for a better number.`
-    : `A guess: we could not tell what "${said}" is.`;
+  if (line.doubt === "kind") return `A guess: "${said}" can be many foods. Say which one for a better number.`;
+  return line.doubt === "brand" ? `A guess: we do not have the label numbers of "${said}".` : `A guess: we could not tell what "${said}" is.`;
 }
 
 /** The sources that are a row the app copies. */
@@ -1004,8 +1006,8 @@ const LINE_PROPS = {
   said: { type: "string", description: "Their own words for this food, copied as typed, slips too. No amount." },
   doubt: {
     type: "string",
-    enum: ["none", "kind", "word"],
-    description: 'What you cannot tell from those words. none: you know the food, a slip of the keys included. kind: they named a group and not one food. word: it holds a word you cannot place. See WHICH FOOD IS IT.',
+    enum: ["none", "kind", "brand", "word"],
+    description: 'What you cannot tell from those words. none: you know the food, a slip of the keys included. kind: a general food or dish that can be many things. brand: a brand or restaurant you know, but not the numbers of this product. word: it holds a word you cannot place. See WHICH FOOD IS IT.',
   },
   nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words: "O2, same food" or "C1, a dried one, they said fresh". null when no row is near.' },
   same_food: { type: ["boolean", "null"], description: "Is that row the very food they typed? true only when they would say so themselves. false: do not use the row. null when no row is near." },
@@ -1190,11 +1192,15 @@ Two questions, in this order. First: is a row the very food they typed? Their wo
 1. said: their words for the food, as typed.
 2. doubt: what those words leave open.
    "none": you know the food. A slip of the keys, or a word spelled by ear, is none: the sound or most of the letters are there ("bananna", "expresso", "brokly"). Log the food it is, under its right name.
+   "brand": they named a brand or a restaurant that you know, no row is that product, and you could not write out its printed numbers. A brand you know is not yet a number you know.
    "word": it holds a word you cannot place. A word that takes a new word, and not a mended one, to make sense is not a slip: it may be a brand or a product that you do not know. Never bend it into a word of a row.
-   "kind": the words name a group whose foods are far apart in calories, and none of them is the usual one ("some soup", "a shake"). A plain dish with a usual form is none.
+   "kind": the words name a group whose foods are far apart in calories, and none of them is the usual one ("some soup", "a shake"). A plain dish with a usual form is none. A general name for a home dish, however loose, is "kind" or none, never "word".
 3. nearest and same_food: the row nearest to their words, what sets it apart, and your verdict. same_food is true when they would say "yes, that is what I had". It is false when the row is one of the kind they named (tomato soup for "soup"), has a main ingredient they did not say, is another food of the same sort (one fish for another), or lacks a word of theirs that you cannot place. One thing their habit may fill in: a plain word for a food that they log in one version is that version ("milk" is their "Low fat milk"). That holds for the same food only, never for another dish, another ingredient or a brand they typed.
 When same_food is false, do not use that row, their own food included. Take a row that is the food, look it up if a search can settle it, or make a fresh estimate (source "estimate") under their own words.
-A doubt is yours to act on. You have lookup_food: when a search could tell you what a word is, or if such a product exists, search first and then judge what comes back in the same way. When it stays open after that, keep their word in the name, estimate the usual one, and leave doubt as it is: the card then says that it is a guess. Do not choose one food of the kind for them.
+A doubt is yours to act on. Ask yourself: is there a label or a menu, somewhere online, that settles this?
+- "brand" and "word": yes, or maybe. Call lookup_food first, then judge what comes back in the same way as any row.
+- "kind": no. Nobody prints the numbers of a general dish or a home dish, so a search only finds one version of it. Do not search: estimate the usual one.
+When it stays open, keep their words in the name, estimate the usual one, and leave doubt as it is: the card then says that it is a guess. Do not choose one food of the kind for them.
 A correction ("X, not Y") says what Y really was: one line changes from Y to X. Read X beside the words it corrects.
 
 NUMBERS
@@ -1243,15 +1249,16 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
   const noWeb = web ? "" : " Web labels are not available for this account, so lookup_food reads the catalog only.";
   // The model decides if its doubt is worth a search. Never an order.
   const strange = web
-    ? " A doubt of yours is a good reason too: when a word may be a product you do not know, search it online (web true) before you log, to see if it exists."
-    : " A doubt of yours is a good reason too: when a word may be a product you do not know, see if the catalog has it before you log.";
+    ? " Decide it food by food. A brand or restaurant product whose numbers you are not sure of (doubt brand), or a word that may be a product you do not know (doubt word): search it online (web true) before you log."
+    : " When a word may be a product you do not know (doubt word), see if the catalog has it before you log.";
+  const general = " A general dish (doubt kind) and a food you know need no search, whatever the rows say: estimate them.";
   if (mode === "super") {
     return "Mode: Precise. Before you log, call lookup_food (web true) for every product with a brand and every restaurant item, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
   }
   if (mode === "auto") {
-    return "Mode: Auto. Estimate common foods yourself: fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes. Call lookup_food (web true) ONLY for a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product, or when they doubt its number." + strange + " A food you know needs no search, whatever the rows say." + noWeb;
+    return "Mode: Auto. Estimate common foods yourself: fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes. Call lookup_food (web true) ONLY for a product with a brand or a restaurant item when no row below is that product, for a word that may be one, or when they doubt its number." + strange + general + noWeb;
   }
-  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card. For such a doubt, call lookup_food (web true) first, then correct the line. A word you cannot place is no reason to search in this mode: keep it, and the card says that it is a guess." + noWeb;
+  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card. For such a doubt, call lookup_food (web true) first, then correct the line. A doubt of yours is no reason to search in this mode: keep their words, and the card says that it is a guess." + noWeb;
 }
 
 /** For a photo message only, beside the read: how the note and the read go
@@ -1667,7 +1674,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const typed = new Set<ParsedItem>();
     let verdictMissed = false;
     /** Lines whose food the model could not tell, and never searched for. */
-    const unsearched: string[] = [];
+    const unsearched: FactLine[] = [];
     const saidOn: string[] = [];
     /** The model's verdict holds the model: a row it called another food is not
      *  used. Twice at most, then the line is served and marked unsure. */
@@ -1676,9 +1683,15 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         ? `"${line.said ?? line.name}": you say that ${line.ref ?? "the row"} is not the same food, and you use it. Send source estimate under their own words, look it up, or, if it is the same food, say so in same_food.`
         : null;
     const pick = (line: FactLine, made: ParsedItem[]) => {
-      if (againstItself(line)) made.forEach((it) => { it.confidence = "low"; });
+      if (againstItself(line)) {
+        made.forEach((it) => {
+          it.confidence = "low";
+          it.assumption = `A guess: this is the nearest food we have to "${(line.said ?? line.name).replace(/"/g, "")}".`;
+        });
+      }
       if (line.said) saidOn.push(line.said);
-      if (line.doubt === "word" && line.source === "estimate" && !stats.lookups) unsearched.push(line.said ?? line.name);
+      // A brand's label is only online. A strange word may be in the catalog too.
+      if ((line.doubt === "word" || (line.doubt === "brand" && deps.findLabel)) && line.source === "estimate" && !stats.lookups) unsearched.push(line);
       if (line.typed) made.forEach((it) => typed.add(it));
       if (line.source === "own_food" || line.source === "catalog" || line.source === "label") made.forEach((it) => picked.add(it));
     };
@@ -1851,7 +1864,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       });
       // Its own doubt, handed back once. It may still say that no search helps.
       if (unsearched.length && input.mode !== "fast" && !input.photo && offered.has(LOOKUP_FOOD_TOOL.name)) {
-        warnings.push(`You cannot place ${unsearched.map((x) => `"${x}"`).join(", ")}, and you did not look. If a search could tell you what it is, call lookup_food now${deps.findLabel ? " (web true)" : ""}. If not, send the card the same.`);
+        const why = unsearched.map((l) => `${l.doubt === "word" ? "You cannot place" : "You do not know the label numbers of"} "${l.said ?? l.name}"`);
+        warnings.push(`${why.join(". ")}, and you did not look. If a search could settle it, call lookup_food now${deps.findLabel ? " (web true)" : ""}. If not, send the card the same.`);
       }
       if (warnings.length) {
         warned = true;
