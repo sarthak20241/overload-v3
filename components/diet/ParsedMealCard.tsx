@@ -508,7 +508,7 @@ export function ParsedMealCard({
             editor, so a tap inside it would be ambiguous. Its own hit
             area, its own label, and it turns into the progress
             indicator in place rather than moving the card around. */}
-        {onCheckItem && uncertain(it) && options.length === 0 && (
+        {onCheckItem && uncertain(it) && (options.length === 0 || it.guess) && (
           <Pressable
             onPress={(e) => { e.stopPropagation(); onCheckItem(i); }}
             disabled={checkingIndex !== null && checkingIndex !== undefined}
