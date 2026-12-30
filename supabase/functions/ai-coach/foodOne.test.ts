@@ -16,6 +16,7 @@
 
 import { assert, assertEquals, assertFalse, assertMatch, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
 import {
+  BUILD_RECIPE_ONE_TOOL,
   buildContext,
   buildLines,
   checkLines,
@@ -29,6 +30,7 @@ import {
   type FactLine,
   type FoodOneInput,
   LOAD_APP_DATA,
+  LOG_MEAL_ONE_TOOL,
   modeLine,
   type OwnFood,
   ownFoodLine,
@@ -487,17 +489,142 @@ Deno.test("mode: Quick looks up only when asked, Auto only unknown brands, Preci
   assertStringIncludes(modeLine("auto", false), "not available");
 });
 
-Deno.test("a strange word beside a food: a hint that it might be a brand, and a lookup the model may make", () => {
-  assertStringIncludes(FOOD_ONE_SYSTEM, "might be a brand you do not know");
-  for (const mode of ["auto", "super"] as const) {
-    assertStringIncludes(modeLine(mode, true), "might be a brand");
-    assertStringIncludes(modeLine(mode, true), "You may look it up online");
-    // No promise of the web to an account that has none.
-    assertStringIncludes(modeLine(mode, false), "You may look it up");
-    assert(!modeLine(mode, false).includes("online"));
+// ── Which food is it: the model judges a row before it may use it ───────────
+
+const judged = (over: Record<string, unknown>) => est({ said: "guava", doubt: "none", nearest: null, same_food: null, ...over });
+/** A row source has no fact of its own. */
+const rowLine = (over: Record<string, unknown>) => judged({ per: null, kcal: null, protein_g: null, carb_g: null, fat_g: null, ...over });
+
+Deno.test("the judging fields are asked first, before the source, and a recipe's parts do not carry them", () => {
+  // tool_choice "any" leaves the model no thinking: what it writes before source and ref is all the weighing it does.
+  const line = (LOG_MEAL_ONE_TOOL.input_schema as unknown as { properties: { lines: { items: { properties: Record<string, unknown>; required: string[] } } } }).properties.lines.items;
+  assertEquals(Object.keys(line.properties).slice(0, 4), ["said", "doubt", "nearest", "same_food"]);
+  assertEquals(line.required.slice(0, 4), ["said", "doubt", "nearest", "same_food"]);
+  assert(line.required.indexOf("same_food") < line.required.indexOf("source"));
+  const part = (BUILD_RECIPE_ONE_TOOL.input_schema as unknown as { properties: { parts: { items: { required: string[] } } } }).properties.parts.items;
+  assertFalse(part.required.includes("same_food"));
+});
+
+Deno.test("same food first, then whose numbers: a saved food wins only when it is the food they typed", async () => {
+  assertStringIncludes(FOOD_ONE_SYSTEM, "a food they log often is no more likely to be this one");
+  assertStringIncludes(FOOD_ONE_SYSTEM, "A saved food that is the same food always beats a catalog row");
+  assert(FOOD_ONE_SYSTEM.indexOf("is a row the very food they typed?") < FOOD_ONE_SYSTEM.indexOf("whose numbers?"));
+  const foods = [own("Tomato soup", { times: 2 }), own("Dahi", { times: 40 })];
+  const m = scripted([[{ name: "log_meal", input: { lines: [judged({})] } }]]);
+  await runFoodOne(input({ text: "1 bowl soup" }), deps(m, { ownFoods: () => Promise.resolve(foods) }));
+  const said = openingOf(m.bodies[0]);
+  assertFalse(said.includes("When their words mean one of these, use it"));
+  // One shares a word, one is only a habit: the model is told which is which.
+  assert(said.indexOf("share a word with this message") < said.indexOf("O1 Tomato soup"));
+  assert(said.indexOf("O1 Tomato soup") < said.indexOf("Other foods they log often"));
+  assert(said.indexOf("Other foods they log often") < said.indexOf("O2 Dahi"));
+});
+
+Deno.test("own foods: one slip of the keys still finds the food they log", () => {
+  const foods = [own("Peanuts", { times: 9 }), own("Rice", { times: 8 }), own("Cappuccino", { times: 1 })];
+  assertEquals(relevantOwnFoods(foods, "2 cappucino", 1).map((f) => f.recall.name), ["Cappuccino"]);
+});
+
+Deno.test("cutMessage: \"1 serving of\" is an amount, not a part of the food", () => {
+  assertEquals(cutMessage("1 serving of tomato soup"), ["tomato soup"]);
+  assertEquals(cutMessage("2 servings paneer tikka"), ["paneer tikka"]);
+});
+
+Deno.test("a row the model itself calls another food is not used: the line goes back", async () => {
+  const m = scripted([
+    [{ name: "log_meal", input: { lines: [rowLine({ said: "soup", name: "Tomato soup", nearest: "O1, one kind of soup", same_food: false, source: "own_food", ref: "O1", quantity: 1, unit: "bowl", grams: 200 })] } }],
+    [{ name: "log_meal", input: { lines: [judged({ said: "soup", doubt: "kind", name: "Soup", nearest: "O1, one kind of soup", same_food: false, quantity: 1, unit: "bowl", grams: 200, kcal: 45, protein_g: 1.5, carb_g: 7, fat_g: 1.2 })] } }],
+  ]);
+  const out = await runFoodOne(input({ text: "1 bowl soup", mode: "auto" }), deps(m, { ownFoods: () => Promise.resolve([own("Tomato soup")]) }));
+  const [line] = logged(out);
+  assertEquals(line.food_name, "Soup");
+  assertEquals(line.kcal, 90);
+  assertMatch(out.stats.refused[0], /"soup": you say that O1 is not the same food/);
+});
+
+Deno.test("a verdict on one row does not stop another row", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [rowLine({ said: "guava", nearest: "O1, a juice, they said the fruit", same_food: false, source: "catalog", ref: "C1", name: "Guava" })] } }]]);
+  const out = await runFoodOne(input({}), deps(m, { ownFoods: () => Promise.resolve([own("Guava juice")]), searchText: () => Promise.resolve([row()]) }));
+  assertEquals(out.stats.calls, 1);
+  assertEquals(logged(out)[0].kcal, 204);
+});
+
+Deno.test("a verdict it will not give up ends the run with an unsure line, not with a failed run", async () => {
+  const same = [{ name: "log_meal", input: { lines: [rowLine({ name: "Tomato soup", same_food: false, source: "own_food", ref: "O1", quantity: 200 })] } }];
+  const m = scripted([same, same, same]);
+  const out = await runFoodOne(input({ text: "200 g soup" }), deps(m, { ownFoods: () => Promise.resolve([own("Tomato soup")]) }));
+  assertEquals(logged(out)[0].confidence, "low");
+  assertEquals(out.stats.calls, 3);
+});
+
+Deno.test("a doubt that stays open: their word stays on the card, and the card says it is a guess", async () => {
+  const run = async (over: Record<string, unknown>) => {
+    const m = scripted([[{ name: "log_meal", input: { lines: [judged(over)] } }]]);
+    return logged(await runFoodOne(input({ text: String(over.said ?? "guava") }), deps(m)))[0];
+  };
+  const kind = await run({ said: "some soup", doubt: "kind", name: "Soup" });
+  assertEquals(kind.food_name, "Soup");
+  assertStringIncludes(kind.assumption ?? "", 'A guess: "some soup" can be many foods');
+  assertEquals(kind.confidence, "low");
+  assertStringIncludes((await run({ said: "zorblax bar", doubt: "word", name: "Zorblax bar" })).assumption ?? "", 'could not tell what "zorblax bar" is');
+  // No doubt, no words about one. Numbers of theirs are never a guess.
+  assertEquals((await run({})).assumption, null);
+  assertEquals((await run({ said: "zorblax bar", doubt: "word", source: "user_typed", per: "line", kcal: 210, protein_g: 20, carb_g: 22, fat_g: 5 })).confidence, "high");
+});
+
+Deno.test("a word it cannot place and never searched: its own doubt comes back once, and it may search or stand by it", async () => {
+  const guess = [{ name: "log_meal", input: { lines: [judged({ said: "zorblax oats", doubt: "word", name: "Zorblax oats", quantity: 50, grams: 50, kcal: 380, protein_g: 13, carb_g: 66, fat_g: 7 })] } }];
+  const labels: string[] = [];
+  const more = {
+    searchCatalog: () => Promise.resolve([]),
+    findLabel: (p: { name: string }) => { labels.push(p.name); return Promise.resolve({ name: "Protein Oats", brand: "Zorblax", base_unit: "g", per_100: { kcal: 400, protein_g: 25, carb_g: 55, fat_g: 8, fiber_g: null }, serving: null, piece: null, verified: true } as unknown as LabelFound); },
+  };
+  const m = scripted([
+    guess,
+    [{ name: "lookup_food", input: { name: "zorblax oats", brand: "Zorblax", web: true } }],
+    [{ name: "log_meal", input: { lines: [rowLine({ said: "zorblax oats", name: "Zorblax oats", nearest: "W1, same product", same_food: true, source: "label", ref: "W1", quantity: 50, grams: 50 })] } }],
+  ]);
+  const out = await runFoodOne(input({ text: "zorblax oats 50g", mode: "auto" }), deps(m, more));
+  assertEquals(logged(out)[0].kcal, 200);
+  assertEquals(labels, ["zorblax oats"]);
+  assertMatch(out.stats.warnings[0], /You cannot place "zorblax oats", and you did not look/);
+  // It may say that no search helps: the same line again is served.
+  const stands = scripted([guess, guess]);
+  assertEquals(logged(await runFoodOne(input({ text: "zorblax oats 50g", mode: "auto" }), deps(stands, more)))[0].kcal, 190);
+  // Quick is one call, and an account with no search tool is not asked to search.
+  for (const [mode, d] of [["fast", more], ["auto", {}]] as const) {
+    const one = scripted([guess]);
+    assertEquals((await runFoodOne(input({ text: "zorblax oats 50g", mode }), deps(one, d))).stats.calls, 1);
   }
-  // Quick looks up only when they ask, so it gets no such hint.
-  assert(!modeLine("fast", true).includes("might be a brand"));
+});
+
+Deno.test("a match it is sure of costs no extra call, and its note on a saved food reaches the card", async () => {
+  const m = scripted([[{ name: "log_meal", input: { lines: [rowLine({ said: "lentils", name: "Dal", nearest: "O1, same food", same_food: true, source: "own_food", ref: "O1", quantity: 200, note: "lentils read as your dal" })] } }]]);
+  const out = await runFoodOne(input({ text: "200 g lentils", mode: "auto" }), deps(m, { ownFoods: () => Promise.resolve([own("Dal")]) }));
+  assertEquals(out.stats.calls, 1);
+  assertEquals(logged(out)[0].kcal, 240);
+  assertStringIncludes(logged(out)[0].assumption ?? "", "lentils read as your dal");
+});
+
+Deno.test("a saved food under another name is not asked about as a food with no line", async () => {
+  // "curd" on their "Dahi" cost a second call: no word of the line was in the message.
+  const line = (over = {}) => [{ name: "log_meal", input: { lines: [rowLine({ said: "curd", name: "Dahi", nearest: "O1, same food", same_food: true, source: "own_food", ref: "O1", quantity: 100, grams: 100, ...over })] } }];
+  const more = { ownFoods: () => Promise.resolve([own("Dahi")]), searchText: () => Promise.resolve([row({ name: "Curd" })]) };
+  assertEquals((await runFoodOne(input({ text: "100 g curd" }), deps(scripted([line()]), more))).stats.calls, 1);
+  // A food that no line speaks for is still asked about.
+  const two = await runFoodOne(input({ text: "100 g curd and papad" }), deps(scripted([line(), line()]), more));
+  assertMatch(two.stats.warnings.join(" "), /No line for "papad"/);
+});
+
+Deno.test("each mode says when a doubt is worth a search, and the choice stays the model's", () => {
+  for (const mode of ["auto", "super"] as const) {
+    assertStringIncludes(modeLine(mode, true), "a word may be a product you do not know");
+    assertStringIncludes(modeLine(mode, true), "search it online");
+    // No promise of the web to an account that has none.
+    assert(!modeLine(mode, false).includes("online"));
+    assertStringIncludes(modeLine(mode, false), "see if the catalog has it");
+  }
+  assertStringIncludes(modeLine("fast", true), "no reason to search in this mode");
 });
 
 Deno.test("the mode line is in the message, never in the system prompt, and the tools are the same in all modes", async () => {
