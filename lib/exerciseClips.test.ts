@@ -221,6 +221,8 @@ Deno.test('moves people type in by hand find their clip by name', async () => {
     'Wide Grip Seated Row': ['Seated Cable Row - Bar Wide Grip', 'Wide Grip Seated Cable Row'],
     'Single Leg Press': ['Single Leg Leg Press'],
     'Pull Up (Assisted)': ['Assisted Pull Up (Machine)', 'Machine Assisted Pull Up'],
+    'Split Jerk': ['Barbell Split Jerk'],
+    'Squat Jerk': ['Barbell Squat Jerk'],
     'Single-Arm Linear Jammer': ['Single-Arm Landmine Jammer'],
     'Power Jerk': ['Barbell Power Jerk'],
     'Clean': ['Barbell Clean'],
