@@ -6286,5 +6286,65 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "558c91f9-3666-42dd-8ca6-a81f05df32b7": {
+  "name": "Squat Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-jerk_hang-snatch-below-knees.mp4",
+  "side": "L",
+  "env": {
+   "T0": "32",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e919188a-d0d4-4331-9fa9-a386d05bea97": {
+  "name": "Hang Snatch - Below Knees",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-jerk_hang-snatch-below-knees.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "3556e0c7-3e80-4350-a850-7e8905b72de3": {
+  "name": "Reverse Band Power Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-reverse-band-power-squat_split-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "140",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "cedec9cc-ddda-4584-8bbf-95b45c1c8bf3": {
+  "name": "Split Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-db-lying-pronation_split-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "11",
+   "T1": "56",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c452be58-3cd3-430a-ab1c-0f170560b48a": {
+  "name": "Dumbbell Lying Pronation",
+  "style": "gen",
+  "src": "gen/pairs/p-db-lying-pronation_split-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "74",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
