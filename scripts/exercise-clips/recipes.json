@@ -6569,5 +6569,175 @@
    "CYCLES": "3",
    "DROP": "96-132"
   }
+ },
+ "62b6604b-203a-4800-99e0-cc8305666dcb": {
+  "name": "Knee Tuck Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-knee-tuck-jump_butt-kick-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "be61dd90-9ca8-4dbf-b242-555a7b2bf884": {
+  "name": "Double Leg Butt Kick",
+  "style": "gen",
+  "src": "gen/pairs/p-knee-tuck-jump_butt-kick-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
+ },
+ "f7ae353f-b807-42ba-b19d-b5e3b2027f00": {
+  "name": "Log Lift",
+  "style": "gen",
+  "src": "gen/pairs/p-log-lift_rocket-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "166",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0904e256-5fc6-4a60-ac02-cd10e3679288": {
+  "name": "Rocket Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-log-lift_rocket-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1001088c-c752-4768-bd6d-88600fe27e22": {
+  "name": "Dumbbell Seated Box Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-db-seated-box-jump_lateral-box-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c650b216-e2d7-428f-8083-74732365821a": {
+  "name": "Lateral Box Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-db-seated-box-jump_lateral-box-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "671f1d21-96af-4804-9b14-186302fea81a": {
+  "name": "One-Arm Medicine Ball Slam",
+  "style": "gen",
+  "src": "gen/pairs/p-med-ball-slam_kneeling-arm-drill.mp4",
+  "side": "L",
+  "env": {
+   "T0": "34",
+   "T1": "170",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d7c2443a-2fb7-417d-ab51-9706745e20b5": {
+  "name": "Kneeling Arm Drill",
+  "style": "gen",
+  "src": "gen/pairs/p-med-ball-slam_kneeling-arm-drill.mp4",
+  "side": "R",
+  "env": {
+   "T0": "44",
+   "T1": "103",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "322112e5-79cc-440f-8d05-3860fcb2ee48": {
+  "name": "Single Leg Push-off",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-push-off_standing-long-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "136",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "59810d67-cfa4-40d4-8c6d-f21e30c8d438": {
+  "name": "Standing Long Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-push-off_standing-long-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "208",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c59fc9c7-b95e-48ea-9f15-be306743171e": {
+  "name": "Circus Bell",
+  "style": "gen",
+  "src": "gen/pairs/p-circus-bell_scissors-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "178",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1bec6063-23f7-42b9-925a-86b37afcfa2c": {
+  "name": "Scissors Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-circus-bell_scissors-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "85",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "0236146b-b054-4b37-b903-a03963a6f246": {
+  "name": "Single Leg Butt Kick",
+  "style": "gen",
+  "src": "gen/pairs/p-scissors-jump_single-leg-butt-kick.mp4",
+  "side": "R",
+  "env": {
+   "T0": "97",
+   "T1": "176",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "fd832b52-261a-47e9-9e25-c39936b5c108": {
+  "name": "Alternating Hang Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-heaving-snatch-balance_double-kb-alt-hang-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
