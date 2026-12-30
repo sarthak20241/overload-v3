@@ -978,9 +978,9 @@ function productsToLookUp(read: PhotoRead, note: string): PhotoProduct[] {
   const products = read.items
     .filter((i) => (i.packed || !!i.brand) && (i.label?.kcal ?? null) === null)
     .map((i) => ({ name: i.name, brand: i.brand }));
-  // Numbers in the note are for the one product. With more, only the agent can
-  // tell whose they are, so it gets them all.
-  return products.length === 1 && noteGivesNumbers(note) ? [] : products;
+  // Numbers in the note are for the one food in the photo. With more foods,
+  // only the agent can tell whose they are, so it gets every product.
+  return read.items.length === 1 && noteGivesNumbers(note) ? [] : products;
 }
 
 export interface PhotoText {
@@ -1207,11 +1207,19 @@ export function photoDronaLine(base: string, read: PhotoRead, assumed: AssumedFa
   return said.filter(Boolean).join(" ");
 }
 
+/** A word by its sound, so "biriyani" is "biryani" and "daal" is "dal": the
+ *  first letter, then the consonants, with no doubles and no plural s. */
+const soundOf = (w: string) => {
+  const one = w.length > 3 ? w.replace(/s$/, "") : w;
+  return (one.slice(0, 1) + one.slice(1).replace(/[aeiouy]/g, "")).replace(/(.)\1+/g, "$1");
+};
+
 /** The model listed a menu's dishes, not the ones the note names: more dishes
- *  than the note has words for, or several and none of them in the note. One
- *  dish with no shared word is kept: people spell a dish their own way. */
+ *  than the note has words for, or none of them in the note. One match is
+ *  enough: the others may be spelled in a way this cannot see. */
 function menuNotFromNote(items: PhotoItem[], note: string): boolean {
-  return items.length > 1 && (items.length > words(note).size || !items.some((i) => overlap(i.name, note) > 0));
+  const said = new Set([...words(note)].map(soundOf));
+  return items.length > words(note).size || !items.some((i) => [...words(i.name)].some((w) => said.has(soundOf(w))));
 }
 
 /** Why this photo is not a meal, in Drona's words, or null when it is one. A

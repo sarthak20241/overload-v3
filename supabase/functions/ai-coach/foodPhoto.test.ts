@@ -1385,3 +1385,18 @@ Deno.test("menu: a whole menu is never logged on a note that names no dish", () 
   assertEquals(photoDecline(listRead("menu", [dish("masala dosa"), dish("sweet lassi")]), "dosa and lassi"), null);
   assertEquals(photoDecline(listRead("menu", [dish("chicken biryani")]), "had the biriyani"), null);
 });
+
+Deno.test("menu: dishes are matched to the note by sound, one dish or many", () => {
+  const says = (note: string, ...names: string[]) => photoDecline(listRead("menu", names.map((n) => dish(n))), note);
+  assertEquals(says("had biriyani and daal", "chicken biryani", "dal makhani"), null);
+  assertEquals(says("2 rotis, panir", "roti", "paneer tikka"), null);
+  assertEquals(says("naans", "butter naan"), null);
+  for (const note of ["yum", "lunch", "so good"]) assertStringIncludes(says(note, "paneer tikka")!, "what you had", note);
+});
+
+Deno.test("a pack beside a plate is still looked up when the note's number is for the other food", () => {
+  const read = plate([item({ name: "dal", packed: false }), item({ name: "masala peanuts", grams: null, packed: true })]);
+  assertEquals(photoToText(read, "the dal was 200 kcal").forParse.lookup, [{ name: "masala peanuts", brand: null }]);
+  // One product alone: the number is its own.
+  assertEquals(photoToText(plate([item({ name: "masala peanuts", packed: true })]), "200 kcal").forParse.lookup, []);
+});
