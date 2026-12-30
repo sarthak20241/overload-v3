@@ -413,7 +413,11 @@ Rules:
 // routine's ID", answered a working note as if it were a question, and listed
 // her Upper B one line at a time while Drona read each line as a new topic).
 // Every chat gets it; the choices block only a client that draws it.
-export function askingBehavior(choices: boolean): string {
+// oneDayCards: plain chat, whose cards change what is in ONE day's session. On
+// Dec 30 Drona offered "Make this week lighter", and the tap could only give a
+// lighter today. It sits here, not with the schedule rules, because those load
+// only after the options are written. A plan refine can lighten a week.
+export function askingBehavior(choices: boolean, oneDayCards = false): string {
   return `<asking_the_user>
 - Never ask the user for anything only the app knows: an id, a slot, an order number, a metric type, a table or field name. Find it with your tools, or name the thing on a card and let the app find it. Never mention these words to them, not even to explain what you are doing.
 - Ask only what they can answer from their own life: what they want, what they did, how it felt, what hurts, what kit and time they have.
@@ -427,7 +431,8 @@ ${choices ? `- When they must pick, give the options instead of an open question
   - 2 to 6 options, each a few plain words (at most 40 letters) in the user's language, concrete and drawn from their data where you can: their routines by name, catalog exercises that fit what they said, their days. No "Other": they can always type.
   - The question in the block is the question: do not write it again as text. A line before it may say why you ask.
   - At most one block per reply. Not for a yes or no to a change (the card is that question), and not when one answer is clearly right: then just do it.
-  - Their tap comes back as their message, word for word (several picks one a line).` : `- When they must pick, put the few options in the question itself ("Seated cable row, lat pulldown or back extension?") instead of an open question.`}
+  - Their tap comes back as their message, word for word (several picks one a line).` : `- When they must pick, put the few options in the question itself ("Seated cable row, lat pulldown or back extension?") instead of an open question.`}${oneDayCards ? `
+- Offer only what you can do when they say yes. A card changes what is in one day's session, so offer a lighter or shorter session for one day ("A lighter session today"), never a lighter week.` : ''}
 </asking_the_user>`;
 }
 
@@ -1463,6 +1468,7 @@ change_schedule, for any request to change a day:
 
 plan_day_workout, for changing what is IN a day's session, or a workout that is not a saved routine:
 - "Today, swap squats for leg press" / "only 3 sets of bench today" / "make today lighter, I slept badly": read the routine first (coach_get_user_details routines, or today_card.exercises when today already has its own workout), then send the whole workout with only those changes, and based_on_routine set to it.
+- "An easier week" / "go light until Sunday": no card makes several days lighter at once. Make the next session they have lighter with one plan_day_workout card, and say so in one short sentence BEFORE the call, in that same reply, because nothing you write after it is shown: this card is that one day, and what happens with the rest. Save what they asked for with remember_fact, with ends_on the last day it holds (Sunday when they said only "this week"). When user_context.schedule has week_plan, the rest is yours to plan: you read that note every morning, so say you will take it into account for the coming days. When it does not, say they can ask you for the same on each training day. Never say the week is lighter now.
 - "I'm at a hotel gym", "build me a quick 30 minute workout", "give me a quick arm session for Friday": a brand-new one-off, no based_on_routine. Fit it to their equipment, time and recent training.
 - A yoga day or a yoga session: search the catalog for "yoga" and build it pose by pose, as the search's note says. Never one "Yoga Flow" line, unless they ask for a single block.
 - It changes that day only. Their saved routine stays exactly as it is, and the card says so. If they want the routine changed for good, that is a refine of their plan, not this.
@@ -1835,7 +1841,7 @@ export function buildSystemPrompt(ctx: PromptContext): {
   // a client that can draw them.
   const richBlock = ctx.richReplies && !forcedMode ? `\n\n${RICH_REPLY_BEHAVIOR}` : '';
   // Chat and the builder chats: never ask for app details; options as a block where drawn.
-  const askBlock = !forcedMode ? `\n\n${askingBehavior(ctx.choiceReplies === true)}` : '';
+  const askBlock = !forcedMode ? `\n\n${askingBehavior(ctx.choiceReplies === true, mode === 'chat')}` : '';
   const clipBlock = ctx.clipReplies && !forcedMode ? `\n\n${ctx.clipCards ? CLIP_CARD_BEHAVIOR : CLIP_REPLY_BEHAVIOR}` : '';
   // Derived once for both the words and the tool, like carriesProposeTargets.
   const carriesFormPictures = ctx.formPictures === true && ctx.clipReplies === true && !forcedMode;
