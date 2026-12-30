@@ -386,6 +386,8 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Split Clean': ['Barbell Split Clean'],
   'Split Snatch': ['Barbell Split Snatch'],
   'Kneeling Jump Squat': ['Barbell Kneeling Jump Squat'],
+  'Log Lift': ['Strongman Log Lift'],
+  'Standing Long Jump': ['Broad Jump'],
   "Farmer's Walk": ["Farmer's Carry", 'Farmer Carry', 'Farmers Walk'],
   // The names Strong and Hevy write, which come in with an import: "Lateral Raise (Dumbbell)".
   'Lat Pulldown': ['Lat Pulldown (Cable)'],
