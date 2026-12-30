@@ -1132,7 +1132,7 @@ const LINE_PROPS = {
     enum: ["none", "kind", "brand", "word"],
     description: 'What you cannot tell from those words. none: you know the food, a slip of the keys included. kind: a general food or dish that can be many things. brand: a brand or restaurant you know, but not the numbers of this product. word: it holds a word you cannot place. See WHICH FOOD IS IT.',
   },
-  nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words. Name each food in the row that they did not type: "O2, same food", "O4, has mushroom too", "C1, a dried one, they said fresh". null when no row is near.' },
+  nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words. Name each food in the row that they did not type: "O2, same food", "O4, has mushroom too", "C1, a dried one, they said fresh". When their own food (O) and another row are both the same food, name the O row. null when no row is near.' },
   same_food: { type: ["boolean", "null"], description: "Is that row the very food they typed? true only when they would say so themselves. false: do not use the row. null when no row is near." },
   name: { type: "string", description: "The food as the card shows it, brand included when they named one." },
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },

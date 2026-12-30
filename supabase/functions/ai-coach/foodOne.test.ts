@@ -2160,4 +2160,6 @@ Deno.test("a better number for a doubted line is an edit, and a food named again
   assertStringIncludes(JSON.stringify(toolsForOne(deps(scripted([])), true)), "When you found a better number for a line they doubt, use edit_line instead");
   assertStringIncludes(FOOD_ONE_SYSTEM, "A food they name again to give its count or its weight");
   assertStringIncludes(FOOD_ONE_SYSTEM, "A catalog row (K) that is the same food counts as found");
+  // "200 g dal tadka": the catalog's row was named in 4 of 8 runs, with their own dal on the list.
+  assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "their own food (O) and another row are both the same food, name the O row");
 });

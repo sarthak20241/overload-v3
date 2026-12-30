@@ -16,7 +16,7 @@ Files are in `supabase/functions/ai-coach/` unless a path is given. The code of 
    - Catalog hints: the message is cut in up to 8 pieces (`cutMessage`), 3 rows each, wait 400 ms, by spelling only (`search_foods_ranked_with_servings`).
      `one_context` in the trace says which pieces found rows and how many came late.
 4. The model (Haiku) gets `FOOD_ONE_SYSTEM`, the tools, and one message (`openingOne`): day, mode line, card, lists, their words.
-5. It calls a tool: `log_meal`, `add_lines`, `edit_line`, `remove_lines`, `reply`, `ask_user`, `lookup_food`, a diary or thread read, `build_recipe`, `ask_coach`. At most 5 turns, 30 s.
+5. It calls a tool: `log_meal`, `add_lines`, `edit_line`, `remove_lines`, `reply`, `ask_user`, `lookup_food`, a diary or thread read, `build_recipe`, `ask_coach`. At most 7 turns, 30 s.
    It gives an amount and ONE fact (per 100 g or per piece), or names a row by its id. Code multiplies (`buildFromFact`, `readFactLine`). A shape it cannot read is refused (`one_refused`) and costs one more call.
 6. `checkLines` looks for: 0 kcal, calories that do not fit the macros, a row of another version, a strange amount, a double by the same name, a piece with no line, a typed number that is on no line, words and card that differ.
    Before its source, each line of `turn_N` says `said` (their words), `doubt` (none, kind, brand, word), `nearest` and `same_food`: read them first, they say why a row was taken. A row the model calls another food is refused (`one_refused`).
