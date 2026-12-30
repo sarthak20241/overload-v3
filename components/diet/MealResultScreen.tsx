@@ -167,7 +167,9 @@ export function MealResultScreen(props: Props) {
   const photo = shots.length > 0;
   const photoH = Math.round(Math.min(winH * 0.34, 320));
   // A right swipe on several photos turns the photo; it does not close the card.
+  // Set anew by each touch: a touch reaches the photos first, then the scroll.
   const turning = useRef(false);
+  const onPhotos = useRef(false);
   // Scrolled past the photo: the close button gets a header bar behind it.
   const [past, setPast] = useState(false);
 
@@ -417,13 +419,14 @@ export function MealResultScreen(props: Props) {
           style={{ flex: 1 }}
           contentContainerStyle={photo ? undefined : s.body}
           onScroll={photo ? (e) => setPast(e.nativeEvent.contentOffset.y > photoH - PHOTO_LAP - insets.top - 56) : undefined}
+          onTouchStart={() => { turning.current = onPhotos.current && shots.length > 1; onPhotos.current = false; }}
           scrollEventThrottle={32}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
         >
-          {photo && <MealPhotos uris={shots} height={photoH} onBroken={(uri) => setGone((g) => [...g, uri])} onTouch={() => { turning.current = shots.length > 1; }} />}
-          <View style={photo && [s.body, s.photoSheet]} onTouchStart={() => { turning.current = false; }}>
+          {photo && <MealPhotos uris={shots} height={photoH} onBroken={(uri) => setGone((g) => [...g, uri])} onTouch={() => { onPhotos.current = true; }} />}
+          <View style={photo && [s.body, s.photoSheet]}>
           {photo && (
             <>
               <View style={s.nameTitle}>
@@ -434,7 +437,7 @@ export function MealResultScreen(props: Props) {
                   value={name}
                   onChangeText={onName}
                   placeholder={mealGist(items)}
-                  placeholderTextColor={C.foreground}
+                  placeholderTextColor={C.textSecondary}
                   editable={!busy && canName(items)}
                   maxLength={NAME_MAX}
                   multiline

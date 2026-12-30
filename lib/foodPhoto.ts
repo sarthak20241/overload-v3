@@ -325,6 +325,33 @@ export function cardPhotos(before: readonly string[] | undefined, added: readonl
   return [...new Set([...(before ?? []), ...added.filter(Boolean)])].slice(-CARD_PHOTOS_MAX);
 }
 
+/** The photo files behind the food box. They stay on the phone while a card
+ *  needs them, and `afterMs` longer, because Undo brings the card back. The
+ *  wait is not tied to a screen, so a screen that closes cannot stop it. */
+export function photoKeeper(discard: (uris: string[]) => void, afterMs: number) {
+  const files = new Set<string>();
+  let held = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stop = () => { if (timer) clearTimeout(timer); timer = null; };
+  const clear = () => {
+    stop();
+    if (held || !files.size) return;
+    const uris = [...files];
+    files.clear();
+    discard(uris);
+  };
+  const wait = () => { if (!held && !timer && files.size) timer = setTimeout(clear, afterMs); };
+  return {
+    add(uris: readonly string[]) { for (const uri of uris) files.add(uri); wait(); },
+    /** Something on screen needs them. */
+    hold() { held = true; stop(); },
+    /** Nothing does any more. */
+    release() { held = false; wait(); },
+    /** The app or the screen goes away: delete now, unless a card holds them. */
+    flush: clear,
+  };
+}
+
 // ── A photo meal is never auto-logged ───────────────────────────────────────
 //
 // A photo's portions are a read the user checks first, so "Just log it" never

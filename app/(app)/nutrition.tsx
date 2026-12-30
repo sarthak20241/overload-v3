@@ -30,7 +30,7 @@ import { HeroWash } from '@/components/ui/HeroWash';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
 import * as Application from 'expo-application';
-import { answersPhotoMeal, cardPhotos, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
+import { answersPhotoMeal, cardPhotos, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, photoKeeper, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { noteFoodLogged } from '@/lib/pushRegistration';
 import { announceReady } from '@/lib/readyNotice';
@@ -2140,19 +2140,25 @@ export default function NutritionScreen() {
     haptics.success();
     const name = nameToSave(review);
     let named: Promise<{ id?: string; error?: string }> | undefined;
+    let undone = false;
     if (name) {
       const items = review.meal.items;
       named = createSavedMeal(supabase, { name, kind: 'meal', servings: 1, serving_label: null, items })
         .catch(() => ({ error: 'failed' }));
       void named.then((r) => {
-        if (r.error) toastRef.current.error('The food is in your diary, but I could not save the name.');
-        else track('saved_meal_saved', { mode: 'create', source: 'parse_card', item_count: items.length, kcal: Math.round(items.reduce((t, it) => t + it.kcal, 0)), photo: !!review.photos?.length });
+        if (r.error) {
+          // After Undo the food is out again, so there is nothing to report.
+          if (!undone) toastRef.current.error('The food is in your diary, but I could not save the name.');
+          return;
+        }
+        setNameMealCloses(0);
+        track('saved_meal_saved', { mode: 'create', source: 'parse_card', item_count: items.length, kcal: Math.round(items.reduce((t, it) => t + it.kcal, 0)), photo: !!review.photos?.length });
       });
     }
     toastRef.current.show({
       type: 'success',
       text: name ? `Added to ${destination}. ${sayNextTime(name)}` : `Added to ${destination}`,
-      action: { label: 'Undo', onPress: () => { void onUndoAdd(ref, review, named); } },
+      action: { label: 'Undo', onPress: () => { undone = true; void onUndoAdd(ref, review, named); } },
       durationMs: UNDO_MS,
     });
   }, [flow, supabase, viewDate, viewIso, isToday, onUndoAdd]);
@@ -2381,22 +2387,22 @@ export default function NutritionScreen() {
         : f));
       return;
     }
-    for (const i of p.images) photoFilesRef.current.add(i.uri);
+    photoFiles.add(p.images.map((i) => i.uri));
     void runParse(p.note, undefined, { mealHint: p.meal, day: p.day }, { images: p.images });
   }, [supabase, isSignedIn, parseInFlight, runParse, photoFlag]));
   // The photo files stay while a card shows them, and a moment longer: Undo
   // brings the card back. A card back from a restart names its own files.
-  const photoFilesRef = useRef(new Set<string>());
+  const [photoFiles] = useState(() => photoKeeper((uris) => discardShots(uris.map((uri) => ({ uri }))), UNDO_MS + 2000));
   useEffect(() => {
-    const files = photoFilesRef.current;
-    if (flow.status === 'review') for (const uri of flow.photos ?? []) files.add(uri);
-    if (flow.status !== 'idle' || !files.size) return;
-    const t = setTimeout(() => {
-      discardShots([...files].map((uri) => ({ uri })));
-      files.clear();
-    }, UNDO_MS + 2000);
-    return () => clearTimeout(t);
-  }, [flow]);
+    if (flow.status === 'review') photoFiles.add(flow.photos ?? []);
+    if (flow.status === 'idle') photoFiles.release();
+    else photoFiles.hold();
+  }, [flow, photoFiles]);
+  // The app can be closed from the background, so the wait ends there.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => { if (next === 'background') photoFiles.flush(); });
+    return () => { sub.remove(); photoFiles.flush(); };
+  }, [photoFiles]);
   const showPhoto = photoButtonShows({
     flag: photoFlag,
     os: Platform.OS,

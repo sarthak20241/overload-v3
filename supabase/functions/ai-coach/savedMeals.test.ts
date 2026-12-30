@@ -54,6 +54,11 @@ Deno.test("a reference matches only the exact saved name, case forgiven", () => 
   assertEquals(findSavedMeal("", [OATS]), null);
 });
 
+Deno.test("find: two meals with one name, the newest is meant (the list is newest first)", () => {
+  const newer = { ...OATS, id: "sm-oats-new", kcal: 500 };
+  assertEquals(findSavedMeal(OATS.name, [newer, OATS])?.id, "sm-oats-new");
+});
+
 Deno.test("count: servings as given, a weight is one serving, capped at 10", () => {
   assertEquals(savedCount(2, "bowl"), 2);
   assertEquals(savedCount(200, "g"), 1);
