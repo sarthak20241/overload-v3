@@ -77,6 +77,7 @@ function colorsFor(C: Theme, key: MetricKey) {
     bar,
     under: mixHex(C.card, bar, 0.45),
     over: C.foreground,
+    overBase: mixHex(C.card, C.foreground, 0.4),
     line: C.textMuted,
     base: C.borderLight,
     label: C.textMuted,

@@ -4,8 +4,9 @@
  *
  *   - the goal is one dashed line with its number at the right end; it steps
  *     where the goal changed (a fuel day, a new phase);
- *   - one colour: full on a day that landed, faded on a day under. The part of
- *     a day that went over stands on top of the goal line in the text colour;
+ *   - the metric's colour, full, only on a day that landed; faded on a day
+ *     under. A day over is in the text colour: faded up to the goal line, full
+ *     above it, so the size of the miss still reads;
  *   - today, or this week, is an open bar: it is still going;
  *   - the y axis starts at zero, so a bar's height is the real amount.
  * The picked day is shown by the card, in its big number, not in a tooltip here.
@@ -34,6 +35,8 @@ export interface CalorieBarColors {
   /** The same colour, faded: a day under its goal. */
   under: string;
   over: string;
+  /** The over colour, faded: the part of a day over that is up to its goal. */
+  overBase: string;
   line: string;
   base: string;
   label: string;
@@ -119,7 +122,7 @@ export function CalorieBarChart({ bars, weekly, width, height, colors, label, ac
                 />
               ) : over ? (
                 <>
-                  <Rect x={x} y={goalY + 1} width={barW} height={foot - goalY - 1} fill={colors.bar} />
+                  <Rect x={x} y={goalY + 1} width={barW} height={foot - goalY - 1} fill={colors.overBase} />
                   <Path d={barPath(x, y, barW, Math.max(2, goalY - 1 - y))} fill={colors.over} />
                 </>
               ) : (
