@@ -87,3 +87,14 @@ Deno.test("a reply cut off by the time limit is no answer, not an old server", a
   } as unknown as Response);
   assertEquals(await tap(cut, fakeDb(SAVED), 25), { suggestion: null, error: null });
 });
+
+Deno.test("a 5xx after the save is a success; one that saved nothing, or a refusal, is not", async () => {
+  const failed = { suggestion: null, error: "Could not change it just now. Try again in a moment." };
+  const status = (code: number, body = "{}") => () => Promise.resolve(new Response(body, { status: code }));
+  assertEquals(await tap(status(504), fakeDb(SAVED), 5), { suggestion: null, error: null });
+  assertEquals(await tap(status(502), fakeDb(EMPTY), 5), failed);
+  // The server said no: its reason stands, and nothing is read.
+  const db = fakeDb(SAVED);
+  assertEquals(await tap(status(400, '{"error":"That day has passed."}'), db, 5), { suggestion: null, error: "That day has passed." });
+  assertEquals(db.reads, 0);
+});

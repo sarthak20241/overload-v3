@@ -201,6 +201,10 @@ export async function requestPlanChange(
     const body = await res.json().catch(() => null);
     if (!res.ok) {
       const reason = typeof body?.error === 'string' && res.status === 400 ? body.error : null;
+      // A 5xx can come from the gateway, or after the days were written: the same lost answer.
+      if (res.status >= 500 && !(await afterNoAnswer(supabase, clerkId, changes, false)).error) {
+        return { suggestion: null, error: null };
+      }
       return { suggestion: null, error: reason ?? 'Could not change it just now. Try again in a moment.' };
     }
     // The time ran out while the reply was still coming in: no answer either.
