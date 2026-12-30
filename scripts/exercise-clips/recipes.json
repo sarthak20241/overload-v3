@@ -5452,5 +5452,41 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "71207fe0-9380-495d-9adb-b0aa80997f95": {
+  "name": "Barbell Incline Shoulder Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-barbell-incline-shoulder-raise_calf-machine-shrug.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1b1cfe87-0f32-46c5-8303-2c15eb4a96a4": {
+  "name": "Calf-Machine Shoulder Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-barbell-incline-shoulder-raise_calf-machine-shrug.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "fd9196d1-684f-449b-b50a-b4a4ee81a32b": {
+  "name": "Dumbbell Incline Shoulder Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-dumbbell-incline-shoulder-raise_smith-reverse-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "48",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
