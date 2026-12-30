@@ -223,7 +223,10 @@ export function photoRefusal(
 
 // ── What the model returns ──────────────────────────────────────────────────
 
-export type PhotoKind = "plate" | "label" | "not_food" | "unclear";
+/** menu: food is listed, but not what was eaten (a menu, a price board, a
+ *  grocery bill, a recipe). order: a bill or an app's order of a meal. */
+export type PhotoKind = "plate" | "label" | "menu" | "order" | "not_food" | "unclear";
+const PHOTO_KINDS: PhotoKind[] = ["plate", "label", "menu", "order", "not_food", "unclear"];
 type Meal = "breakfast" | "lunch" | "dinner" | "snack";
 type Confidence = "high" | "medium" | "low";
 export type HiddenName = "oil" | "ghee" | "butter" | "dressing" | "sugar" | "cream" | "mayonnaise";
@@ -257,7 +260,9 @@ export interface PhotoItem {
   scale_cue: string | null;
   confidence: Confidence;
   hidden: { name: HiddenName; in_note: boolean }[];
-  /** Printed values. Only ever set on a label photo. */
+  /** A packaged product, also when it stands beside a plate of food. */
+  packed: boolean;
+  /** Printed values. Only ever set on a packaged product. */
   label: PhotoLabel | null;
 }
 
@@ -281,8 +286,8 @@ const obj = (properties: Record<string, unknown>) => ({
 export const PHOTO_READ_SCHEMA: Record<string, unknown> = obj({
   kind: {
     type: "string",
-    enum: ["plate", "label", "not_food", "unclear"],
-    description: "plate: prepared or served food or drink. label: a packaged product, from any side, with or without its nutrition table. not_food: nothing to log. unclear: too dark, blurred or cropped to read.",
+    enum: PHOTO_KINDS,
+    description: "plate: prepared or served food or drink, also with a package beside it. label: only packaged products, from any side, with or without a nutrition table. menu: food listed, but not what was eaten. order: a bill or an app's order of a meal. not_food: nothing to log. unclear: too dark, blurred or cropped to read.",
   },
   meal: nullable({ type: "string", enum: ["breakfast", "lunch", "dinner", "snack"], description: "Only when the note names the meal." }),
   items: {
@@ -309,6 +314,7 @@ export const PHOTO_READ_SCHEMA: Record<string, unknown> = obj({
           in_note: { type: "boolean", description: "True when the note names it, gives its amount, or says there was none." },
         }),
       },
+      packed: { type: "boolean", description: "True for a packaged product in the picture, false for prepared or served food and for a line of text." },
       label: nullable(obj({
         basis: { type: "string", enum: ["per_100g", "per_100ml", "per_serving"] },
         serving_g: nullable({ type: "number", description: "The printed serving weight in grams." }),
@@ -329,11 +335,13 @@ export const PHOTO_SYSTEM = `You read food photos for a calorie tracking app. A 
 The note is the truth. The person knows what they cooked and ate; the camera does not. When the note and the picture disagree, follow the note: its food names, its amounts, its cooking method, and what was or was not eaten ("ate half", "no rice", "left the bread"). Put every food the note names into items even when you cannot see it, and leave out anything the note says was not eaten. For each weight say where it came from: note, photo, or label.
 
 First decide what the picture is:
-- plate: prepared or served food or drink.
-- label: a packaged product, from any side. The nutrition table may be in the picture or not: the front of a pack is a label too, never unclear.
+- plate: prepared or served food or drink. It stays a plate when a package stands beside the food.
+- label: only packaged products, from any side. The nutrition table may be in the picture or not: the front of a pack is a label too, never unclear.
+- menu: text that lists food but does not say what the person ate: a restaurant menu, a price board, a grocery bill, a recipe.
+- order: text that says which dishes were bought as a meal: a restaurant bill, or a food app's order or cart.
 - not_food: nothing edible to log.
 - unclear: there may be food, but the picture is too dark, blurred or cropped to read.
-Two images show the same meal from a second angle, or a product and its label. Read them together and list each food once.
+Two images show the same meal from a second angle, or a product and its label. Read them together and list each food once. When one shows the food itself and the other a menu or a bill, it is a plate: the text gives the name, the food gives the amount.
 
 For a plate:
 - One item per distinct food. Name it the way a person would search a food database, specific enough to find the right entry ("grilled chicken breast", "dal tadka", "steamed basmati rice"). Sauces, chutneys, dressings and drinks are items too.
@@ -342,12 +350,20 @@ For a plate:
 - Confidence covers both what the food is and how much there is.
 - Hidden additions: food is often cooked or finished with fat or sugar the camera cannot see. For each item list what was likely added that its name does not already cover: oil, ghee or butter for fried, sauteed, tempered or curry-style dishes; butter or ghee on breads; dressing on salad; sugar in drinks; cream; mayonnaise. For each one say whether the note already covers it, meaning the note names it, gives its amount, or says there was none. List nothing for plainly boiled, steamed, raw or packaged food.
 
-For a label:
+For a label, and for each package beside a plate of food (set packed to true for these, and to false for everything else):
 - Copy the printed values exactly as printed. If you cannot read a value, leave it null and list it in unread. Never write 0 for a value you could not read; write 0 only where the label prints 0.
 - Give the basis the label prints (per 100 g, per 100 ml, or per serving) and the printed serving weight when there is one. Prefer the per 100 g column when both are printed.
 - The amount eaten comes from the note. If the note gives none, leave the weight null.
 - Name and brand as printed, with the flavour or variety: the app looks the product up by them when the numbers are missing.
 - When no nutrition table is in the picture, set label to null. Never fill in numbers you know from elsewhere.
+
+For a menu:
+- List only the dishes the note says they had. With no note, or a note that names none, leave items empty. Never list the whole menu.
+
+For an order:
+- One item per dish or drink, named as a person would search for it: spell out short forms, and leave out prices, codes, taxes, fees, tips and anything that is not food. When the note says which of them they had, list only those.
+- Give the printed count. Give a weight only when it is printed (grams_from label) or in the note; otherwise leave it null.
+- Give a brand only for a packaged product or a large chain that publishes its nutrition numbers, not for a local restaurant.
 
 If one thing you cannot tell would change the log a lot (paneer or tofu, regular or diet, how much of a shared dish was theirs) and the note does not answer it, ask one short question. Otherwise leave the question null.`;
 
@@ -454,13 +470,15 @@ export function parsePhotoRead(raw: unknown): PhotoRead | null {
   if (!raw || typeof raw !== "object") return null;
   const o = raw as Record<string, unknown>;
   const kind = o.kind;
-  if (kind !== "plate" && kind !== "label" && kind !== "not_food" && kind !== "unclear") return null;
+  if (!PHOTO_KINDS.includes(kind as PhotoKind)) return null;
   const meal = o.meal === "breakfast" || o.meal === "lunch" || o.meal === "dinner" || o.meal === "snack" ? o.meal : null;
   const items: PhotoItem[] = [];
   for (const r of Array.isArray(o.items) ? o.items.slice(0, MAX_ITEMS) : []) {
     const it = (r && typeof r === "object" ? r : {}) as Record<string, unknown>;
     const name = clean(it.name, 80);
     if (!name) continue;
+    const packed = kind === "label" || (kind === "plate" && it.packed === true);
+    const from = it.grams_from === "note" || it.grams_from === "label" ? it.grams_from : "photo";
     const count = posNum(it.count);
     const hidden: PhotoItem["hidden"] = [];
     for (const h of Array.isArray(it.hidden) ? it.hidden : []) {
@@ -472,21 +490,24 @@ export function parsePhotoRead(raw: unknown): PhotoRead | null {
     items.push({
       name,
       brand: clean(it.brand, 40) || null,
-      method: clean(it.method, 20).toLowerCase() || null,
+      // A cooking method "read" off a bill or a menu is a guess: the dish's name says it.
+      method: kind === "menu" || kind === "order" ? null : clean(it.method, 20).toLowerCase() || null,
       count: count !== null && count <= 60 ? r1(count) : null,
       unit: count !== null && count <= 60 ? clean(it.unit, 20).toLowerCase() || "piece" : null,
-      grams: readGrams(it.grams),
-      grams_from: it.grams_from === "note" || it.grams_from === "label" ? it.grams_from : "photo",
+      // Text shows no portion: a weight "seen" on a bill is a guess.
+      grams: from === "photo" && (kind === "menu" || kind === "order") ? null : readGrams(it.grams),
+      grams_from: from,
       scale_cue: clean(it.scale_cue, 40) || null,
       confidence: it.confidence === "high" || it.confidence === "medium" ? it.confidence : "low",
       hidden,
-      // Printed values exist only on a label photo. A plate never carries
+      packed,
+      // Printed values exist only on a package. Served food never carries
       // calories from the model, whatever it sent.
-      label: kind === "label" ? readLabel(it.label) : null,
+      label: packed ? readLabel(it.label) : null,
     });
   }
   const question = typeof o.question === "string" ? o.question.replace(/\s+/g, " ").trim().slice(0, 160) : "";
-  return { kind, meal, items: kind === "plate" || kind === "label" ? items : [], question: question || null };
+  return { kind: kind as PhotoKind, meal, items: kind === "not_food" || kind === "unclear" ? [] : items, question: question || null };
 }
 
 /** The note itself gives the numbers: calories, or two of protein, carbs and
@@ -888,6 +909,7 @@ function hiddenOf(read: PhotoRead, note: string): { assumed: AssumedFat[]; ask: 
   const assumed: AssumedFat[] = [];
   const ask: HiddenName[] = [];
   for (const it of read.items) {
+    if (it.packed) continue;
     for (const h of it.hidden) {
       if (h.in_note) continue;
       if (COOKING_FATS.has(h.name)) {
@@ -954,11 +976,11 @@ export interface PhotoProduct {
  *  note: the food agent looks these up. Plain food on a plate is not here. */
 function productsToLookUp(read: PhotoRead, note: string): PhotoProduct[] {
   const products = read.items
-    .filter((i) => (read.kind === "label" || !!i.brand) && (i.label?.kcal ?? null) === null)
+    .filter((i) => (i.packed || !!i.brand) && (i.label?.kcal ?? null) === null)
     .map((i) => ({ name: i.name, brand: i.brand }));
-  // Numbers in the note are for the one product. With more, only the agent can
-  // tell whose they are, so it gets them all.
-  return products.length === 1 && noteGivesNumbers(note) ? [] : products;
+  // Numbers in the note are for the one food in the photo. With more foods,
+  // only the agent can tell whose they are, so it gets every product.
+  return read.items.length === 1 && noteGivesNumbers(note) ? [] : products;
 }
 
 export interface PhotoText {
@@ -1029,7 +1051,7 @@ const capConfidence = (c: Confidence, max: Confidence): Confidence => {
 };
 
 type Target =
-  | { type: "item"; name: string; grams: number | null; item: PhotoItem; pack: boolean }
+  | { type: "item"; name: string; grams: number | null; item: PhotoItem; listed: boolean }
   | { type: "fat"; name: string; grams: number; fat: AssumedFat };
 
 function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confidence } {
@@ -1037,7 +1059,7 @@ function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confid
     return { text: `Assumed, not seen: ${t.fat.label} ${t.fat.name} for cooking. Remove it if there was none.`, max: "low" };
   }
   const it = t.item;
-  if (t.pack && (it.label?.kcal ?? null) === null) {
+  if (it.packed && (it.label?.kcal ?? null) === null) {
     // No panel went to the parse (panelOf), so the numbers are not the label's.
     // They are from the web, a food row, the person, or an estimate.
     const why = it.label ? "I could not read the label's numbers" : "The photo shows no nutrition numbers";
@@ -1058,6 +1080,11 @@ function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confid
   }
   // The user gave this weight. It is theirs, not an estimate.
   if (it.grams_from === "note") return { text: null, max: "high" };
+  if (t.listed) {
+    return it.grams
+      ? { text: "Weight as printed in your photo.", max: "medium" }
+      : { text: "Your photo names the dish, not its size. This is a usual serving.", max: "medium" };
+  }
   if (!it.grams) return { text: "I could not judge the amount from your photo. This is a usual serving.", max: "medium" };
   // The card's weight is the photo's read: say its range. A tier that landed
   // somewhere else keeps the plain line, so the numbers never disagree.
@@ -1085,7 +1112,7 @@ export function markPhotoLines<T extends PhotoLine>(lines: T[], read: PhotoRead,
       name: item.brand ? `${item.brand} ${item.name}` : item.name,
       grams: item.grams?.best ?? (assumesOneServing(item) ? item.label!.serving_g : null),
       item,
-      pack: read.kind === "label",
+      listed: read.kind === "menu" || read.kind === "order",
     })),
     ...assumed.map((fat): Target => ({ type: "fat", name: fat.name, grams: fat.grams, fat })),
   ];
@@ -1164,6 +1191,7 @@ export function photoDronaLine(base: string, read: PhotoRead, assumed: AssumedFa
   if (read.kind === "plate" && read.items.some((i) => i.grams_from === "photo")) {
     said.push("The portions are my read of your photo, so check them.");
   }
+  if (read.kind === "order") said.push("I took these from your order. Remove anything you did not eat.");
   const fats = assumed.map((a) => `${a.label} ${a.name}`);
   const fatSaid = fats.length
     ? `I assumed ${fats.join(" and ")}${assumed.length === 1 && assumed[0].for.length === 1 ? ` for the ${assumed[0].for[0]}` : ""}`
@@ -1179,8 +1207,27 @@ export function photoDronaLine(base: string, read: PhotoRead, assumed: AssumedFa
   return said.filter(Boolean).join(" ");
 }
 
-/** Why this photo is not a meal, in Drona's words, or null when it is one. */
-export function photoDecline(read: PhotoRead): string | null {
+/** A word by its sound, so "biriyani" is "biryani" and "daal" is "dal": the
+ *  first letter, then the consonants, with no doubles and no plural s. */
+const soundOf = (w: string) => {
+  const one = w.length > 3 ? w.replace(/s$/, "") : w;
+  return (one.slice(0, 1) + one.slice(1).replace(/[aeiouy]/g, "")).replace(/(.)\1+/g, "$1");
+};
+
+/** The model listed a menu's dishes, not the ones the note names: more dishes
+ *  than the note has words for, or none of them in the note. One match is
+ *  enough: the others may be spelled in a way this cannot see. */
+function menuNotFromNote(items: PhotoItem[], note: string): boolean {
+  const said = new Set([...words(note)].map(soundOf));
+  return items.length > words(note).size || !items.some((i) => [...words(i.name)].some((w) => said.has(soundOf(w))));
+}
+
+/** Why this photo is not a meal, in Drona's words, or null when it is one. A
+ *  menu is a meal only when the note says what they had from it. */
+export function photoDecline(read: PhotoRead, note = ""): string | null {
+  if ((read.kind === "menu" && (!note.trim() || menuNotFromNote(read.items, note))) || ((read.kind === "menu" || read.kind === "order") && read.items.length === 0)) {
+    return "That photo lists food, but I can't tell what you ate. Type what you had and I'll log it.";
+  }
   if (read.kind === "not_food") {
     return "I can't find food in that photo. Take it again with the whole plate in frame, or type what you ate.";
   }

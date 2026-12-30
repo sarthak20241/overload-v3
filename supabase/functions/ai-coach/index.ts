@@ -3917,7 +3917,7 @@ async function handleParseMealRequest(args: {
       trace.error_message = photoRes.error;
       return respond({ error: "photo_read_failed", message: "I could not read that photo. Try again, or type what you ate." }, 502);
     }
-    const said = photoDecline(photoRes.read);
+    const said = photoDecline(photoRes.read, photoReq.note);
     const made = said ? null : photoToText(photoRes.read, photoReq.note);
     if (said || !made?.text) {
       trace.status = "success";

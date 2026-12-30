@@ -20,6 +20,7 @@ import {
   parseFoodPhotoMode,
   parsePhotoRead,
   PHOTO_READ_SCHEMA,
+  PHOTO_SYSTEM,
   photoDecline,
   photoDronaLine,
   photoParseMode,
@@ -1146,7 +1147,7 @@ Deno.test("photo web: a Quick photo runs as Auto, so a packet in it is looked up
 Deno.test("a photo beside a card: only the new lines say they are from the photo", () => {
   const read = {
     kind: "plate", meal: null, question: null,
-    items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], label: null }],
+    items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], packed: false, label: null }],
   } as Parameters<typeof markNewPhotoLines>[2];
   const l = (food_name: string, grams: number, kcal: number) => ({ food_name, grams, kcal, assumption: null as string | null, confidence: "high" as "high" | "medium" | "low" });
   const [roti, banana] = markNewPhotoLines([l("Roti", 80, 225), l("Banana", 90, 80)], [{ food_name: "Roti", grams: 80, kcal: 225 }], read, []);
@@ -1162,7 +1163,7 @@ Deno.test("FOOD_PHOTO_ONE: on unless it says off", () => {
 Deno.test("a photo beside a card: a card line the agent renamed or changed is not from the photo", () => {
   const read = {
     kind: "plate", meal: null, question: null,
-    items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], label: null }],
+    items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], packed: false, label: null }],
   } as Parameters<typeof markNewPhotoLines>[2];
   const l = (food_name: string, grams: number, kcal: number) => ({ food_name, grams, kcal, assumption: null as string | null, confidence: "high" as "high" | "medium" | "low" });
   const before = [{ food_name: "Roti", grams: 80, kcal: 225 }];
@@ -1294,4 +1295,108 @@ Deno.test("unread label: a line with the person's own numbers does not claim our
   const [l] = markPhotoLines([line({ food_name: "RiteBite protein bar", grams: 25, source: "manual" })], parsePhotoRead(blankJson)!, []);
   assert(!l.assumption!.includes("food list"), l.assumption!);
   assertStringIncludes(l.assumption!, "you typed or logged before");
+});
+
+// ── a pack beside a plate ───────────────────────────────────────────────────
+
+Deno.test("plate and pack in one photo: the pack keeps its printed numbers, the plate food gets none", () => {
+  const rice = item({ name: "basmati rice", method: "steamed", packed: false, label: { basis: "per_100g", serving_g: null, kcal: 130, protein_g: 2, carb_g: 28, fat_g: 0, fiber_g: null, unread: [] } });
+  const read = plate([rice, labelItem({}, { packed: true })]);
+  assertEquals(read.items[0].label, null);
+  assertEquals(read.items[1].label!.kcal, 201);
+  const out = photoToText(read, "");
+  assertEquals(out.forParse.read, [
+    "RiteBite protein bar - 1 serving. Per serving (50 g): 201 kcal, 20 g protein, 18 g carbs, 6.5 g fat, 5 g fiber.",
+    "steamed basmati rice (~150 g)",
+  ]);
+  assertEquals(out.forParse.lookup, []);
+  const [bar, plain] = markPhotoLines([
+    line({ food_name: "RiteBite protein bar", grams: 50, source: "manual" }),
+    line({ food_name: "Basmati rice", grams: 150 }),
+  ], read, []);
+  assertStringIncludes(bar.assumption!, "Numbers from the label in your photo.");
+  assertStringIncludes(plain.assumption!, "Portion read from your photo");
+});
+
+Deno.test("plate and pack in one photo: a pack with no numbers is looked up, with or without a brand", () => {
+  const read = plate([item({ name: "dal", packed: false }), item({ name: "masala peanuts", grams: null, packed: true })]);
+  assertEquals(photoToText(read, "").forParse.lookup, [{ name: "masala peanuts", brand: null }]);
+});
+
+Deno.test("plate and pack in one photo: no cooking fat is assumed for the pack", () => {
+  const hidden = [{ name: "ghee", in_note: false }];
+  assertEquals(photoToText(plate([withGhee({ packed: true, hidden })]), "").assumed, []);
+  assertEquals(photoToText(plate([withGhee({ packed: false, hidden })]), "").assumed.length, 1);
+});
+
+// ── menus, bills and orders ─────────────────────────────────────────────────
+
+const listRead = (kind: string, items: unknown[]) => parsePhotoRead({ kind, meal: null, items, question: null })!;
+const dish = (name: string, over: Record<string, unknown> = {}) => item({ name, method: null, packed: false, ...over });
+
+Deno.test("menu: with no note nothing is logged, and the person is asked what they had", () => {
+  const read = listRead("menu", [dish("paneer tikka"), dish("dal makhani")]);
+  assertStringIncludes(photoDecline(read, "")!, "what you had");
+  assertStringIncludes(photoDecline(read, "  ")!, "what you had");
+  // A note, but none of the menu's dishes in it.
+  assertStringIncludes(photoDecline(listRead("menu", []), "yum")!, "what you had");
+});
+
+Deno.test("menu: the dish the note names is logged", () => {
+  const read = listRead("menu", [dish("paneer tikka")]);
+  assertEquals(photoDecline(read, "had the paneer tikka"), null);
+  assertEquals(photoToText(read, "had the paneer tikka").forParse.read, ["paneer tikka"]);
+});
+
+Deno.test("order: each dish is logged with its count, and never a weight guessed from the paper", () => {
+  const read = listRead("order", [
+    dish("butter naan", { count: 2, unit: "piece", method: "baked" }),
+    dish("chicken biryani", { grams: { low: 500, best: 500, high: 500 }, grams_from: "label" }),
+  ]);
+  assertEquals(photoDecline(read, ""), null);
+  const out = photoToText(read, "");
+  assertEquals(out.forParse.read, ["butter naan - 2 piece", "chicken biryani (~500 g)"]);
+  const [naan, biryani] = markPhotoLines([
+    line({ food_name: "Butter naan", grams: 180 }),
+    line({ food_name: "Chicken biryani", grams: 500 }),
+  ], read, []);
+  assertStringIncludes(naan.assumption!, "usual serving");
+  assertEquals(naan.confidence, "medium");
+  assert(!/Portion read/.test(biryani.assumption ?? ""), biryani.assumption ?? "");
+  assertStringIncludes(photoDronaLine("That is 900 kcal.", read, [], []), "Remove anything you did not eat.");
+});
+
+Deno.test("order: an order with no dish on it says so, and does not blame the light", () => {
+  assertStringIncludes(photoDecline(listRead("order", []), "")!, "what you had");
+});
+
+Deno.test("prompt: every kind the form allows is explained", () => {
+  const kinds = (PHOTO_READ_SCHEMA as any).properties.kind.enum as string[];
+  for (const k of kinds) assertStringIncludes(PHOTO_SYSTEM, `\n- ${k}: `);
+  assertEquals(kinds.length, 6);
+});
+
+Deno.test("menu: a whole menu is never logged on a note that names no dish", () => {
+  const all = ["paneer tikka", "dal makhani", "chicken biryani", "butter naan", "masala dosa"];
+  for (const note of ["yum", "lunch", "this was my lunch today with friends", "had the masala dosa"]) {
+    assertStringIncludes(photoDecline(listRead("menu", all.map((n) => dish(n))), note)!, "what you had", note);
+  }
+  // What the note does name is logged, also when they spell it their own way.
+  assertEquals(photoDecline(listRead("menu", [dish("masala dosa"), dish("sweet lassi")]), "dosa and lassi"), null);
+  assertEquals(photoDecline(listRead("menu", [dish("chicken biryani")]), "had the biriyani"), null);
+});
+
+Deno.test("menu: dishes are matched to the note by sound, one dish or many", () => {
+  const says = (note: string, ...names: string[]) => photoDecline(listRead("menu", names.map((n) => dish(n))), note);
+  assertEquals(says("had biriyani and daal", "chicken biryani", "dal makhani"), null);
+  assertEquals(says("2 rotis, panir", "roti", "paneer tikka"), null);
+  assertEquals(says("naans", "butter naan"), null);
+  for (const note of ["yum", "lunch", "so good"]) assertStringIncludes(says(note, "paneer tikka")!, "what you had", note);
+});
+
+Deno.test("a pack beside a plate is still looked up when the note's number is for the other food", () => {
+  const read = plate([item({ name: "dal", packed: false }), item({ name: "masala peanuts", grams: null, packed: true })]);
+  assertEquals(photoToText(read, "the dal was 200 kcal").forParse.lookup, [{ name: "masala peanuts", brand: null }]);
+  // One product alone: the number is its own.
+  assertEquals(photoToText(plate([item({ name: "masala peanuts", packed: true })]), "200 kcal").forParse.lookup, []);
 });
