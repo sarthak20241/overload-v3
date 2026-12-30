@@ -241,6 +241,9 @@ export interface FoodOneDeps {
   hintMs?: number;
   /** The run's time limit, in place of FOOD_ONE_TOTAL_MS (tests). */
   totalMs?: number;
+  /** False leaves out the question about a row of another version, to see what
+   *  the model judges alone. scripts/food-one-eval/match.ts sets it, no app code. */
+  versionCheck?: boolean;
   log?(msg: string): void;
 }
 
@@ -942,8 +945,6 @@ function notPhrases(text: string): string[] {
   return [...text.matchAll(/\b(?:not|isn['’]?t|wasn['’]?t|instead of)\s+(?!(?:only|just|sure|too|so|much|many|enough|yet|really|bad)\b)([^,.;!?\n]{2,60})/gi)]
     .map((m) => m[1].split(/\b(?:but|it was|it['’]?s|its|was|i had|i ate)\b/i)[0]);
 }
-const takenBack = (text: string): string[] => notPhrases(text).flatMap((p) => [...words(p)].filter((w) => !STOP.has(w)));
-
 /**
  * The one card line that their words plainly take back, or null.
  *   "tuna, not salmon": the salmon's line, when one line and no more is a salmon.
@@ -965,16 +966,21 @@ export function takenBackLine(text: string, card: { food_name: string }[]): numb
 }
 
 /** What is wrong with these lines, in words the model can act on. Empty when
- *  nothing is. No check here changes a number, and none asks about the tool the
- *  model chose: that is its call, and a question costs a second one. */
+ *  nothing is. No check here changes a number. A question costs a second call, so
+ *  the tool the model chose is its own call, but for a food that is on the card
+ *  already: it caught real double entries. */
 export function checkLines(
   items: ParsedItem[],
   ctx: {
     text: string;
     pieces: { piece: string; found: boolean }[];
     checkPieces: boolean;
-    /** The card on screen. */
+    /** New lines for a card on screen, and the card: a food that is on it
+     *  already is named with its line id. */
+    added?: ParsedItem[];
     card?: ParsedItem[];
+    /** False: no question about the row's version (the eval only). */
+    versions?: boolean;
     /** The lines whose row (O, C, K, W) the model picked in this turn. */
     picked?: Set<ParsedItem>;
     /** The lines with numbers of theirs in `typed`. */
@@ -988,10 +994,13 @@ export function checkLines(
   },
 ): string[] {
   const out: string[] = [];
-  // "Curry (not rajma)" as a food's name: their correction written down, not made.
-  for (const it of items) {
-    if (!/\bnot\b/i.test(it.food_name) || !takenBack(it.food_name).length) continue;
-    out.push(`"${it.food_name}" is not a food's name. Give the line the one food they say it was, from the words beside "not" in their message.`);
+  for (const it of ctx.added ?? []) {
+    const at = (ctx.card ?? []).findIndex((c) =>
+      memoryKey(c.food_name) === memoryKey(it.food_name) && (!c.meal_type || !it.meal_type || c.meal_type === it.meal_type)
+    );
+    if (at >= 0) {
+      out.push(`"${it.food_name}" is already on the card (L${at + 1}). To change that line use edit_line. Send it as a new line only if they had it a second time.`);
+    }
   }
   for (const it of items) {
     // Rows the app copied (a saved meal, a diary line) are the person's own.
@@ -1016,7 +1025,7 @@ export function checkLines(
     }
     if (ctx.picked?.has(it) && it.food_id && it.origin !== "user_typed") {
       const said = it.said_name ?? it.food_name;
-      const other = otherVersion({ said: ctx.text, name: said, row: it.food_name, brand: it.brand });
+      const other = ctx.versions === false ? null : otherVersion({ said: ctx.text, name: said, row: it.food_name, brand: it.brand });
       if (other) {
         out.push(`They said "${flat(ctx.text).slice(0, 120)}", and the row is "${it.food_name}": ${other}. Is it the same product and the same version? If it is, send it the same. If not, take the right row, look it up if the mode allows, or estimate.`);
       }
@@ -1742,6 +1751,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const errors: string[] = [];
     let items: ParsedItem[];
     let touched: ParsedItem[] = [];
+    /** Lines this turn adds beside a card on screen. */
+    let addedToCard: ParsedItem[] = [];
     let corrects = false;
     /** Lines whose numbers came from a row the model picked now. */
     const picked = new Set<ParsedItem>();
@@ -1874,6 +1885,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         }
       }
       touched.push(...added);
+      addedToCard = added;
       items = [...next.filter((x): x is ParsedItem => x !== null), ...added, ...staged];
     } else if (by("log_meal").length || by("add_lines").length) {
       const built: ParsedItem[] = [];
@@ -1901,6 +1913,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         items = card.map((c, i) => (i === at ? built[0] : c));
         steps.push({ iter: turns.length, tool: "one_check", result: { put_on_line: `L${at + 1}`, was: card[at].food_name } });
       } else {
+        if (cardOpen) addedToCard = built;
         items = [...card, ...built, ...staged];
       }
     } else if (staged.length) {
@@ -1955,7 +1968,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       }
     }
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, card, picked, typed, all: items, said: saidOn,
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, versions: deps.versionCheck, picked, typed, all: items, said: saidOn,
         // Numbers from the diary or the coach are not this card's.
         ...(stats.tools.some((t) => ABOUT_MORE.has(t)) ? {} : { say }),
       });

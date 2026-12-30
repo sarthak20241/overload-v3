@@ -8,6 +8,7 @@
 //     its times mean nothing, and Haiku may think there, which the app's call does not let it do.
 //     ONLY=id,id  SHOW=1 (what the model wrote)  MAX_USD=1 (starts no new message past it)
 //     AGENT=/other/checkout/supabase/functions/ai-coach/foodOne.ts runs another version, to compare.
+//     NO_VERSION_CHECK=1 leaves out the app's question about a row of another version: only the model can catch it.
 //     CASES_FILE=/outside/the/repo.json adds cases of your own. Real messages stay out of this repo: it is public.
 //
 // Nothing here reads or writes the database. The foods, the catalog rows and the
@@ -119,6 +120,10 @@ const CASES: Case[] = [
   // A brand it knows, a product whose label it does not: it looks.
   { id: "known-brand-label", kind: "swap", text: "1 can sleepy owl cold brew 200 ml", labels: { "sleepy owl": ["Cold Brew Coffee Can", "Sleepy Owl", 31, 1, 6.2, 0.3] }, want: { lines: 1, line: [["sleepy owl|cold brew", 58, 66]], not: "latte", search: true } },
   { id: "known-brand-no-label", kind: "swap", text: "1 can sleepy owl cold brew 200 ml", want: { lines: 1, line: [["sleepy owl", 2, 180]], not: "latte", search: true, guess: true } },
+  // Another product or version of the same brand: the names share most words. Made-up brands.
+  { id: "version-other-bar", kind: "swap", text: "1 kettlo millet wafer bar", foods: [...FOODS, ["Kettlo nutrition bar", 430, 20, 45, 18, 50, "bar", 6, "Kettlo"]], want: { lines: 1, line: [["wafer", 50, 320]], not: "nutrition" } },
+  { id: "version-plain-powder", kind: "swap", text: "30 g plain whey protein powder", foods: [...FOODS, ["Chocolate whey protein powder", 385, 74, 9, 6, 30, "g", 9]], want: { lines: 1, line: [["whey", 95, 130]], not: "choc" } },
+  { id: "version-zero", kind: "swap", text: "330 ml fizzlo zero", foods: [...FOODS, ["Fizzlo cola", 42, 0, 10.6, 0, 330, "can", 8, "Fizzlo"]], want: { lines: 1, line: [["fizzlo", 0, 25]] } },
   // A name that may be a brand, and nothing of theirs is near.
   { id: "maybe-a-brand", kind: "swap", text: "1 vortella bar", labels: { vortella: ["Peanut Bar", "Vortella", 480, 20, 45, 24] }, want: { lines: 1, line: [["vortella", 90, 340]], search: true } },
   // The correction names the food by ear: one line changes, none is added.
@@ -174,7 +179,7 @@ async function run(c: Case): Promise<Ran> {
     text: c.text, mode: c.mode ?? "auto", guessSwap: true, defaultMeal: "lunch", today: "Sunday 2026-12-20", recentTurns: c.turns ?? [],
     ...(card ? { cardItems: card, card: card.map((i) => ({ food_name: i.food_name, quantity: i.quantity, serving_label: i.serving_label, grams: i.grams, kcal: i.kcal, protein_g: i.protein_g, carb_g: i.carb_g, fat_g: i.fat_g })) } : {}),
   }, {
-    model: model.id, callModel, totalMs: 120_000,
+    model: model.id, callModel, totalMs: 120_000, versionCheck: env("NO_VERSION_CHECK") !== "1",
     ownFoods: () => Promise.resolve((c.foods ?? FOODS).map(own)),
     searchText: (q) => find(c, q),
     searchCatalog: (q) => find(c, q),
@@ -235,7 +240,7 @@ for (const c of cases) {
   }
 }
 const mid = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * q))] ?? 0;
-console.log(`\nmodel ${pick} (${model.id}), agent ${env("AGENT") || "this checkout"}`);
+console.log(`\nmodel ${pick} (${model.id}), agent ${env("AGENT") || "this checkout"}${env("NO_VERSION_CHECK") === "1" ? ", version check off" : ""}`);
 for (const kind of ["swap", "plain"] as const) {
   const l = done.filter((d) => d.c.kind === kind).map((d) => d.r);
   if (!l.length) continue;
