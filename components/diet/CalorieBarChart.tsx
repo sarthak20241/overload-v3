@@ -12,9 +12,12 @@
  * The picked day is shown by the card, in its big number, not in a tooltip here.
  */
 import { View, Text, StyleSheet } from 'react-native';
+import Animated from 'react-native-reanimated';
 import Svg, { G, Rect, Path } from 'react-native-svg';
-import { FontWeight } from '@/constants/theme';
+import { FontWeight, colorWithAlpha } from '@/constants/theme';
 import { ChartTouch } from '@/components/ui/ChartParts';
+import { usePulse } from '@/components/diet/DayLoading';
+import { useTheme } from '@/hooks/useTheme';
 import { labelEvery, type CalorieBar } from '@/lib/calorieBars';
 
 const LABEL_H = 20;
@@ -45,6 +48,8 @@ export interface CalorieBarColors {
 
 const dateOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 
+const barWidth = (colW: number) => Math.max(4, Math.min(22, colW * 0.62));
+
 /** A bar with round top corners and a flat foot. */
 function barPath(x: number, y: number, w: number, h: number): string {
   const r = Math.min(4, w / 2, h);
@@ -72,7 +77,7 @@ export function CalorieBarChart({ bars, weekly, width, height, colors, label, ac
   const top = Math.max(...bars.map((b) => Math.max(b.kcal, b.goal)), 1) * 1.05;
   const yFor = (v: number) => foot - (v / top) * plotH;
   const colW = plotW / bars.length;
-  const barW = Math.max(4, Math.min(22, colW * 0.62));
+  const barW = barWidth(colW);
 
   // The goal as one stepped line. Days with nothing logged keep it whole.
   let goalPath = '';
@@ -171,6 +176,40 @@ export function CalorieBarChart({ bars, weekly, width, height, colors, label, ac
           valueText={valueText}
         />
       )}
+    </View>
+  );
+}
+
+/** The one grey of everything that is still loading on the card. */
+export const loadingFill = (C: { foreground: string }) => colorWithAlpha(C.foreground, 0.16);
+
+/** Rises and dips a little, like days do, and is plainly not a reading: no goal, no labels, one grey. */
+const LOADING_SHAPE = [0.58, 0.72, 0.64, 0.8, 0.68, 0.52, 0.74];
+
+/**
+ * The chart before its days are read: as many bars as are coming, in the same
+ * places, on the same baseline, so the real ones land where these stood.
+ */
+export function CalorieBarsLoading({ count, width, height }: { count: number; width: number; height: number }) {
+  const { C } = useTheme();
+  const pulse = usePulse();
+  const fill = loadingFill(C);
+  const plotW = width - GUTTER;
+  const plotH = height - LABEL_H - TOP_PAD;
+  const foot = TOP_PAD + plotH;
+  const colW = plotW / count;
+  const barW = barWidth(colW);
+  return (
+    <View style={{ width, height }} accessible accessibilityLabel="Loading the chart">
+      <Animated.View style={[StyleSheet.absoluteFill, pulse]}>
+        <Svg width={width} height={height} pointerEvents="none">
+          {Array.from({ length: count }, (_, i) => {
+            const h = plotH * LOADING_SHAPE[i % LOADING_SHAPE.length];
+            return <Path key={i} d={barPath(colW * i + (colW - barW) / 2, foot - h, barW, h)} fill={fill} />;
+          })}
+        </Svg>
+      </Animated.View>
+      <View style={{ position: 'absolute', left: 0, top: foot, width: plotW, height: 1, backgroundColor: C.borderLight }} />
     </View>
   );
 }

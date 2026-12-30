@@ -265,7 +265,7 @@ deno test --allow-all lib/nameMeal.test.ts # naming a meal, so saying its name l
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
 deno test --allow-all lib/mealReady.test.ts   # AI food log: open the result or toast when it lands; a waiting meal survives a restart; - / + amounts
 deno test --allow-all lib/sampleCharts.test.ts # Analytics for a new user: faded example charts (components/ui/SampleChart) only after a finished read found nothing, never while loading or after a failed read
-deno test --allow-all lib/calorieBars.test.ts  # Analytics nutrition card: each day against its own goal ±10% (protein is a minimum, carbs and fat are not judged), the average against the goal over the same days; 3 months is one bar a week, from Monday
+deno test --allow-all lib/calorieBars.test.ts  # Analytics nutrition card: each day against its own goal ±10% (protein is a minimum, carbs and fat are not judged), the average against the goal over the same days; 3 months is one bar a week, from Monday; the 3 months are read once and every shorter period is cut from them (daysFrom), so a change of period never waits
 deno test --allow-all lib/foodOutbox.test.ts # logged food is in the diary at the tap (one normal row, no "saving" look); the write runs behind it with ids made on the phone, is tried again after no internet or a closed app, and never logs twice; a change of a logged line works the same way
 deno test --allow-all lib/pendingParse.test.ts  # food search "Log it with Drona": handed to Nutrition once, with its meal and day; the search box asks for the meal
 deno test --allow-all lib/foodBarCard.test.ts   # food box: a save card sits beside the meal card, never replaces it

@@ -145,6 +145,17 @@ export function daysIn({ start, end }: { start: Date; end: Date }): number {
   return Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
 }
 
+/**
+ * `n` days from `startIso` out of the days already read, or null when any of
+ * them is missing. The card reads its longest period once and cuts the others
+ * from it, so a change of period waits for nothing.
+ */
+export function daysFrom<T extends { dayIso: string }>(held: T[] | null | undefined, startIso: string, n: number): T[] | null {
+  if (!held) return null;
+  const at = held.findIndex((d) => d.dayIso === startIso);
+  return at >= 0 && at + n <= held.length ? held.slice(at, at + n) : null;
+}
+
 export interface WeekBar extends CalorieBar {
   /** Finished days with food logged. */
   logged: number;
