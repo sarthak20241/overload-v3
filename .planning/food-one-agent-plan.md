@@ -406,20 +406,23 @@ again, lines that are guesses (45% now).
   to a search). Each line now says, before its source: `said` (their words),
   `doubt` (none, kind, brand, word), `nearest` (the nearest row and what differs) and
   `same_food`. These come first because `tool_choice: any` leaves Haiku no
-  thinking. A row it calls another food is sent back. A search is for
+  thinking. A line on a row carries the model's own fact too. A search is for
   what has a label: a `brand` or `word` doubt with no lookup is handed back once,
   a general dish (`kind`) takes a catalog row that is that very dish, or is
   estimated, with no search. The catalog hints are also searched under the
   catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a doubt says so on the card.
   A saved food that IS the food still beats a catalog row. Eval: `match.ts`.
-  A row with an ingredient they did not say is handed back once.
+  `same_food` is yes, close or no. Only a yes row is used. When the model names a
+  row and says close or no, its own fact stands in, in the same call (`place`); with
+  no usable fact the row stays, marked unsure. The model alone judges what a food
+  has in it (owner, 2026-12-30): code has no list of ingredients.
   "Tuna, not salmon" sent as an added line: code puts the tuna on the salmon's
   line (`takenBackLine`), with no second call. Only when it is plain: one card
   line fits, one new food, no "also" or "and". Else the model's call
   stands as sent: no check asks about the tool it chose (owner, 2026-12-30), since
-  each question is a second call. `log_meal` stays in the tool list with a card
+  each question is a second call, but for a food that is on the card already. `log_meal` stays in the tool list with a card
   open: another list is another prompt cache. An
-  estimate beside their own close food carries it in `alternatives`, for a build
+  estimate with a saved food that the model calls close carries it in `alternatives`, for a build
   that says `guess_swap`: one tap on the card swaps it in.
 - **`ask_user` in the app.** A question can be served as a reply today. A
   better look (answer chips) would need an app change by OTA.
