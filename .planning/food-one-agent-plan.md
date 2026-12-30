@@ -412,5 +412,9 @@ again, lines that are guesses (45% now).
   estimated, with no search. The catalog hints are also searched under the
   catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a doubt says so on the card.
   A saved food that IS the food still beats a catalog row. Eval: `match.ts`.
+  Handed back once each: a row with an ingredient they did not say, and an added
+  line while the food they took back ("not salmon") stays on the card. An
+  estimate beside their own close food carries it in `alternatives`, for a build
+  that says `guess_swap`: one tap on the card swaps it in.
 - **`ask_user` in the app.** A question can be served as a reply today. A
   better look (answer chips) would need an app change by OTA.

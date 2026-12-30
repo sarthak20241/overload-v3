@@ -569,6 +569,9 @@ function replyDeclined(outcome: FoodBarOutcome, incoming: PendingFoodMeal | null
 const CLIENT_CAP_FOOD_CREATE = "food_create";
 /** The build draws the one-tap variant chip from `alternatives`. */
 const CLIENT_CAP_VARIANT_SWAP = "variant_swap";
+/** The build knows an estimate with their own close food beside it. An older
+ *  one would tag that estimate "your usual", so it gets no such choice. */
+const CLIENT_CAP_GUESS_SWAP = "guess_swap";
 /** The build opens one of Drona's change cards from a food box reply. */
 const CLIENT_CAP_COACH_CARDS = "coach_cards";
 
@@ -4453,6 +4456,7 @@ async function handleParseMealRequest(args: {
       parseDeps: (fb) => ({ ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }), ...photoLook }),
       web: oneMode.web,
       supportsCreate: o.supportsCreate,
+      guessSwap: Array.isArray(body?.supports) && (body.supports as unknown[]).includes(CLIENT_CAP_GUESS_SWAP),
       thread: threadP,
       ...(foodWarm ? { warm: foodWarm } : {}),
       app: { topics: APP_TOPICS, read: async (topic) => readAppTopic(await readCoachContext(), topic) },

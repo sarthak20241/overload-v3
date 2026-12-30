@@ -81,6 +81,8 @@ interface Want {
   not?: string;
   /** true: it must search the web. false: it must not search at all. */
   search?: boolean;
+  /** Their own food that the card offers in one tap beside the line, or none. */
+  swap?: string | false;
   /** The card must say that this is a guess. */
   guess?: boolean;
   /** One model call: a plain log must not get slower. */
@@ -98,9 +100,12 @@ const CASES: Case[] = [
   // Many slips: the food itself, not another of the same sort that they log.
   { id: "bad-typing", kind: "swap", text: "chicken 8 oz 2 slcies ciabtaa", want: { lines: 2, line: [["ciabatta", 120, 330]], not: "toast" } },
   // One main ingredient more than they said.
-  { id: "extra-ingredient", kind: "swap", text: "homestyle gobi sabji 100g and 1 roti", want: { lines: 2, line: [["gobi", 50, 160]], not: "matar" } },
+  { id: "extra-ingredient", kind: "swap", text: "homestyle gobi sabji 100g and 1 roti", want: { lines: 2, line: [["gobi", 50, 160]], not: "matar", swap: "Gobi matar sabji" } },
+  { id: "extra-ingredient-2", kind: "swap", text: "palak sabji 150 g", foods: [...FOODS, ["Aloo palak sabji", 88, 2.6, 10, 4.2, 150, "g", 6]], want: { lines: 1, line: [["palak", 60, 200]], not: "aloo", swap: "Aloo palak sabji" } },
+  // The same words, the same food: no question about it, one call.
+  { id: "same-ingredients", kind: "plain", text: "150 g gobi matar", want: { lines: 1, line: [["gobi", 130, 146]], oneCall: true } },
   // A kind of food, and they log one of that kind.
-  { id: "only-a-kind", kind: "swap", text: "1 serving of fish rice", want: { line: [["fish", 90, 560]], not: "salmon", search: false } },
+  { id: "only-a-kind", kind: "swap", text: "1 serving of fish rice", want: { line: [["fish", 90, 560]], not: "salmon", search: false, swap: false } },
   // When to search. A general dish: never, there is no label to find.
   { id: "general-dish", kind: "swap", text: "1 plate sabzi rice", want: { line: [["sabzi|sabji|veg", 90, 620]], not: "gobi|matar", search: false } },
   { id: "general-dish-2", kind: "swap", text: "1 bowl homemade mixed veg soup", foods: [...FOODS, ["Tomato soup", 45, 1, 7, 1.4, 250, "bowl", 9]], want: { lines: 1, line: [["soup", 40, 260]], not: "tomato", search: false } },
@@ -116,6 +121,10 @@ const CASES: Case[] = [
   { id: "maybe-a-brand", kind: "swap", text: "1 vortella bar", labels: { vortella: ["Peanut Bar", "Vortella", 480, 20, 45, 24] }, want: { lines: 1, line: [["vortella", 90, 340]], search: true } },
   // The correction names the food by ear: one line changes, none is added.
   { id: "correction-by-ear", kind: "swap", text: "tunna stake \nNot salmon", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "1 serving of fish rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon" } },
+  { id: "correction-no-not", kind: "swap", text: "actually it was tuna", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], turns: [{ role: "user", text: "fish and rice" }, { role: "drona", text: "Solid, keep stacking." }], want: { lines: 2, line: [["tuna", 120, 320], ["rice", 238, 242]], not: "salmon" } },
+  { id: "also-had", kind: "plain", text: "also had 1 roti", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], want: { lines: 3, line: [["roti", 60, 130], ["salmon", 308, 310]], oneCall: true } },
+  // "Not" about something else, or a food added beside the card: the card stays.
+  { id: "added-not-corrected", kind: "plain", text: "also 1 roti, not a big one", card: [item("Salmon, grilled", 150, 309), item("Cooked rice", 180, 240)], want: { lines: 3, line: [["roti", 60, 130], ["salmon", 308, 310]], oneCall: true } },
   // Plain logs: right, and in one call.
   { id: "typo-of-own", kind: "plain", text: "2 lattee", want: { lines: 1, line: [["latte", 160, 176]], oneCall: true } },
   // The same food is in both lists with other numbers: the saved one wins, they have checked it.
@@ -157,7 +166,7 @@ async function run(c: Case): Promise<Ran> {
   let searches = 0;
   const card = c.card ?? null;
   const out: FoodOneOutcome = await runFoodOne({
-    text: c.text, mode: c.mode ?? "auto", defaultMeal: "lunch", today: "Sunday 2026-12-20", recentTurns: c.turns ?? [],
+    text: c.text, mode: c.mode ?? "auto", guessSwap: true, defaultMeal: "lunch", today: "Sunday 2026-12-20", recentTurns: c.turns ?? [],
     ...(card ? { cardItems: card, card: card.map((i) => ({ food_name: i.food_name, quantity: i.quantity, serving_label: i.serving_label, grams: i.grams, kcal: i.kcal, protein_g: i.protein_g, carb_g: i.carb_g, fat_g: i.fat_g })) } : {}),
   }, {
     model: model.id, callModel, totalMs: 120_000,
@@ -188,6 +197,8 @@ async function run(c: Case): Promise<Ran> {
     }),
     ...(w.search === true && !searches ? ["did not search the web"] : []),
     ...(w.search === false && looked ? ["searched"] : []),
+    ...(w.swap && !items.some((i) => i.alternatives?.some((a) => a.food_name === w.swap)) ? [`no swap to ${w.swap}`] : []),
+    ...(w.swap === false && items.some((i) => i.alternatives?.length) ? ["offers a swap"] : []),
     ...(w.guess && !items.some((i) => /guess|estimate|could not|not sure|no label/i.test(i.assumption ?? "")) ? ["the card does not say that it is a guess"] : []),
     ...(w.oneCall && out.stats.calls > 1 ? [`${out.stats.calls} calls, want 1`] : []),
   ];

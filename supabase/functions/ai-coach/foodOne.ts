@@ -31,7 +31,7 @@
 import { ASK_COACH, ASK_COACH_AGENT_TOOL, ASK_COACH_RULE, COACH_FAILED_REPLY, type FoodBarCoach } from "./askCoach.ts";
 import { summarize } from "./foodBarTrace.ts";
 import type { CardLine } from "./foodContext.ts";
-import { alike, otherVersion } from "./foodVersion.ts";
+import { addedIngredients, alike, closeVersion, otherVersion } from "./foodVersion.ts";
 import { originOf } from "../_shared/foodOrigin.ts";
 import {
   type AgentTurn,
@@ -68,8 +68,10 @@ import {
   implausibleLine,
   type LabelFound,
   type MealType,
+  memoryAlternatives,
   memoryQuickItem,
   type ParsedItem,
+  type ParsedSwap,
   type ParseMealResult,
   type ParseStep,
   type ParseTier,
@@ -197,6 +199,9 @@ export interface FoodOneInput {
    *  the person's own note. `text` is the same two parts as one text. */
   photo?: { note: string; read: string[]; lookup?: { name: string; brand: string | null }[] } | null;
   timeZone?: string | null;
+  /** The app build can show an estimate with their own close food beside it,
+   *  one tap away (index.ts CLIENT_CAP_GUESS_SWAP). */
+  guessSwap?: boolean;
 }
 
 export interface FoodOneDeps {
@@ -320,11 +325,12 @@ const CATALOG_WORD: Record<string, string> = {
 
 /** The same dish under the catalog's words, or null. "rice" is "chawal" only as
  *  the end of a dish ("rajma rice"): plain rice has its own rows. */
+const RICE_KIND = /^(?:brown|white|red|black|wild|plain|steamed|boiled|cooked|fried|basmati|sona|sticky)$/;
 export function otherName(piece: string): string | null {
   const w = piece.split(" ");
   const swapped = w.map((x) => CATALOG_WORD[x] ?? x).join(" ");
   if (swapped !== piece) return swapped;
-  return w.length === 2 && w[1] === "rice" ? `${w[0]} chawal` : null;
+  return w.length === 2 && w[1] === "rice" && !RICE_KIND.test(w[0]) ? `${w[0]} chawal` : null;
 }
 
 /** A row the model can name by id, and code can copy numbers from. */
@@ -511,7 +517,8 @@ export async function buildContext(
     found.push({ piece, found: rows.length > 0 });
     if (!rows.length) return;
     hintRows += rows.length;
-    hintLines.push(`for "${piece}":\n` + rows.map((r) => `  ${catalogLine(refs.catalog(r), r)}`).join("\n"));
+    // Said as a fact, or the row looks like one kind of the dish.
+    hintLines.push(`for "${piece}"${more.length ? ` (the catalog writes it "${others[i]}")` : ""}:\n` + rows.map((r) => `  ${catalogLine(refs.catalog(r), r)}`).join("\n"));
   });
   if (hintLines.length) {
     blocks.push(
@@ -691,6 +698,15 @@ function againstItself(line: FactLine): boolean {
   if (line.same_food !== false || !ROW_SOURCES.has(line.source)) return false;
   const judged = line.nearest?.toUpperCase().match(/\b[OCKWM]\d+\b/)?.[0];
   return !judged || judged === line.ref?.replace(/^\[|\]$/g, "").toUpperCase();
+}
+
+/** Their saved food as the one-tap choice beside an estimate, at the line's weight. */
+function swapFor(own: OwnFood, grams: number, timeZone?: string | null): ParsedSwap[] {
+  const { recall, memory } = own;
+  return memoryAlternatives([memory ?? {
+    key: recall.key, name: recall.name, brand: recall.brand, food_id: null, per100: { ...recall.per100, fiber_g: null }, serving: null,
+    source: "manual", level: "fast", times: recall.times, last_logged_at: recall.last_logged_at, origin: recall.origin,
+  } as MemoryFood], grams, timeZone);
 }
 
 interface BuildCtx {
@@ -904,6 +920,15 @@ function onLines(x: Said, lines: ParsedItem[], slack: number, per100 = false): b
   }) || (lines.length > 1 && near(lines.reduce((a, it) => a + (of(it) ?? 0), 0)));
 }
 
+/** They correct something, and they do not add to it. */
+const CORRECTS = /\b(?:i mean|i meant|i said|it was|that was|actually|wrong|instead)\b/i;
+const ADDS = /\b(?:also|too|another|more|plus|as well|and|with)\b/i;
+
+/** The words they take back: "tuna, not salmon" gives ["salmon"]. */
+function takenBack(text: string): string[] {
+  return [...text.matchAll(/\b(?:not|isn['’]?t|wasn['’]?t|instead of)\s+([^,.;!?\n]{2,60})/gi)].flatMap((m) => [...words(m[1])].filter((w) => !STOP.has(w)));
+}
+
 /** What is wrong with these lines, in words the model can act on. Empty when
  *  nothing is. No check here changes a number. */
 export function checkLines(
@@ -928,10 +953,14 @@ export function checkLines(
     say?: string;
     /** Their words that the model put on a line: "curd" on their "Dahi". */
     said?: string[];
+    /** The same, for each line that copies a row. */
+    saidOf?: Map<ParsedItem, string>;
   },
 ): string[] {
   const out: string[] = [];
-  for (const r of ctx.replaced ?? []) {
+  // "Actually it was tuna" is a change to a line: no need to ask if it is one.
+  const corrects = CORRECTS.test(ctx.text) && !ADDS.test(ctx.text);
+  for (const r of corrects ? [] : ctx.replaced ?? []) {
     out.push(`edit_line ${r.id} turns "${r.from}" into "${r.to}", so "${r.from}" leaves the card. If they had ${r.to} as well, leave ${r.id} alone and use add_lines. If ${r.id} really was ${r.to}, send the same again.`);
   }
   for (const it of ctx.added ?? []) {
@@ -941,6 +970,27 @@ export function checkLines(
     if (at >= 0) {
       out.push(`"${it.food_name}" is already on the card (L${at + 1}). To change that line use edit_line. Send it as a new line only if they had it a second time.`);
     }
+  }
+  // "Tuna, not salmon" sent as one more line: the salmon they took back stays.
+  if (ctx.added?.length) {
+    const back = takenBack(ctx.text);
+    (ctx.card ?? []).forEach((c, i) => {
+      if (!(ctx.all ?? []).includes(c) || ctx.added!.some((a) => memoryKey(a.food_name) === memoryKey(c.food_name))) return;
+      const w = [...words(c.food_name)].find((x) => !STOP.has(x) && back.some((y) => alike(x, y)));
+      if (w) {
+        out.push(`They wrote "${flat(ctx.text).slice(0, 120)}", and "${c.food_name}" (L${i + 1}) stays on the card beside ${ctx.added!.map((a) => `"${a.food_name}"`).join(", ")}. If the new food is what L${i + 1} really was, change that line with edit_line instead. If they had both, send the same again.`);
+      }
+    });
+    // The other ways to say it: "actually it was tuna", "I meant tuna".
+    if (!out.length && !back.length && corrects && (ctx.card ?? []).every((c) => (ctx.all ?? []).includes(c))) {
+      out.push(`They wrote "${flat(ctx.text).slice(0, 120)}", and you add ${ctx.added.map((a) => `"${a.food_name}"`).join(", ")} and leave every line of the card as it was. Is it more food, or what a line of the card really was? If it corrects a line, use edit_line on that line. If it is more food, send the same again.`);
+    }
+  }
+  // "Curry (not rajma)" as a food's name: their correction written down, not made.
+  for (const it of items) {
+    if (!/\bnot\b/i.test(it.food_name) || !takenBack(it.food_name).length) continue;
+    const beside = (ctx.added ?? []).map((a) => `"${a.food_name}"`).join(", ");
+    out.push(`"${it.food_name}" is not a food's name. Give the line the one food they say it was, from the words beside "not" in their message.${beside ? ` If ${beside} is that food, it belongs on this line (edit_line), and not on a new one.` : ""}`);
   }
   for (const it of items) {
     // Rows the app copied (a saved meal, a diary line) are the person's own.
@@ -969,6 +1019,11 @@ export function checkLines(
       if (other) {
         out.push(`They said "${flat(ctx.text).slice(0, 120)}", and the row is "${it.food_name}": ${other}. Is it the same product and the same version? If it is, send it the same. If not, take the right row, look it up if the mode allows, or estimate.`);
       }
+    }
+    const typedAs = ctx.saidOf?.get(it);
+    const extra = typedAs ? addedIngredients(typedAs, it.food_name) : [];
+    if (extra.length) {
+      out.push(`They typed "${typedAs}", and the row is "${it.food_name}": it has ${extra.join(" and ")}, and they did not say so. Did they eat that? If you cannot tell from their words, it is another dish: estimate the one they typed, under their own words. If it is the same food, send it the same.`);
     }
     // Pure fat is 9 kcal a gram. Over that, a fact per 100 g was most likely sent as per piece.
     if (it.grams > 0 && it.kcal > 9.5 * it.grams && it.kcal > 20 && it.origin !== "user_typed" && !ctx.typed?.has(it)) {
@@ -1418,6 +1473,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   const staged: ParsedItem[] = [];
   const warmCalls = new Map<string, number>();
   let warned = false;
+  /** Their own foods that went back for an ingredient they did not say, by the
+   *  words that food was picked for. */
+  const refusedOwn = new Map<string, OwnFood>();
   let photoAsked = false;
   let lookupAsked = false;
   /** Times a line came back because the model used a row it called another food. */
@@ -1701,6 +1759,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     /** Lines whose food the model could not tell, and never searched for. */
     const unsearched: FactLine[] = [];
     const saidOn: string[] = [];
+    const saidOf = new Map<ParsedItem, string>();
     /** The model's verdict holds the model: a row it called another food is not
      *  used. Twice at most, then the line is served and marked unsure. */
     const verdictOf = (line: FactLine): string | null =>
@@ -1711,7 +1770,8 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       if (againstItself(line)) {
         made.forEach((it) => {
           it.confidence = "low";
-          it.assumption = `A guess: this is the nearest food we have to "${(line.said ?? line.name).replace(/"/g, "")}".`;
+          const own = it.assumption ? ` ${it.assumption}` : "";
+          it.assumption = `A guess: this is the nearest food we have to "${(line.said ?? line.name).replace(/"/g, "")}".${own}`;
         });
       }
       // One food's words speak for one line: "curd and papad" on the curd must
@@ -1719,8 +1779,29 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       if (line.said && cutMessage(line.said).length <= 1) saidOn.push(line.said);
       // A brand's label is only online. A strange word may be in the catalog too.
       if ((line.doubt === "word" || (line.doubt === "brand" && deps.findLabel)) && line.source === "estimate" && !stats.lookups) unsearched.push(line);
+      // An estimate beside their own close food: the card offers that food in one
+      // tap. The model's verdict says no, and the words must be close as well.
+      if (input.guessSwap && line.source === "estimate" && line.doubt !== "word") {
+        const near = ctx.refs.get(line.nearest?.toUpperCase().match(/\bO\d+\b/)?.[0]);
+        const own = refusedOwn.get(memoryKey(line.said ?? line.name)) ?? (near?.kind === "own" ? near.own : null);
+        if (own && closeVersion(line.said ?? line.name, own.recall.name, line.doubt === "kind")) {
+          made.forEach((it) => {
+            it.alternatives = swapFor(own, it.grams, input.timeZone);
+            it.guess = true;
+          });
+        }
+      }
       if (line.typed) made.forEach((it) => typed.add(it));
-      if (line.source === "own_food" || line.source === "catalog" || line.source === "label") made.forEach((it) => picked.add(it));
+      if (line.source === "own_food" || line.source === "catalog" || line.source === "label") {
+        // A name they have confirmed for this food needs no question.
+        const ref = ctx.refs.get(line.ref);
+        const known = ref?.kind === "own" && (ref.own.recall.aliases ?? []).some((a) => memoryKey(a) === memoryKey(line.said ?? ""));
+        made.forEach((it) => {
+          picked.add(it);
+          if (line.said && line.source !== "label" && !known) saidOf.set(it, line.said);
+          if (saidOf.has(it) && ref?.kind === "own" && addedIngredients(line.said!, it.food_name).length) refusedOwn.set(memoryKey(line.said!), ref.own);
+        });
+      }
     };
 
     if (uses.some((x) => CARD_CHANGE.has(x.name)) && cardOpen) {
@@ -1885,7 +1966,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       }
     }
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, typed, all: items, said: saidOn,
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, typed, all: items, said: saidOn, saidOf,
         // Numbers from the diary or the coach are not this card's.
         ...(stats.tools.some((t) => ABOUT_MORE.has(t)) ? {} : { say }),
       });
