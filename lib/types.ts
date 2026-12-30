@@ -175,6 +175,8 @@ export interface ActiveSet {
   weight_kg_right?: number | null;
   /** 2 = a dumbbell in each hand; weight_kg is ONE of them. Absent = 1 (lib/sets). */
   weights_held?: number | null;
+  /** The workout clock when it was logged, for the total rest (lib/restTime). Not saved to the server. */
+  logged_at_seconds?: number | null;
 }
 
 export interface DashboardStats {

@@ -59,6 +59,13 @@ Deno.test('log: the set is saved on the phone, the rest runs, and the card and t
   assertEquals(Math.round((phone.restNote.atMs - Date.now()) / 1000), 90);
 });
 
+Deno.test('log: the set keeps the workout clock at the tap, for the total rest', async () => {
+  await start();
+  press('log', 9);
+  await runCardAlone();
+  assertEquals(Math.round(snap().exercises[0].sets[0].logged_at_seconds / 10), 60); // 600 s in
+});
+
 Deno.test('a double tap logs once: the second one is for a set that is no longer due', async () => {
   await start();
   press('log', 8);

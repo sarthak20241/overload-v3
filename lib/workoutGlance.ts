@@ -227,7 +227,7 @@ export function restOverNote(card: CardState): RestOverNote | null {
 export function logDueSet(
   s: GlanceSession,
   inputs: GlanceInputs,
-  opts?: { warmup?: boolean },
+  opts?: { warmup?: boolean; atSeconds?: number },
 ): { session: GlanceSession; set: ActiveSet; restSeconds: number | null } {
   const ex = s.exercises[s.currentIdx];
   const set: ActiveSet = {
@@ -244,6 +244,7 @@ export function logDueSet(
     rpe_right: null,
     weight_kg_right: null,
     weights_held: weightsHeld(ex.exercise),
+    logged_at_seconds: opts?.atSeconds ?? null,
   };
   const slot = ex.sets.findIndex((x) => !x.completed);
   const sets = slot === -1 ? [...ex.sets, set] : ex.sets.map((x, i) => (i === slot ? set : x));
