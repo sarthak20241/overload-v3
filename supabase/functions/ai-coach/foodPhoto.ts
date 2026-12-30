@@ -1207,10 +1207,17 @@ export function photoDronaLine(base: string, read: PhotoRead, assumed: AssumedFa
   return said.filter(Boolean).join(" ");
 }
 
+/** The model listed a menu's dishes, not the ones the note names: more dishes
+ *  than the note has words for, or several and none of them in the note. One
+ *  dish with no shared word is kept: people spell a dish their own way. */
+function menuNotFromNote(items: PhotoItem[], note: string): boolean {
+  return items.length > 1 && (items.length > words(note).size || !items.some((i) => overlap(i.name, note) > 0));
+}
+
 /** Why this photo is not a meal, in Drona's words, or null when it is one. A
  *  menu is a meal only when the note says what they had from it. */
 export function photoDecline(read: PhotoRead, note = ""): string | null {
-  if ((read.kind === "menu" && !note.trim()) || ((read.kind === "menu" || read.kind === "order") && read.items.length === 0)) {
+  if ((read.kind === "menu" && (!note.trim() || menuNotFromNote(read.items, note))) || ((read.kind === "menu" || read.kind === "order") && read.items.length === 0)) {
     return "That photo lists food, but I can't tell what you ate. Type what you had and I'll log it.";
   }
   if (read.kind === "not_food") {

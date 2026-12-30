@@ -1375,3 +1375,13 @@ Deno.test("prompt: every kind the form allows is explained", () => {
   for (const k of kinds) assertStringIncludes(PHOTO_SYSTEM, `\n- ${k}: `);
   assertEquals(kinds.length, 6);
 });
+
+Deno.test("menu: a whole menu is never logged on a note that names no dish", () => {
+  const all = ["paneer tikka", "dal makhani", "chicken biryani", "butter naan", "masala dosa"];
+  for (const note of ["yum", "lunch", "this was my lunch today with friends", "had the masala dosa"]) {
+    assertStringIncludes(photoDecline(listRead("menu", all.map((n) => dish(n))), note)!, "what you had", note);
+  }
+  // What the note does name is logged, also when they spell it their own way.
+  assertEquals(photoDecline(listRead("menu", [dish("masala dosa"), dish("sweet lassi")]), "dosa and lassi"), null);
+  assertEquals(photoDecline(listRead("menu", [dish("chicken biryani")]), "had the biriyani"), null);
+});
