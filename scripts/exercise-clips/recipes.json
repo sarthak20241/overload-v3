@@ -5188,5 +5188,149 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "77903505-4a2b-43b3-abc7-9f26800ad784": {
+  "name": "Standing Inner-Biceps Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-kickback-one-arm_inner-biceps-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "21",
+   "T1": "129",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8f0a81e9-adaf-4729-b3c0-ee21072ea581": {
+  "name": "Close-Grip Standing Barbell Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-close-grip-barbell-curl_one-arm-kb-overhead-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "56",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "bf52d44b-d46b-463a-9262-6371b2f6a4db": {
+  "name": "One-Arm Overhead Kettlebell Squats",
+  "style": "gen",
+  "src": "gen/pairs/p-close-grip-barbell-curl_one-arm-kb-overhead-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "51",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "25e019d5-326b-41bc-9f35-7106a1343cb4": {
+  "name": "Smith Machine One-Arm Upright Row",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-one-arm-upright-row_one-arm-kb-para-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "8c814565-64b2-439d-b820-637afb78973e": {
+  "name": "One-Arm Kettlebell Para Press",
+  "style": "gen",
+  "src": "gen/pairs/p-smith-one-arm-upright-row_one-arm-kb-para-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "48",
+   "T1": "81",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4a784b1a-37ae-4655-a141-b49d0338d99e": {
+  "name": "Oblique Crunches - On The Floor",
+  "style": "gen",
+  "src": "gen/pairs/p-oblique-crunch-floor_one-arm-curl-over-incline.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "54",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2654b73a-0d69-4f98-b3eb-1361f3aa8c64": {
+  "name": "Standing One-Arm Dumbbell Curl Over Incline Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-oblique-crunch-floor_one-arm-curl-over-incline.mp4",
+  "side": "R",
+  "env": {
+   "T0": "45",
+   "T1": "84",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "a3060592-75ea-4191-9e61-2cba48dc3b7d": {
+  "name": "Leverage Decline Chest Press",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-kickback-one-arm_leverage-decline-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "165",
+   "T1": "225",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "856ce0df-0859-41fa-90d4-94a221e20a47": {
+  "name": "Lying Machine Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-machine-squat_one-arm-side-deadlift.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "180",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e3ddcd71-a415-472e-ae22-7a8e25ae3651": {
+  "name": "One-Arm Side Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-machine-squat_one-arm-side-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "21",
+   "T1": "156",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "73f498b2-a474-4d0e-ae59-66bb71cd7dc9": {
+  "name": "See-Saw Press (Alternating Side Press)",
+  "style": "gen",
+  "src": "gen/pairs/p-see-saw-press_incline-straight-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "96",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "13967423-a314-4fee-ae01-998e38462e8f": {
+  "name": "Straight Raises on Incline Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-see-saw-press_incline-straight-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "60",
+   "T1": "105",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
