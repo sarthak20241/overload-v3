@@ -8,6 +8,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
 import { sendWithFreshTokenRetry } from '@/lib/authRetry';
+import { planIsSaved } from '@/lib/planSaved';
 
 export interface SavedSuggestion {
   day: string;
@@ -19,6 +20,12 @@ export interface SavedSuggestion {
 }
 
 const REQUEST_TIMEOUT_MS = 10_000;
+/** A plan card writes and then remakes today's pick: 3 to 4.5 s on the server alone, more on a slow phone network. */
+const PLAN_TIMEOUT_MS = 20_000;
+/** One read of the saved days, when the plan request lost its answer. */
+const PLAN_CHECK_TIMEOUT_MS = 6_000;
+/** The server can still be writing when the phone stops waiting. */
+const PLAN_CHECK_AGAIN_MS = 2_000;
 
 /** The device's IANA time zone, or null when the runtime cannot say. */
 export function deviceTimeZone(): string | null {
@@ -109,20 +116,74 @@ export interface PlanChangeRequest {
 }
 
 /**
+ * Do the card's days already hold what it asked for? Null = could not read
+ * them, so nobody knows.
+ */
+async function readPlanSaved(
+  supabase: SupabaseClient,
+  clerkId: string,
+  changes: PlanChangeRequest[],
+): Promise<boolean | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PLAN_CHECK_TIMEOUT_MS);
+  try {
+    const { data, error } = await supabase
+      .from('planned_days')
+      .select('day, kind, routine_id, workout')
+      .eq('user_id', clerkId)
+      .in('day', changes.map((c) => c.day))
+      .abortSignal(controller.signal);
+    return error ? null : planIsSaved(changes, data ?? []);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The request got no answer. That does not mean it failed: the server may have
+ * saved the days and only the reply was lost. So look before saying so.
+ */
+async function afterNoAnswer(
+  supabase: SupabaseClient,
+  clerkId: string | null | undefined,
+  changes: PlanChangeRequest[],
+  timedOut: boolean,
+): Promise<{ suggestion: null; error: string | null }> {
+  let saved = clerkId ? await readPlanSaved(supabase, clerkId, changes) : null;
+  if (clerkId && saved === false) {
+    await new Promise((resolve) => setTimeout(resolve, PLAN_CHECK_AGAIN_MS));
+    saved = await readPlanSaved(supabase, clerkId, changes);
+  }
+  if (saved) return { suggestion: null, error: null };
+  if (saved === false) return { suggestion: null, error: 'That did not save. Try again.' };
+  return {
+    suggestion: null,
+    error: timedOut
+      ? 'Your connection is slow, so this may not have saved. Tap again to be sure.'
+      : 'No connection. Try again when you are online.',
+  };
+}
+
+/**
  * Apply Drona's schedule card: the daily-suggestion function checks and saves
  * the planned days, then remakes today's pick and returns it. `error` is the
  * server's own reason (a day that passed, a routine that is gone), or a plain
  * one when the request never got an answer. A refused change saves nothing;
  * a failure after the check may have saved part of the card, and tapping again
- * is safe (each day is set to the same value). `suggestion` is null unless the
- * server saved today's new pick.
+ * is safe (each day is set to the same value). When no answer comes back, the
+ * saved days are read before anything is called a failure (afterNoAnswer).
+ * `suggestion` is null unless the server saved today's new pick and said so.
  */
 export async function requestPlanChange(
+  supabase: SupabaseClient,
+  clerkId: string | null | undefined,
   timeZone: string,
   changes: PlanChangeRequest[],
 ): Promise<{ suggestion: SavedSuggestion | null; error: string | null }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), PLAN_TIMEOUT_MS);
   try {
     const token = await getSupabaseAccessToken();
     if (!token) return { suggestion: null, error: 'Sign in to change your plan.' };
@@ -142,6 +203,8 @@ export async function requestPlanChange(
       const reason = typeof body?.error === 'string' && res.status === 400 ? body.error : null;
       return { suggestion: null, error: reason ?? 'Could not change it just now. Try again in a moment.' };
     }
+    // The time ran out while the reply was still coming in: no answer either.
+    if (controller.signal.aborted) return await afterNoAnswer(supabase, clerkId, changes, true);
     // A server from before mode "plan" reads the request as mode "app": it
     // answers 200 with today's pick and saves no plan. Only the plan reply
     // carries `planned`, so its absence is that server, not a success.
@@ -150,7 +213,7 @@ export async function requestPlanChange(
     }
     return { suggestion: body.saved === true ? asSaved(body.suggestion) : null, error: null };
   } catch {
-    return { suggestion: null, error: 'No connection. Try again when you are online.' };
+    return await afterNoAnswer(supabase, clerkId, changes, controller.signal.aborted);
   } finally {
     clearTimeout(timer);
   }

@@ -81,12 +81,12 @@ function missedSessions(d: Record<string, unknown>): Words {
   return {
     kind: 'talk',
     title: `${gap} days since your last session`,
-    body: `${seen} That happens. Want to pick up with today's session, or make this week lighter?`,
+    body: `${seen} That happens. Want to pick up with today's session, or a lighter version of it?`,
     quiet: seen,
     evidence: [{ label: 'Days since your last session', value: String(gap) }],
     payload: {
       action: 'talk',
-      prompt: `I have not trained for ${gap} days. Help me get going again this week: today's session, or a lighter week?`,
+      prompt: `I have not trained for ${gap} days. Help me get going again: today's session, or a lighter version of it?`,
     },
   };
 }

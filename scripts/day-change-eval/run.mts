@@ -158,6 +158,10 @@ interface Case {
   cards?: string[];
   /** Follow-through: the card's fields must also pass this (its value, not only its name). */
   check?: (input: Record<string, unknown>) => boolean;
+  /** The words sent with the card (or alone) must also pass this. */
+  checkReply?: (reply: string) => boolean;
+  /** The app draws choices blocks: Drona may offer options to tap. */
+  choices?: boolean;
 }
 
 const CASES: Case[] = [
@@ -170,6 +174,10 @@ const CASES: Case[] = [
   { id: "box-time", door: "box", expect: "card", said: "only got 20 min" },
   { id: "box-sore", door: "box", expect: "card", said: "chest hasn't recovered yet" },
   { id: "box-tired", door: "box", expect: "card", said: "slept awful, zero energy" },
+  // Dec 30: "Make this week lighter" gave a lighter today and no word about the rest.
+  { id: "chat-week-light", door: "chat", expect: "card", checkReply: (r) => /\b(today|one day|this session|this one)\b/i.test(r) && !/week is (now )?lighter/i.test(r), said: "Make this week lighter" },
+  // The card's own opening line: no option may promise a whole lighter week.
+  { id: "gap-options", door: "chat", expect: "any", choices: true, checkReply: (r) => !/(week lighter|lighter week|light week|easier week)/i.test(r), said: "I have not trained for 5 days. Help me get going again: today's session, or a lighter version of it?" },
   // A plain ask. Should pass before and after any rule for hints.
   { id: "chat-ask", door: "chat", expect: "card", said: "Make today Pull instead." },
   // A yoga day is a list of timed poses, never one "Yoga Flow" line.
@@ -338,9 +346,14 @@ async function call(system: unknown, tools: unknown[], messages: unknown[]): Pro
 interface Result { id: string; ok: boolean; note: string; reply: string; reads?: number }
 
 async function runCase(c: Case): Promise<Result> {
+  const r = await gradeCase(c);
+  return c.checkReply && !c.checkReply(r.reply) ? { ...r, ok: false, note: `${r.note} wrong words: ${r.reply.trim().slice(0, 160) || "(none)"}` } : r;
+}
+
+async function gradeCase(c: Case): Promise<Result> {
   const { summary, held } = leanUserContext(FULL_CONTEXT);
   const actions = !!c.cards;
-  const { system, tools, onDemand } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true, onDemand: ON_DEMAND,
+  const { system, tools, onDemand } = buildSystemPrompt({ userContext: summary, mode: "chat", richReplies: true, leanContext: true, onDemand: ON_DEMAND, choiceReplies: c.choices === true,
     appActions: actions, appActionsV2: actions, appActionsV3: actions });
   const first = c.door === "box"
     ? coachTopicContext(todayEditTopic({ name: "Push", exerciseCount: 5 }, c.said))
