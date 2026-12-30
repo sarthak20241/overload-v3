@@ -12,6 +12,7 @@ import {
   PHOTO_PICK_QUALITY,
   PHOTO_NOTE_CHIPS,
   PHOTO_NOTE_MAX,
+  keptPhotoFiles,
   photoFrameAspect,
   photoKeeper,
   noteHasChip,
@@ -411,7 +412,8 @@ Deno.test("a second photo joins the card's photos; the newest stays when there a
 
 const keeperAt = (ms: number) => {
   const gone: string[] = [];
-  return { gone, keeper: photoKeeper((uris) => gone.push(...uris), ms) };
+  const saved: string[][] = [];
+  return { gone, saved, keeper: photoKeeper((uris) => gone.push(...uris), ms, (uris) => saved.push(uris)) };
 };
 
 Deno.test("photo files stay while a card shows them, and go a moment after it closes", () => {
@@ -470,4 +472,31 @@ Deno.test("Undo and a quick second Add: the files get the whole wait again", () 
   assertEquals(gone, []);
   time.tick(1);
   assertEquals(gone, ["a"]);
+});
+
+Deno.test("the list of files is kept, so the next start can delete what a closed app left", () => {
+  using time = new FakeTime();
+  const first = keeperAt(6000);
+  first.keeper.add(["a", "b"]);
+  first.keeper.add(["a"]);
+  assertEquals(first.saved, [["a", "b"]]);
+  first.keeper.hold();
+  // The app is closed here. The next start: the card came back with "b" only.
+  const next = keeperAt(6000);
+  next.keeper.hold();
+  next.keeper.add(["b"]);
+  next.keeper.add(keptPhotoFiles(JSON.stringify(first.saved.at(-1))));
+  time.tick(5999);
+  assertEquals(next.gone, []);
+  next.keeper.release();
+  time.tick(6000);
+  assertEquals(next.gone, ["b", "a"]);
+  assertEquals(next.saved.at(-1), []);
+});
+
+Deno.test("a kept list that cannot be read is no list", () => {
+  assertEquals(keptPhotoFiles(null), []);
+  assertEquals(keptPhotoFiles("{"), []);
+  assertEquals(keptPhotoFiles('{"a":1}'), []);
+  assertEquals(keptPhotoFiles('["file:///a.jpg",3,""]'), ["file:///a.jpg"]);
 });

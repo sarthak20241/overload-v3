@@ -1418,8 +1418,10 @@ Deno.test("label per 100 g with a printed serving and no amount: one serving, by
   assertStringIncludes(l.assumption!, "I assumed 1 serving (70 g).");
 });
 
-Deno.test("label per 100 ml: the note says the serving in ml", () => {
-  const [l] = markPhotoLines([lineOf(250, "Cola")], pack({ ...MAGGI, basis: "per_100ml", serving_g: 250 }, { name: "cola" }), []);
+Deno.test("label per 100 ml: the text and the note say the serving in ml", () => {
+  const cola = pack({ ...MAGGI, basis: "per_100ml", serving_g: 250 }, { name: "cola" });
+  assertStringIncludes(photoToText(cola, "").forParse.read[0], "cola - 1 serving (~250 ml). Per 100 ml:");
+  const [l] = markPhotoLines([lineOf(250, "Cola")], cola, []);
   assertStringIncludes(l.assumption!, "I assumed 1 serving (250 ml).");
 });
 

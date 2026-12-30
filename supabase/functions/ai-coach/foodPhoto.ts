@@ -947,6 +947,9 @@ function namedWith(it: PhotoItem): string {
 export const assumesOneServing = (it: PhotoItem) =>
   !!it.label && !it.grams && !it.count && (it.label.basis === "per_serving" || it.label.serving_g !== null);
 
+/** A drink's label prints its serving in ml. */
+const servingUnit = (l: PhotoLabel) => (l.basis === "per_100ml" ? "ml" : "g");
+
 function amountOf(it: PhotoItem): string {
   const weight = it.grams ? ` (~${g(it.grams.best)} g)` : "";
   if (it.count) return ` - ${g(it.count)} ${it.unit ?? "piece"}${weight}`;
@@ -955,7 +958,7 @@ function amountOf(it: PhotoItem): string {
   // A per serving panel says the weight itself ("Per serving (50 g): ...").
   const l = it.label!;
   const inPanel = l.basis === "per_serving" && l.kcal !== null;
-  return l.serving_g && !inPanel ? ` - 1 serving (~${g(l.serving_g)} g)` : " - 1 serving";
+  return l.serving_g && !inPanel ? ` - 1 serving (~${g(l.serving_g)} ${servingUnit(l)})` : " - 1 serving";
 }
 
 /** "I assumed 1 serving (70 g)." for the card, or null. Not when the line has
@@ -965,7 +968,7 @@ function servingNote(it: PhotoItem, line: PhotoLine): string | null {
   const s = it.label!.serving_g;
   if (s === null) return "I assumed 1 serving.";
   if (Math.abs(line.grams - s) > Math.max(1, s * 0.02)) return null;
-  return `I assumed 1 serving (${g(s)} ${it.label!.basis === "per_100ml" ? "ml" : "g"}).`;
+  return `I assumed 1 serving (${g(s)} ${servingUnit(it.label!)}).`;
 }
 
 /** The printed panel as the words the stated-numbers rule reads ("Per 100 g:

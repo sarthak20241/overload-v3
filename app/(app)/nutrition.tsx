@@ -30,7 +30,7 @@ import { HeroWash } from '@/components/ui/HeroWash';
 import { LinearGradient } from 'expo-linear-gradient';
 import { getFlagVariant, track } from '@/lib/analytics';
 import * as Application from 'expo-application';
-import { answersPhotoMeal, cardPhotos, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, photoKeeper, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
+import { answersPhotoMeal, cardPhotos, keptPhotoFiles, FOOD_PHOTO_FLAG, photoButtonShows, photoJoinsCard, photoKeeper, PHOTO_OTHER_DAY, PHOTO_UNSURE_ON_CARD, photoLoggingAllowed, staysPhotoMeal, photoShownText, photoTurnText, takePendingPhoto, withoutPhotoTurn, withPhotoText, type PhotoShot } from '@/lib/foodPhoto';
 import { discardShots } from '@/lib/foodPhotoCapture';
 import { noteFoodLogged } from '@/lib/pushRegistration';
 import { announceReady } from '@/lib/readyNotice';
@@ -296,6 +296,8 @@ function openSearch(meal: MealType) {
 const READY_TOAST_MS = 8000;
 /** How long a swiped-away food can still be brought back. */
 const UNDO_MS = 4000;
+/** The photo files on the phone that a card may still need (photoKeeper). */
+const PHOTO_FILES_KEY = 'overload.foodPhotoFiles';
 /** The delete waits a beat past the bar, so an Undo tap as the bar leaves
  *  still finds the rows pending instead of already deleted. */
 const COMMIT_MS = UNDO_MS + 400;
@@ -2392,7 +2394,18 @@ export default function NutritionScreen() {
   }, [supabase, isSignedIn, parseInFlight, runParse, photoFlag]));
   // The photo files stay while a card shows them, and a moment longer: Undo
   // brings the card back. A card back from a restart names its own files.
-  const [photoFiles] = useState(() => photoKeeper((uris) => discardShots(uris.map((uri) => ({ uri }))), UNDO_MS + 2000));
+  const [photoFiles] = useState(() => photoKeeper(
+    (uris) => discardShots(uris.map((uri) => ({ uri }))),
+    UNDO_MS + 2000,
+    (uris) => { AsyncStorage.setItem(PHOTO_FILES_KEY, JSON.stringify(uris)).catch(() => {}); },
+  ));
+  // What the last run of the app left behind. Read before this run writes its
+  // own list, and added once a waiting card is back, so its photos are held.
+  const [photosLeft] = useState(() => AsyncStorage.getItem(PHOTO_FILES_KEY).then(keptPhotoFiles, () => []));
+  const cardIsBack = !!readyKey && restoredKey === readyKey;
+  useEffect(() => {
+    if (cardIsBack) void photosLeft.then((uris) => photoFiles.add(uris));
+  }, [cardIsBack, photosLeft, photoFiles]);
   useEffect(() => {
     if (flow.status === 'review') photoFiles.add(flow.photos ?? []);
     if (flow.status === 'idle') photoFiles.release();
