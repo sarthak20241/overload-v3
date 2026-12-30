@@ -57,7 +57,7 @@ interface Case {
   /** Paths relative to the cases file. One or two. */
   images: string[];
   note?: string;
-  kind: "plate" | "label" | "not_food";
+  kind: "plate" | "label" | "menu" | "order" | "not_food";
   items?: TruthItem[];
   /** Cooking fat was used and the note does not say so. */
   fat_added?: boolean;
