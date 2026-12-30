@@ -99,6 +99,11 @@ const CASES: Case[] = [
   // When to search. A general dish: never, there is no label to find.
   { id: "general-dish", kind: "swap", text: "1 plate sabzi rice", want: { line: [["sabzi|sabji|veg", 90, 620]], not: "gobi|matar", search: false } },
   { id: "general-dish-2", kind: "swap", text: "1 bowl homemade mixed veg soup", foods: [...FOODS, ["Tomato soup", 45, 1, 7, 1.4, 250, "bowl", 9]], want: { lines: 1, line: [["soup", 40, 260]], not: "tomato", search: false } },
+  // A dish under another name than the catalog's: its row is found and used, in one call.
+  { id: "catalog-other-name", kind: "plain", text: "1 plate jeera chawal", want: { lines: 1, line: [["jeera", 315, 335]], search: false, oneCall: true } },
+  { id: "catalog-other-name-g", kind: "plain", text: "200 g anda curry", want: { lines: 1, line: [["egg|anda", 278, 282]], not: "potato|ananas", search: false, oneCall: true } },
+  // Only near rows: one meat, one brand. None is what they typed.
+  { id: "catalog-near-miss", kind: "swap", text: "1 plate curry rice", want: { line: [["curry", 200, 620]], not: "beef|ben's|chef|chick", search: false, oneCall: true } },
   // A brand it knows, a product whose label it does not: it looks.
   { id: "known-brand-label", kind: "swap", text: "1 can sleepy owl cold brew 200 ml", labels: { "sleepy owl": ["Cold Brew Coffee Can", "Sleepy Owl", 31, 1, 6.2, 0.3] }, want: { lines: 1, line: [["sleepy owl|cold brew", 58, 66]], not: "latte", search: true } },
   { id: "known-brand-no-label", kind: "swap", text: "1 can sleepy owl cold brew 200 ml", want: { lines: 1, line: [["sleepy owl", 2, 180]], not: "latte", search: true, guess: true } },

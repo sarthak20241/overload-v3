@@ -21,6 +21,7 @@ import {
   buildLines,
   checkLines,
   cutMessage,
+  otherName,
   FOOD_ONE_MAX_LOOKUPS,
   FOOD_ONE_MAX_TURNS,
   FOOD_ONE_MAX_WEB,
@@ -530,6 +531,32 @@ Deno.test("cutMessage: \"1 serving of\" is an amount, not a part of the food", (
   assertEquals(cutMessage("2 servings paneer tikka"), ["paneer tikka"]);
 });
 
+Deno.test("otherName: a dish under the words the catalog uses, and nothing for a food that needs none", () => {
+  assertEquals(otherName("jeera chawal"), "jeera rice");
+  assertEquals(otherName("anda curry"), "egg curry");
+  assertEquals(otherName("rajma rice"), "rajma chawal");
+  assertEquals(otherName("rice"), null);
+  assertEquals(otherName("masala dosa"), null);
+});
+
+Deno.test("catalog hints: a dish typed in other words finds its row, in the same wait and without the noise", async () => {
+  const asked: string[] = [];
+  const by: Record<string, CandidateFood[]> = {
+    "anda curry": [row({ food_id: "pea", name: "Curry, pea and potato, homemade" })],
+    "egg curry": [row({ food_id: "egg", name: "Egg Curry" }), row({ food_id: "noise", name: "Egg noodles" })],
+  };
+  const ctx = await buildContext(input({ text: "200 g anda curry" }), { ...deps(scripted([])), searchText: (p: string) => { asked.push(p); return Promise.resolve(by[p] ?? []); } });
+  assertEquals(asked, ["anda curry", "egg curry"]);
+  const shown = ctx.blocks.join("\n");
+  assertStringIncludes(shown, "C1 Egg Curry");
+  assertStringIncludes(shown, "pea and potato");
+  assertFalse(shown.includes("Egg noodles"));
+  // A plain food asks once.
+  asked.length = 0;
+  await buildContext(input({ text: "2 roti and rice" }), { ...deps(scripted([])), searchText: (p: string) => { asked.push(p); return Promise.resolve([]); } });
+  assertEquals(asked, ["roti", "rice"]);
+});
+
 Deno.test("a row the model itself calls another food is not used: the line goes back", async () => {
   const m = scripted([
     [{ name: "log_meal", input: { lines: [rowLine({ said: "soup", name: "Tomato soup", nearest: "O1, one kind of soup", same_food: false, source: "own_food", ref: "O1", quantity: 1, unit: "bowl", grams: 200 })] } }],
@@ -622,6 +649,9 @@ Deno.test("a saved food under another name is not asked about as a food with no 
   // A food that no line speaks for is still asked about.
   const two = await runFoodOne(input({ text: "100 g curd and papad" }), deps(scripted([line(), line()]), more));
   assertMatch(two.stats.warnings.join(" "), /No line for "papad"/);
+  // Also when the model puts both foods in the words of one line.
+  const both = line({ said: "curd and papad" });
+  assertMatch((await runFoodOne(input({ text: "100 g curd and papad" }), deps(scripted([both, both]), more))).stats.warnings.join(" "), /No line for "curd", "papad"/);
 });
 
 Deno.test("each mode says when a doubt is worth a search, and the choice stays the model's", () => {
@@ -635,8 +665,9 @@ Deno.test("each mode says when a doubt is worth a search, and the choice stays t
   }
   assertStringIncludes(modeLine("fast", true), "no reason to search in this mode");
   // A general dish has no label to find.
-  assertStringIncludes(modeLine("auto", true), "A general dish (doubt kind) and a food you know need no search");
+  assertStringIncludes(modeLine("auto", true), "A general dish (doubt kind) and a food you know need no search: take a row below that is that very food");
   assertStringIncludes(FOOD_ONE_SYSTEM, "Nobody prints the numbers of a general dish");
+  assertStringIncludes(FOOD_ONE_SYSTEM, "when one is the very dish they typed, under its other name too");
 });
 
 Deno.test("a search is for a brand or a strange word: a general dish is a guess in one call", async () => {

@@ -123,5 +123,34 @@
  "protein bar": [
   {"id":"protein-bar-1","n":"Protein bar","b":null,"u":"g","k":391,"p":20,"c":47,"f":13,"s":[{"label":"100 g","grams":100}]},
   {"id":"protein-bar-2","n":"Protein bar caramel","b":null,"u":"g","k":399,"p":28,"c":43,"f":13,"s":[{"label":"50.0g","grams":50},{"label":"100 g","grams":100}]}
+ ],
+ "jeera chawal": [
+  {"id":"jeera-chawal-1","n":"Haldiram's Roasted Chana Cracker Heeng Jeera","b":"Haldiram's","u":"g","k":460,"p":18,"c":61,"f":16,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "jeera rice": [
+  {"id":"jeera-rice-1","n":"Jeera Rice","b":null,"u":"g","k":171,"p":2.6,"c":26.5,"f":5.5,"s":[{"label":"1 plate","grams":190},{"label":"100 g","grams":100}]},
+  {"id":"jeera-rice-2","n":"Britannia Sugar Free Cracker Nature spice Jeera & Ajwain","b":"Britannia","u":"g","k":471,"p":10.5,"c":70.8,"f":16.2,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "anda curry": [
+  {"id":"anda-curry-1","n":"K-Classic (Kaufland) Curry Ananas Sauce","b":"K-Classic","u":"g","k":210,"p":0.7,"c":17,"f":16,"s":[{"label":"1 pack (250 g)","grams":250},{"label":"100 g","grams":100}]},
+  {"id":"anda-curry-2","n":"Curry, egg and potato, homemade","b":null,"u":"g","k":138,"p":7.5,"c":6.5,"f":9.3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"anda-curry-3","n":"Curry, pea and potato, homemade","b":null,"u":"g","k":147,"p":2.5,"c":10.2,"f":11,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "egg curry": [
+  {"id":"egg-curry-1","n":"Egg Curry","b":null,"u":"g","k":140,"p":7.3,"c":3.3,"f":11.1,"s":[{"label":"1 katori","grams":190},{"label":"100 g","grams":100}]},
+  {"id":"egg-curry-2","n":"Curry, egg and potato, homemade","b":null,"u":"g","k":138,"p":7.5,"c":6.5,"f":9.3,"s":[{"label":"100 g","grams":100}]},
+  {"id":"egg-curry-3","n":"Curry, egg, with butter, homemade","b":null,"u":"g","k":135,"p":5.4,"c":4.7,"f":10.6,"s":[{"label":"100 g","grams":100}]}
+ ],
+ "curry rice": [
+  {"id":"curry-rice-1","n":"Ben's Original Curry Rice","b":"Ben's Original","u":"g","k":168,"p":3.3,"c":30,"f":3.3,"s":[{"label":"1 serving (110 g)","grams":110},{"label":"100 g","grams":100}]},
+  {"id":"curry-rice-2","n":"Chef Select (Lidl) Kichererbsencurry (rice dishe)","b":"Chef Select","u":"g","k":131,"p":2.7,"c":17.3,"f":5.2,"s":[{"label":"100 g","grams":100}]},
+  {"id":"curry-rice-3","n":"Beef curry with rice","b":null,"u":"g","k":119,"p":5.6,"c":15.1,"f":4.1,"s":[{"label":"1 cup","grams":200},{"label":"100 g","grams":100}]}
+ ],
+ "mixed veg soup": [
+  {"id":"mixed-veg-soup-1","n":"Classic mixed vegetables, canned, reduced sodium, cooked with oil","b":null,"u":"g","k":71,"p":1.9,"c":8.9,"f":3.6,"s":[{"label":"1 cup","grams":185},{"label":"100 g","grams":100}]},
+  {"id":"mixed-veg-soup-2","n":"Classic mixed vegetables, canned, reduced sodium, cooked, no added fat","b":null,"u":"g","k":44,"p":2,"c":9.2,"f":0.5,"s":[{"label":"1 cup","grams":180},{"label":"100 g","grams":100}]}
+ ],
+ "sabzi rice": [
+  {"id":"sabzi-rice-1","n":"Sable-Hoise Rillettes de Maquereau","b":"Sable-Hoise","u":"g","k":241,"p":15,"c":1.9,"f":19,"s":[{"label":"100 g","grams":100}]}
  ]
 }

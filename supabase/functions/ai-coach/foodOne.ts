@@ -311,6 +311,22 @@ export function cutMessage(text: string, max = HINT_PIECES): string[] {
   return out;
 }
 
+/** Words the catalog writes another way. Its text search wants the word itself:
+ *  "jeera chawal" finds no Jeera Rice, "anda curry" no Egg Curry. */
+const CATALOG_WORD: Record<string, string> = {
+  chawal: "rice", chaawal: "rice", anda: "egg", dahi: "curd", nimbu: "lemon", machli: "fish", machhli: "fish",
+  murgh: "chicken", mutter: "matar", mattar: "matar", karhi: "kadhi", kadi: "kadhi", spinach: "palak",
+};
+
+/** The same dish under the catalog's words, or null. "rice" is "chawal" only as
+ *  the end of a dish ("rajma rice"): plain rice has its own rows. */
+export function otherName(piece: string): string | null {
+  const w = piece.split(" ");
+  const swapped = w.map((x) => CATALOG_WORD[x] ?? x).join(" ");
+  if (swapped !== piece) return swapped;
+  return w.length === 2 && w[1] === "rice" ? `${w[0]} chawal` : null;
+}
+
 /** A row the model can name by id, and code can copy numbers from. */
 export type Ref =
   | { kind: "own"; id: string; own: OwnFood }
@@ -452,10 +468,14 @@ export async function buildContext(
   const t0 = Date.now();
   const refs = new Refs();
   const pieces = cutMessage(input.photo ? photoSearchText(input.photo) : input.text);
-  const [own, saved, hints] = await Promise.all([
+  // The same dish under the catalog's own words. It runs beside the others, so it
+  // costs no time, and a row counts only when it has every word of that name.
+  const others = pieces.map(otherName);
+  const [own, saved, hints, otherHints] = await Promise.all([
     deps.ownFoods ? within(deps.ownFoods(), ownMs) : Promise.resolve(null),
     deps.savedMeals ? within(deps.savedMeals(), ownMs) : Promise.resolve(null),
     Promise.all(pieces.map((p) => (deps.searchText ? within(deps.searchText(p), hintMs) : Promise.resolve(null)))),
+    Promise.all(others.map((o) => (o && deps.searchText ? within(deps.searchText(o), hintMs) : Promise.resolve(null)))),
   ]);
   const blocks: string[] = [];
   const ownShown = relevantOwnFoods(own ?? [], input.text);
@@ -482,7 +502,12 @@ export async function buildContext(
   const found: { piece: string; found: boolean }[] = [];
   let hintRows = 0;
   pieces.forEach((piece, i) => {
-    const rows = (hints[i] ?? []).slice(0, HINT_ROWS);
+    const first = (hints[i] ?? []).slice(0, HINT_ROWS);
+    const want = [...words(others[i] ?? "")];
+    const more = (otherHints[i] ?? []).slice(0, HINT_ROWS)
+      .filter((r) => want.every((w) => words(r.name).has(w)) && !first.some((f) => f.food_id === r.food_id));
+    // A row under the dish's other name is nearer than the rough matches.
+    const rows = [...more, ...first];
     found.push({ piece, found: rows.length > 0 });
     if (!rows.length) return;
     hintRows += rows.length;
@@ -1199,7 +1224,7 @@ Two questions, in this order. First: is a row the very food they typed? Their wo
 When same_food is false, do not use that row, their own food included. Take a row that is the food, look it up if a search can settle it, or make a fresh estimate (source "estimate") under their own words.
 A doubt is yours to act on. Ask yourself: is there a label or a menu, somewhere online, that settles this?
 - "brand" and "word": yes, or maybe. Call lookup_food first, then judge what comes back in the same way as any row.
-- "kind": no. Nobody prints the numbers of a general dish or a home dish, so a search only finds one version of it. Do not search: estimate the usual one.
+- "kind": no. Nobody prints the numbers of a general dish or a home dish, so a web search only finds one version of it. The catalog rows you were shown are already the search for it: when one is the very dish they typed, under its other name too ("anda" is egg, "chawal" is rice), use that row. A row that says more than they did, or another dish, is not: then estimate the usual one, with no search.
 When it stays open, keep their words in the name, estimate the usual one, and leave doubt as it is: the card then says that it is a guess. Do not choose one food of the kind for them.
 A correction ("X, not Y") says what Y really was: one line changes from Y to X. Read X beside the words it corrects.
 
@@ -1251,7 +1276,7 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
   const strange = web
     ? " Decide it food by food. A brand or restaurant product whose numbers you are not sure of (doubt brand), or a word that may be a product you do not know (doubt word): search it online (web true) before you log."
     : " When a word may be a product you do not know (doubt word), see if the catalog has it before you log.";
-  const general = " A general dish (doubt kind) and a food you know need no search, whatever the rows say: estimate them.";
+  const general = " A general dish (doubt kind) and a food you know need no search: take a row below that is that very food, or estimate.";
   if (mode === "super") {
     return "Mode: Precise. Before you log, call lookup_food (web true) for every product with a brand and every restaurant item, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
   }
@@ -1689,7 +1714,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           it.assumption = `A guess: this is the nearest food we have to "${(line.said ?? line.name).replace(/"/g, "")}".`;
         });
       }
-      if (line.said) saidOn.push(line.said);
+      // One food's words speak for one line: "curd and papad" on the curd must
+      // not hide that the papad has no line.
+      if (line.said && cutMessage(line.said).length <= 1) saidOn.push(line.said);
       // A brand's label is only online. A strange word may be in the catalog too.
       if ((line.doubt === "word" || (line.doubt === "brand" && deps.findLabel)) && line.source === "estimate" && !stats.lookups) unsearched.push(line);
       if (line.typed) made.forEach((it) => typed.add(it));
