@@ -5332,5 +5332,125 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "ce402ff6-c287-4691-9b20-be1ee0473083": {
+  "name": "Kettlebell Seesaw Press",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-seesaw-press_side-jackknife.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "81",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "fcef0652-2047-4081-b8ee-77500e2d91ed": {
+  "name": "Side Jackknife",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-seesaw-press_side-jackknife.mp4",
+  "side": "R",
+  "env": {
+   "T0": "42",
+   "T1": "90",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "96872ce9-6aa1-47a8-be49-1ecce553a173": {
+  "name": "Wide-Grip Decline Barbell Pullover",
+  "style": "gen",
+  "src": "gen/pairs/p-wide-grip-decline-pullover_wrist-curl-over-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "46",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "54adaa15-6ce9-4ff9-b0b5-f0e508928fa0": {
+  "name": "Palms-Up Barbell Wrist Curl Over A Bench",
+  "style": "gen",
+  "src": "gen/pairs/p-wide-grip-decline-pullover_wrist-curl-over-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "43",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1ccb5397-c899-4747-8621-c6d45abc1fab": {
+  "name": "Snatch Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-shrug_one-arm-kb-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "45",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1933804c-8f10-4908-9a8f-d1ecbfe6a43f": {
+  "name": "One-Arm Kettlebell Jerk",
+  "style": "gen",
+  "src": "gen/pairs/p-snatch-shrug_one-arm-kb-jerk.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "60",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "34012750-dc44-460e-8a82-322e64c73c8a": {
+  "name": "Clean Shrug",
+  "style": "gen",
+  "src": "gen/pairs/p-clean-shrug_seated-concentration-bb-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "52",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "477774bd-9074-4d52-975b-25751a0f4b30": {
+  "name": "Seated Close-Grip Concentration Barbell Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-spare_seated-concentration-bb-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "104",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b3fa9211-f7ff-4403-b58b-1a2d3015c9ba": {
+  "name": "Lying High Bench Barbell Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-high-bench-curl_seated-1arm-wrist-curl-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "142",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "d1ab38c8-8901-4422-9848-d86366156dc0": {
+  "name": "Seated One-Arm Dumbbell Palms-Up Wrist Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-high-bench-curl_seated-1arm-wrist-curl-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "34",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
