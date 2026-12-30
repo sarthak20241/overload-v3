@@ -5848,5 +5848,17 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "914aa1ac-0d72-4113-9353-188010fc0953": {
+  "name": "Squat with Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-lying-face-down-neck_squat-bands.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "226",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
