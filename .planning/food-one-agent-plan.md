@@ -420,7 +420,9 @@ again, lines that are guesses (45% now).
   line (`takenBackLine`), with no second call. Only when it is plain: one card
   line fits, one new food, no "also" or "and". Else the model's call
   stands as sent: no check asks about the tool it chose (owner, 2026-12-30), since
-  each question is a second call, but for a food that is on the card already. `log_meal` stays in the tool list with a card
+  each question is a second call. "1 more roti" is `edit_line` to the new total. When
+  the model adds the food as a line instead, code joins it into the food's line, 1 + 1 = 2
+  (`joinAgain`), in the same call. What does not add up cleanly stays two lines. `log_meal` stays in the tool list with a card
   open: another list is another prompt cache. An
   estimate with a saved food that the model calls close carries it in `alternatives`, for a build
   that says `guess_swap`: one tap on the card swaps it in.
