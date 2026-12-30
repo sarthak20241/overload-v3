@@ -11,6 +11,7 @@ Files are in `supabase/functions/ai-coach/` unless a path is given. The code of 
 3. `buildContext` makes the lists BEFORE the model runs, each with a time limit:
    - Own foods, up to 12, wait 800 ms: `user_food_cache` plus 10 days of diary (`fetchMemoryEntries` in `index.ts`), merged by `buildMemory` and `recallFoods`.
      Order (`relevantOwnFoods`): all words of the food said, then some words said, then most logged. Exact words only: a typo is no hit. `ownFoodLine` writes the line.
+     A food that began as our estimate ends with "saved guess", here and on a card line copied from it. Owner decision 2026-12-30: a guess the person accepted is used again as it is. So a saved guess served again is not a fault by itself. When they doubt it, the web is read (`one_check` with `saved_guess` in the trace when the model had to be reminded).
    - Saved meals, up to 20.
    - Catalog hints: the message is cut in up to 8 pieces (`cutMessage`), 3 rows each, wait 400 ms, by spelling only (`search_foods_ranked_with_servings`).
      `one_context` in the trace says which pieces found rows and how many came late.

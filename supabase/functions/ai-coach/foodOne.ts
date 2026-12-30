@@ -355,6 +355,22 @@ function per100Text(p: { kcal: number; protein_g: number; carb_g: number; fat_g:
   return `${Math.round(p.kcal)} kcal, ${n1(p.protein_g)} P, ${n1(p.carb_g)} C, ${n1(p.fat_g)} F per 100 ${unit}`;
 }
 
+/** What a saved food, or a card line copied from one, ends with when its numbers
+ *  began as our own estimate. Owner decision 2026-12-30: a guess they accepted
+ *  is used again as it is, in their own memory only. The model is told what it
+ *  is, so a doubt is answered from the web and not with another guess. */
+export const SAVED_GUESS_MARK = "saved guess";
+
+/** A card line copied from something they accepted before, whose numbers began
+ *  as a guess. A line guessed or corrected on this card is not one yet. */
+const isSavedGuess = (l: CardLine) =>
+  originOf(l) === "guess" && (l.copied_from === "memory" || l.copied_from === "diary" || l.copied_from === "saved_meal");
+
+/** Could this message question a number? "is this right?", "seems high",
+ *  "338 for that??". Not every question: "enough protein?" is not a doubt. It
+ *  only opens a one-time reminder, and the model decides what they meant. */
+const MAY_DOUBT = /\?\?|\d[^?]*\?|\b(sure|right|wrong|correct|incorrect|accurate|really|seems?|high|low|too (much|many|little|less)|so (much|many|little|less)|believe|doubt|double.?check)\b/i;
+
 export function ownFoodLine(id: string, f: RecallFood): string {
   const parts = [`${id} ${flat(f.name)}${f.brand ? ` (${flat(f.brand)})` : ""}: ${per100Text(f.per100)}`];
   if (f.unit) parts.push(`1 ${flat(f.unit.label)} = ${n1(f.unit.grams)} g`);
@@ -364,6 +380,7 @@ export function ownFoodLine(id: string, f: RecallFood): string {
     );
   }
   if (f.times > 0) parts.push(`logged ${f.times}x`);
+  if (f.origin === "guess") parts.push(SAVED_GUESS_MARK);
   return parts.join("; ");
 }
 
@@ -1127,6 +1144,7 @@ You never write a line's total. For each line you give the amount and ONE fact, 
   per "piece": the same for ONE unit of the amount (one roti, one egg, one cup), with piece_grams.
   Use per "piece" for a counted food you know by the piece. Use per "100g" for a weight, a volume, or a bowl or plate of something.
 - A row from a list you were shown (O their own food, C a catalog hint, K or W a lookup, M a saved meal): set source and ref and leave per and the numbers null. The app copies the row. Use a row ONLY when it is the same food as their words: the same food, the same form (raw or cooked, fried or plain), the same brand when they named one, and the same version (low fat, zero, dark, a flavour). When they named no brand, a brand's row is not their food: use a plain row, or estimate. A row that only shares a word is not the food: "chicken" is not "chicken feet", "toast" is not "melba toast". When no row is the food, estimate. For a plain everyday food, their own food (O) beats a catalog row, and your own estimate is as good as a catalog row that does not fit well.
+- "saved guess" on their own food (O) or on a card line: the numbers began as your estimate and they accepted it. Use it like any other food of theirs: no lookup and no remark when they only log it. If they ask where the number is from, say it began as an estimate.
 - Keep every number they give for a food: calories, protein, carbs, fat, fiber.
   They give the calories: source "user_typed", per "line" with their totals for that line, or per "100g" or "piece" when that is what they gave. The macros they left out are yours to fill in.
   They give other numbers but no calories: the row that is the food, or your own estimate with its full fact, and their numbers in typed.
@@ -1139,6 +1157,7 @@ One line per food they named. The same food in another meal, or eaten again, is 
 WHEN THEY DOUBT A NUMBER
 A person can give a number or question it. "paneer 300 kcal" gives one. "300 for that??", "that seems high", "is this right?" question it. A number they question is not theirs: do not save it as user_typed.
 Check that line again, the amount first, then the fact:
+- The line is marked "saved guess": nobody ever checked its numbers, so do not defend them and do not estimate again. lookup_food with web true, when you have the web, for a plain or home food too, in every mode. When it finds the same food, put that row on the line: source "label" or "catalog" with its ref, never "estimate" with its numbers. Nothing found: keep the number, and say that it is an estimate and that you found nothing better.
 - Their own food (O) has a usual amount: compare with it.
 - It has none, and the food has a brand or is from a restaurant: lookup_food with web true, when you have the web. A doubt counts as asking for it, in every mode: call it in this turn, before you answer. Do not go back to the source they doubt.
 - It has none, and it is a plain or home food: estimate again.
@@ -1168,9 +1187,9 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
     return "Mode: Precise. Before you log, call lookup_food (web true) for every product with a brand and every restaurant item, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
   }
   if (mode === "auto") {
-    return "Mode: Auto. Estimate common foods yourself: fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes. Call lookup_food (web true) ONLY for a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product, or when they doubt its number." + strange + noWeb;
+    return "Mode: Auto. Estimate common foods yourself: fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes. Call lookup_food (web true) ONLY for a product with a brand or a restaurant item whose numbers you do not know well, when no row below is that product, or when they doubt its number or the number of a line marked \"saved guess\"." + strange + noWeb;
   }
-  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card. For such a doubt, call lookup_food (web true) first, then correct the line." + noWeb;
+  return "Mode: Quick. Log from what you know and the lists below, in one call. Call lookup_food or any other read in two cases only: they ask for it in words (\"look it up\", \"check online\", \"what did I have yesterday\"), or they doubt the number of a branded or restaurant food on the card, or of a line marked \"saved guess\". For such a doubt, call lookup_food (web true) first, then correct the line." + noWeb;
 }
 
 /** For a photo message only, beside the read: how the note and the read go
@@ -1204,7 +1223,7 @@ export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolea
   if (input.card?.length) {
     parts.push("[The card on screen. It is not in their diary yet. Change it only as they ask.]\n" + cardLinesWithIds(input.card).map((l, i) => {
       const meal = input.card![i].meal_type ?? input.cardItems?.[i]?.meal_type;
-      return meal ? `${l} | ${meal}` : l;
+      return l + (isSavedGuess(input.card![i]) ? ` | ${SAVED_GUESS_MARK}` : "") + (meal ? ` | ${meal}` : "");
     }).join("\n"));
   } else {
     parts.push("(No card on screen.)");
@@ -1307,6 +1326,9 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
   let warned = false;
   let photoAsked = false;
   let lookupAsked = false;
+  let doubtAsked = false;
+  /** The labels read off the web in this run, by ref. */
+  const labels: { ref: string; kcal: number }[] = [];
   /** The words of every name looked up in this run. */
   const lookedUp: Set<string>[] = [];
   let savedList: SavedMealForParse[] | null = null;
@@ -1425,10 +1447,12 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         deps.searchCatalog ? deps.searchCatalog(brand ? `${brand} ${name}` : name).catch(() => []) : Promise.resolve([] as CandidateFood[]),
         wantWeb ? deps.findLabel!({ name, brand }).catch(() => null) : Promise.resolve(null),
       ]);
+      const labelRef = label ? ctx.refs.label(label) : null;
+      if (label && labelRef) labels.push({ ref: labelRef, kcal: label.per_100.kcal });
       const out = {
         catalog: rows.slice(0, 5).map((r) => catalogLine(ctx.refs.catalog(r, "K"), r)),
         label: label
-          ? `${ctx.refs.label(label)} ${flat(label.name)}${label.brand ? ` (${flat(label.brand)})` : ""}: ${per100Text(label.per_100, label.base_unit)}` +
+          ? `${labelRef} ${flat(label.name)}${label.brand ? ` (${flat(label.brand)})` : ""}: ${per100Text(label.per_100, label.base_unit)}` +
             (label.serving ? `; serving ${flat(label.serving.label)} = ${n1(label.serving.grams)} ${label.base_unit}` : "") +
             (label.piece ? `; ${flat(label.piece.label)} = ${n1(label.piece.grams)} ${label.base_unit}` : "") +
             (label.verified ? "; two sources agree" : "")
@@ -1516,6 +1540,16 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
 
   // ── The finish of a turn: an outcome, or what the model must send again ──
   async function finish(uses: ToolUse[]): Promise<{ outcome: FoodOneOutcome } | { again: unknown }> {
+    // A saved guess is about to be defended, or guessed again, with no look at
+    // the web: back once. The model knows if they question the number.
+    if (cardOpen && !doubtAsked && deps.findLabel && !stats.web_lookups && MAY_DOUBT.test(input.text)) {
+      const guesses = input.card!.flatMap((l, i) => (isSavedGuess(l) ? [`L${i + 1} (${flat(l.food_name)})`] : []));
+      if (guesses.length) {
+        doubtAsked = true;
+        steps.push({ iter: turns.length, tool: "one_check", result: { saved_guess: guesses } });
+        return { again: { error: `Not shown yet. Saved guess, never checked: ${guesses.join(", ")}. If they question the number of one, call lookup_food for it now with web true, then finish. If they ask about something else (protein, what to eat, if it suits them), that is no doubt: send the same again, with no lookup.` } };
+      }
+    }
     const by = (name: string) => uses.filter((x) => x.name === name);
     const reply = clean(by("reply")[0]?.input.text, 600);
     const question = clean(by("ask_user")[0]?.input.question, 300);
@@ -1602,6 +1636,12 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           const sameAmount = x.input.quantity == null && x.input.unit == null && x.input.grams == null;
           const line = readFactLine({ name: old.food_name, quantity: old.quantity, unit: old.serving_label, ...x.input, grams: sameAmount ? old.grams : x.input.grams ?? null });
           if ("error" in line) { errors.push(line.error); continue; }
+          // The label's own number, sent as an estimate: it is the label. Else
+          // the number they just had checked is saved as a guess again.
+          if (line.source === "estimate" && line.per === "100g" && line.kcal !== null && isSavedGuess(input.card![i])) {
+            const same = labels.find((l) => Math.abs(l.kcal - line.kcal!) <= Math.max(1, l.kcal * 0.02));
+            if (same) Object.assign(line, { source: "label", ref: same.ref });
+          }
           const built = buildLines(line, ctx.refs, { ...build, names: others, defaultMeal: line.meal ?? old.meal_type ?? input.defaultMeal });
           if ("error" in built) { errors.push(built.error); continue; }
           pick(line, built.items);
