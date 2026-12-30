@@ -98,3 +98,10 @@ Deno.test("a 5xx after the save is a success; one that saved nothing, or a refus
   assertEquals(await tap(status(400, '{"error":"That day has passed."}'), db, 5), { suggestion: null, error: "That day has passed." });
   assertEquals(db.reads, 0);
 });
+
+Deno.test("a 200 whose body broke off is no answer; an old server's 200 still says so", async () => {
+  const broken = () => Promise.resolve(new Response('{"plan', { status: 200 }));
+  assertEquals(await tap(broken, fakeDb(SAVED), 5), { suggestion: null, error: null });
+  const old = () => Promise.resolve(new Response('{"suggestion":null}', { status: 200 }));
+  assertEquals(await tap(old, fakeDb(SAVED), 5), { suggestion: null, error: "Moving sessions is not switched on yet." });
+});

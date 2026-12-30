@@ -34,7 +34,7 @@ function workoutKey(raw: unknown): string | null {
   if ('error' in cleaned) return null;
   const { name, exercises } = cleaned.workout;
   return JSON.stringify([name, exercises.map((e) => [
-    e.name, e.sets, e.reps_min, e.reps_max, e.rest_seconds, e.weight_kg, e.target_duration_seconds, e.target_distance_m, e.note,
+    e.name, e.metric_type, e.sets, e.reps_min, e.reps_max, e.rest_seconds, e.weight_kg, e.target_duration_seconds, e.target_distance_m, e.note,
   ])]);
 }
 

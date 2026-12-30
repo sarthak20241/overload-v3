@@ -207,12 +207,12 @@ export async function requestPlanChange(
       }
       return { suggestion: null, error: reason ?? 'Could not change it just now. Try again in a moment.' };
     }
-    // The time ran out while the reply was still coming in: no answer either.
-    if (controller.signal.aborted) return await afterNoAnswer(supabase, clerkId, changes, true);
+    // The reply broke off on its way (the time ran out, or the line dropped): no answer either.
+    if (!body) return await afterNoAnswer(supabase, clerkId, changes, controller.signal.aborted);
     // A server from before mode "plan" reads the request as mode "app": it
     // answers 200 with today's pick and saves no plan. Only the plan reply
     // carries `planned`, so its absence is that server, not a success.
-    if (!body || typeof body !== 'object' || !('planned' in body)) {
+    if (typeof body !== 'object' || !('planned' in body)) {
       return { suggestion: null, error: 'Moving sessions is not switched on yet.' };
     }
     return { suggestion: body.saved === true ? asSaved(body.suggestion) : null, error: null };

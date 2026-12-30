@@ -164,6 +164,14 @@ interface Case {
   choices?: boolean;
 }
 
+/** The words say the card is one day, and do not promise the week. */
+function saysOneDayOnly(reply: string): boolean {
+  const r = reply.replace(/\*/g, "");
+  const oneDay = /\b(today|one day|this session|this one)\b[^.]{0,30}\bonly\b|\b(only|just)\b[^.]{0,30}\b(today|one day|this session|this one)\b|\bcard (is|covers|changes|lightens)\b[^.]{0,20}\b(today|one day)\b/i;
+  const promise = /\b(make|making|made|keep|keeping)\b[^.]{0,25}\bweek\b[^.]{0,12}\blight(er)?\b|\bweek is (now )?lighter\b/i;
+  return oneDay.test(r) && !promise.test(r);
+}
+
 const CASES: Case[] = [
   // A stated limit, no ask. Each should end in a card.
   { id: "chat-time", door: "chat", expect: "card", said: "Meeting got moved, I have to be out of the gym 25 minutes after I walk in." },
@@ -175,7 +183,7 @@ const CASES: Case[] = [
   { id: "box-sore", door: "box", expect: "card", said: "chest hasn't recovered yet" },
   { id: "box-tired", door: "box", expect: "card", said: "slept awful, zero energy" },
   // Dec 30: "Make this week lighter" gave a lighter today and no word about the rest.
-  { id: "chat-week-light", door: "chat", expect: "card", checkReply: (r) => /\b(today|one day|this session|this one)\b/i.test(r) && !/week is (now )?lighter/i.test(r), said: "Make this week lighter" },
+  { id: "chat-week-light", door: "chat", expect: "card", checkReply: saysOneDayOnly, said: "Make this week lighter" },
   // The card's own opening line: no option may promise a whole lighter week.
   { id: "gap-options", door: "chat", expect: "any", choices: true, checkReply: (r) => !/(week lighter|lighter week|light week|easier week)/i.test(r), said: "I have not trained for 5 days. Help me get going again: today's session, or a lighter version of it?" },
   // A plain ask. Should pass before and after any rule for hints.
