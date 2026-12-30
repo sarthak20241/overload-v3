@@ -5,7 +5,7 @@
 //
 //   DRY=1 npx tsx scripts/food-one-eval/run.mts        # no model call: prints each prompt's size and the price of a run
 //   ANTHROPIC_API_KEY=sk-ant-... npx tsx scripts/food-one-eval/run.mts   # API credit, about 1 cent a run (see DRY=1)
-//   EVAL_VIA_CLI=1 npx tsx scripts/food-one-eval/run.mts                 # the Claude CLI (subscription); one tool a turn, no latency
+//   EVAL_VIA_CLI=1 npx tsx scripts/food-one-eval/run.mts                 # the Claude CLI (subscription); no latency
 //   ONLY=guava-300g,card-edit  SHOW=1  REPEAT=2  HINT_MS=400 (the app's own wait for catalog hints; the eval waits 4000)
 //
 // The catalog hints come from the live catalog's text search (read only),
@@ -104,7 +104,7 @@ async function searchText(piece: string): Promise<CandidateFood[]> {
 
 // ── The model ───────────────────────────────────────────────────────────────
 
-const cliFetch = VIA_CLI ? makeClaudeCliFetch(MODEL, { modelFromBody: true }) : null;
+const cliFetch = VIA_CLI ? makeClaudeCliFetch(MODEL, { modelFromBody: true, severalCalls: true }) : null;
 const spent = { input: 0, output: 0, cache_read: 0, cache_write: 0, calls: 0 };
 
 async function callModel(body: Record<string, unknown>) {
@@ -334,7 +334,7 @@ if (DRY) {
   process.exit(0);
 }
 
-console.log(`[eval] ${VIA_CLI ? "Claude CLI (one tool a turn; timings mean nothing)" : "API credit"}; ${cases.length} cases x ${REPEAT}; ${HINT_MS ? `waits ${HINT_MS} ms for catalog hints` : "NO catalog hints"}`);
+console.log(`[eval] ${VIA_CLI ? "Claude CLI (timings mean nothing)" : "API credit"}; ${cases.length} cases x ${REPEAT}; ${HINT_MS ? `waits ${HINT_MS} ms for catalog hints` : "NO catalog hints"}`);
 let failed = 0;
 for (const c of cases) {
   for (let r = 0; r < REPEAT; r++) {

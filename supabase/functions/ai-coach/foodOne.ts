@@ -664,17 +664,6 @@ function linesProblem(raw: unknown): string | null {
   }
 }
 
-/** edit_line made `now` from `old`: is it another food, and not one their
- *  message corrects by name? "it was curd, not roti" names the old food. */
-function otherFood(old: ParsedItem, now: ParsedItem, text: string): boolean {
-  const words = (v: string) => memoryKey(v).split(" ").filter((w) => w.length > 2);
-  const a = words(old.food_name);
-  const b = new Set(words(now.said_name ?? now.food_name));
-  if (!a.length || a.some((w) => b.has(w))) return false;
-  const said = new Set(words(text));
-  return !a.some((w) => said.has(w));
-}
-
 function noteOf(line: FactLine, extra: string | null = null): string | null {
   const parts = [extra, line.note, line.amount_assumed ? ASSUMED : null].filter((x): x is string => !!x);
   // Each part is its own sentence: a note with no full stop does not run into the next.
@@ -931,8 +920,7 @@ function onLines(x: Said, lines: ParsedItem[], slack: number, per100 = false): b
   }) || (lines.length > 1 && near(lines.reduce((a, it) => a + (of(it) ?? 0), 0)));
 }
 
-/** They correct something, and they do not add to it. */
-const CORRECTS = /\b(?:i mean|i meant|i said|it was|that was|actually|wrong|instead)\b/i;
+/** They may be adding food. */
 const ADDS = /\b(?:also|too|another|more|plus|as well|and|with|add|added)\b/i;
 /** Words that say how a food was, and not which food. */
 const HOW = /^(?:fried|boiled|cooked|raw|grilled|roasted|baked|steamed|dry|spicy|sweet|salted|hot|cold|plain|black|white|brown|green|red|low|high|full|fat|sugar|free|cream|protein|indian|style)$/;
@@ -952,16 +940,14 @@ const takenBack = (text: string): string[] => notPhrases(text).flatMap((p) => [.
 /**
  * The one card line that their words plainly take back, or null.
  *   "tuna, not salmon": the salmon's line, when one line and no more is a salmon.
- *   "it was tuna", on a card of one line: that line.
  * Null when anything is open: two lines fit, a word of theirs is on no line,
- * the line holds another food too, a number or a question, or they may be adding food ("also", "and"). Then
- * nothing is taken off the card by code.
+ * the line holds another food too, a number or a question, or they may be
+ * adding food ("also", "and"). The model's call then stands as it was sent.
  */
 export function takenBackLine(text: string, card: { food_name: string }[]): number | null {
   if (ADDS.test(text) || text.includes("?")) return null;
   const phrases = notPhrases(text);
-  if (!phrases.length) return card.length === 1 && /\b(?:it was|that was|i meant|i mean)\b/i.test(text) ? 0 : null;
-  if (phrases.length > 1 || /\d/.test(phrases[0])) return null;
+  if (phrases.length !== 1 || /\d/.test(phrases[0])) return null;
   const main = [...words(phrases[0])].filter((w) => !STOP.has(w) && !HOW.test(w) && !POINTS.test(w));
   if (!main.length) return null;
   const fits = card.flatMap((c, i) => (main.every((w) => [...words(c.food_name)].some((x) => alike(x, w))) ? [i] : []));
@@ -972,19 +958,16 @@ export function takenBackLine(text: string, card: { food_name: string }[]): numb
 }
 
 /** What is wrong with these lines, in words the model can act on. Empty when
- *  nothing is. No check here changes a number. */
+ *  nothing is. No check here changes a number, and none asks about the tool the
+ *  model chose: that is its call, and a question costs a second one. */
 export function checkLines(
   items: ParsedItem[],
   ctx: {
     text: string;
     pieces: { piece: string; found: boolean }[];
     checkPieces: boolean;
-    /** New lines for a card on screen, and the card: a food that is on it
-     *  already is named with its line id. */
-    added?: ParsedItem[];
+    /** The card on screen. */
     card?: ParsedItem[];
-    /** edit_line calls that turned a line into another food. */
-    replaced?: { id: string; from: string; to: string }[];
     /** The lines whose row (O, C, K, W) the model picked in this turn. */
     picked?: Set<ParsedItem>;
     /** The lines with numbers of theirs in `typed`. */
@@ -1000,39 +983,10 @@ export function checkLines(
   },
 ): string[] {
   const out: string[] = [];
-  // "Actually it was tuna" is a change to a line: no need to ask if it is one.
-  const corrects = CORRECTS.test(ctx.text) && !ADDS.test(ctx.text);
-  for (const r of corrects ? [] : ctx.replaced ?? []) {
-    out.push(`edit_line ${r.id} turns "${r.from}" into "${r.to}", so "${r.from}" leaves the card. If they had ${r.to} as well, leave ${r.id} alone and use add_lines. If ${r.id} really was ${r.to}, send the same again.`);
-  }
-  for (const it of ctx.added ?? []) {
-    const at = (ctx.card ?? []).findIndex((c) =>
-      memoryKey(c.food_name) === memoryKey(it.food_name) && (!c.meal_type || !it.meal_type || c.meal_type === it.meal_type)
-    );
-    if (at >= 0) {
-      out.push(`"${it.food_name}" is already on the card (L${at + 1}). To change that line use edit_line. Send it as a new line only if they had it a second time.`);
-    }
-  }
-  // "Tuna, not salmon" sent as one more line: the salmon they took back stays.
-  if (ctx.added?.length) {
-    const back = takenBack(ctx.text);
-    (ctx.card ?? []).forEach((c, i) => {
-      if (!(ctx.all ?? []).includes(c) || ctx.added!.some((a) => memoryKey(a.food_name) === memoryKey(c.food_name))) return;
-      const w = [...words(c.food_name)].find((x) => !STOP.has(x) && back.some((y) => alike(x, y)));
-      if (w) {
-        out.push(`They wrote "${flat(ctx.text).slice(0, 120)}", and "${c.food_name}" (L${i + 1}) stays on the card beside ${ctx.added!.map((a) => `"${a.food_name}"`).join(", ")}. If the new food is what L${i + 1} really was, change that line with edit_line instead. If they had both, send the same again.`);
-      }
-    });
-    // The other ways to say it: "actually it was tuna", "I meant tuna".
-    if (!out.length && !back.length && corrects && (ctx.card ?? []).every((c) => (ctx.all ?? []).includes(c))) {
-      out.push(`They wrote "${flat(ctx.text).slice(0, 120)}", and you add ${ctx.added.map((a) => `"${a.food_name}"`).join(", ")} and leave every line of the card as it was. Is it more food, or what a line of the card really was? If it corrects a line, use edit_line on that line. If it is more food, send the same again.`);
-    }
-  }
   // "Curry (not rajma)" as a food's name: their correction written down, not made.
   for (const it of items) {
     if (!/\bnot\b/i.test(it.food_name) || !takenBack(it.food_name).length) continue;
-    const beside = (ctx.added ?? []).map((a) => `"${a.food_name}"`).join(", ");
-    out.push(`"${it.food_name}" is not a food's name. Give the line the one food they say it was, from the words beside "not" in their message.${beside ? ` If ${beside} is that food, it belongs on this line (edit_line), and not on a new one.` : ""}`);
+    out.push(`"${it.food_name}" is not a food's name. Give the line the one food they say it was, from the words beside "not" in their message.`);
   }
   for (const it of items) {
     // Rows the app copied (a saved meal, a diary line) are the person's own.
@@ -1173,26 +1127,24 @@ const SAY = { type: "string", description: "One short line for the person, only 
 export const LOG_MEAL_ONE_TOOL: AnthropicTool = {
   name: "log_meal",
   description:
-    "FINISH: the meal card for food the person reports, one line per food. You give each line's amount and ONE fact; " +
-    "the app multiplies. ONLY when no card is on screen: with a card, it is edit_line or add_lines. Send lines as an empty list only after copy_lines or " +
-    "build_recipe put lines on the card for you.",
+    "FINISH: a new card for food they report, when no card is on screen. One line per food: its amount and ONE fact, and " +
+    "the app multiplies. Lines may be empty only after copy_lines or build_recipe put lines on the card.",
   input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
 };
 
 export const ADD_LINES_ONE_TOOL: AnthropicTool = {
   name: "add_lines",
-  description: "FINISH: they had MORE food than the card shows (\"also had\", \"and\", \"plus\"): add it to the card on screen. The same line shape as log_meal. The lines already there stay as they are, so it is never for a correction: \"X, not Y\" and \"it was X\" are edit_line.",
+  description: "FINISH: add MORE food to the card on screen (\"also had\", \"and\", \"plus\"). Lines as in log_meal.",
   input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
 };
 
 export const EDIT_LINE_ONE_TOOL: AnthropicTool = {
   name: "edit_line",
   description:
-    "FINISH: change ONE line of the card on screen, named by its id (L2): its amount, or what the food really was (\"X, not Y\" turns Y's line into X). For a new amount give quantity and unit " +
-    "(and grams when the unit is not g or ml and differs from the line's own): the app rescales the line's own " +
-    "numbers. When the FOOD itself changes, or its numbers were wrong, also give said, doubt, nearest, same_food, source and the fact as in log_meal. " +
-    "Call it once per line; the other lines are not touched. It REPLACES what that line says: a food they had as " +
-    "well as the card's foods is add_lines, never edit_line.",
+    "FINISH: correct ONE line of the card on screen, by its id (L2): what the food really was (\"X, not Y\" makes Y's " +
+    "line X), or its amount. A new amount: quantity and unit, and grams when the unit is not g or ml and differs from " +
+    "the line's own; the app rescales. A new FOOD, or wrong numbers: also said, doubt, nearest, same_food, source and " +
+    "the fact, as in log_meal. One call per line; the other lines stay.",
   input_schema: {
     type: "object",
     properties: { line: { type: "string", description: "The line's id on the card, e.g. L2." }, ...LINE_PROPS, say: SAY },
@@ -1305,7 +1257,7 @@ export const FOOD_ONE_SYSTEM = `You are Drona, the coach inside a food tracking 
 
 WHAT YOU DO
 - They report food and no card is on screen: call log_meal at once, one line per food. Most messages are this, and that one call is the whole answer.
-- A card is on screen. More food ("also had curd", "and a banana") is add_lines: the lines on the card stay. A change to a line that is on it (its amount, or what the food really was) is edit_line. A line to take off is remove_lines. Send every change in one turn.
+- A card is on screen: edit_line for what a line really was, its spelling or its amount; add_lines for more food; remove_lines to take a line off. Send every change in one turn.
 - They ask something, greet you, or report no food: reply.
 - Something else this screen does (their diary, a saved meal, a home dish, an earlier card, saving a meal): the tool for it.
 
@@ -1323,7 +1275,7 @@ A doubt is yours to act on. Ask yourself: is there a label or a menu, somewhere 
 - "brand" and "word": yes, or maybe. Call lookup_food first, then judge what comes back in the same way as any row.
 - "kind": no. Nobody prints the numbers of a general dish or a home dish, so a web search only finds one version of it. The catalog rows you were shown are already the search for it: when one is the very dish they typed, under its other name too ("anda" is egg, "chawal" is rice), use that row. A row that says more than they did, or another dish, is not: then estimate the usual one, with no search.
 When it stays open, keep their words in the name, estimate the usual one, and leave doubt as it is: the card then says that it is a guess. Do not choose one food of the kind for them.
-A correction ("X, not Y") says what Y really was: one line changes from Y to X. Read X beside the words it corrects.
+In a correction ("X, not Y"), read X beside the words it corrects.
 
 NUMBERS
 You never write a line's total. For each line you give the amount and ONE fact, and the app multiplies.
@@ -1341,7 +1293,7 @@ You never write a line's total. For each line you give the amount and ONE fact, 
 - When several sources are the same food as their words: what they give now, then their own food (O), then a label, then a catalog row, then your estimate. A saved food that is the same food always beats a catalog row, also when the numbers differ.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
-One line per food they named. The same food in another meal, or eaten again, is a new line. A new spelling or a correction of a line on the card is a change to that line. A dish they named as one thing stays one line. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
+One line per food they named. The same food in another meal, or eaten again, is a new line. A dish they named as one thing stays one line. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
 
 WHEN THEY DOUBT A NUMBER
 A person can give a number or question it. "paneer 300 kcal" gives one. "300 for that??", "that seems high", "is this right?" question it. A number they question is not theirs: do not save it as user_typed.
@@ -1412,7 +1364,7 @@ export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolea
   parts.push(`(${modeLine(input.mode, web)})`);
   parts.push(`(The meal of the hour: ${input.defaultMeal}.)`);
   if (input.card?.length) {
-    parts.push("[The card on screen. It is not in their diary yet. Change it only as they ask: edit_line when they say what a line really was, add_lines for more food. log_meal is not for this message.]\n" + cardLinesWithIds(input.card).map((l, i) => {
+    parts.push("[The card on screen. It is not in their diary yet. Change it only as they ask.]\n" + cardLinesWithIds(input.card).map((l, i) => {
       const meal = input.card![i].meal_type ?? input.cardItems?.[i]?.meal_type;
       return meal ? `${l} | ${meal}` : l;
     }).join("\n"));
@@ -1788,10 +1740,6 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
     const errors: string[] = [];
     let items: ParsedItem[];
     let touched: ParsedItem[] = [];
-    /** Lines this turn adds beside a card on screen. */
-    let addedToCard: ParsedItem[] = [];
-    /** Lines whose food this turn changes to another food. */
-    const replaced: { id: string; from: string; to: string }[] = [];
     let corrects = false;
     /** Lines whose numbers came from a row the model picked now. */
     const picked = new Set<ParsedItem>();
@@ -1876,7 +1824,6 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           next[i] = built.items[0];
           touched.push(...built.items);
           if (built.items.length > 1) staged.push(...built.items.slice(1));
-          if (otherFood(old, built.items[0], input.text)) replaced.push({ id: `L${i + 1}`, from: old.food_name, to: built.items[0].food_name });
           continue;
         }
         const theirs = readTyped(x.input.typed);
@@ -1935,7 +1882,6 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         }
       }
       touched.push(...added);
-      addedToCard = added;
       items = [...next.filter((x): x is ParsedItem => x !== null), ...added, ...staged];
     } else if (by("log_meal").length || by("add_lines").length) {
       const built: ParsedItem[] = [];
@@ -1965,7 +1911,6 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         items = card.map((c, i) => (i === at ? built[0] : c));
         steps.push({ iter: turns.length, tool: "one_check", result: { put_on_line: `L${at + 1}`, was: card[at].food_name } });
       } else {
-        if (cardOpen) addedToCard = built;
         items = [...card, ...built, ...staged];
       }
     } else if (staged.length) {
@@ -2021,7 +1966,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       }
     }
     if (!warned) {
-      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, added: addedToCard, card, replaced, picked, typed, all: items, said: saidOn, saidOf,
+      const warnings = checkLines(touched, { text: input.text, pieces: ctx.pieces, checkPieces: !cardOpen && !staged.length, card, picked, typed, all: items, said: saidOn, saidOf,
         // Numbers from the diary or the coach are not this card's.
         ...(stats.tools.some((t) => ABOUT_MORE.has(t)) ? {} : { say }),
       });
