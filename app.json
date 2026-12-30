@@ -2,7 +2,7 @@
   "expo": {
     "name": "Overload",
     "slug": "overload-v3",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -95,7 +95,7 @@
         "@kingstinct/react-native-healthkit",
         {
           "NSHealthShareUsageDescription": "Drona uses your steps, sleep, heart rate, bodyweight and workouts to judge your recovery and count your cardio.",
-          "NSHealthUpdateUsageDescription": "Overload only reads from Apple Health. It never writes or changes your health data.",
+          "NSHealthUpdateUsageDescription": "Overload saves your finished workouts to Apple Health when you turn this on. It never changes your other health data.",
           "background": false
         }
       ],

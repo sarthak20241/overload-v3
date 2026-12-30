@@ -241,6 +241,9 @@ export type AnalyticsEvent =
   | 'health_sync_failed'
   | 'health_cardio_imported'
   | 'health_cardio_skipped'
+  | 'health_export_toggled'
+  | 'health_export_saved'
+  | 'health_export_failed'
   | 'health_workouts_asked'
   | 'readiness_card_tapped'
   // Dashboard cardio row: the sheet, a session started from it, one logged after the fact.

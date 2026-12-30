@@ -24,6 +24,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { dailyMetricDef, type DailyMetricType, type MetricSource } from './dailyMetrics';
 import type { HealthHub } from './healthSources';
 import type { HubWorkout } from './healthCardio';
+import type { HealthWorkout } from './healthExport';
 
 /**
  * The metric types a platform hub can populate. Excludes the derived readiness
@@ -80,6 +81,11 @@ export interface HealthAdapter {
    * screen can ask again on a tap. Null when the platform cannot tell.
    */
   needsAuthorization?(): Promise<boolean | null>;
+  /** May we save workouts right now? Unlike reads, iOS does tell for writes. */
+  canWriteWorkouts?(): boolean;
+  /** Ask to save workouts; resolves to whether it is allowed. */
+  requestWorkoutWrite?(): Promise<boolean>;
+  writeWorkout?(w: HealthWorkout): Promise<void>;
 }
 
 // ── cursors (per-user, AsyncStorage, same keying convention as syncQueue) ─────

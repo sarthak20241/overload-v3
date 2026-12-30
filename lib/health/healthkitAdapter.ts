@@ -1,5 +1,7 @@
 /**
- * iOS HealthKit adapter (read-only) for the holistic healthSync pipeline.
+ * iOS HealthKit adapter for the holistic healthSync pipeline. It reads daily
+ * metrics and workouts, and writes finished workouts only for people who switch
+ * that on (lib/healthExport).
  *
  * APIs verified against @kingstinct/react-native-healthkit v14.0.2 installed
  * types. Cumulative metrics (steps, active energy) use statistics collection
@@ -15,6 +17,9 @@ import {
   requestAuthorization,
   getRequestStatusForAuthorization,
   AuthorizationRequestStatus,
+  AuthorizationStatus,
+  authorizationStatusFor,
+  saveWorkoutSample,
   queryStatisticsCollectionForQuantity,
   queryCategorySamples,
   queryWorkoutSamples,
@@ -84,7 +89,8 @@ export const healthkitAdapter: HealthAdapter = {
 
   async requestAuthorization() {
     try {
-      // v14 takes an object { toRead, toShare }. Read-only: omit toShare.
+      // v14 takes an object { toRead, toShare }. Reading only: writing has its own
+      // prompt (requestWorkoutWrite), asked when the user switches it on.
       await requestAuthorization({ toRead: READ_TYPES as unknown as never });
       return true;
     } catch {
@@ -109,6 +115,19 @@ export const healthkitAdapter: HealthAdapter = {
     } catch {
       return null;
     }
+  },
+
+  canWriteWorkouts() {
+    return authorizationStatusFor('HKWorkoutTypeIdentifier') === AuthorizationStatus.sharingAuthorized;
+  },
+
+  async requestWorkoutWrite() {
+    await requestAuthorization({ toShare: ['HKWorkoutTypeIdentifier'] });
+    return authorizationStatusFor('HKWorkoutTypeIdentifier') === AuthorizationStatus.sharingAuthorized;
+  },
+
+  async writeWorkout(w) {
+    await saveWorkoutSample(w.activityType, [], new Date(w.startMs), new Date(w.endMs), undefined, w.metadata);
   },
 
   async readWorkouts(sinceMs) {

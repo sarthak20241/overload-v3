@@ -29,6 +29,7 @@ import { findGuestRoutine, addGuestWorkout, addGuestRoutine, getGuestRoutines, u
 import { getActiveWorkoutSnapshot, clearActiveWorkout, takeResumeCapture, type ActiveWorkoutCapture, type InputDraft } from '@/lib/activeWorkoutPersistence';
 import { findCatalogExerciseByName, resolveExerciseRow } from '@/lib/exerciseResolve';
 import { enqueueWorkout, newClientId, type PendingWorkout } from '@/lib/syncQueue';
+import { exportWorkoutToHealth } from '@/lib/healthExportSync';
 import { takeCardioStart } from '@/lib/cardioLog';
 import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
@@ -3076,6 +3077,7 @@ export default function ActiveWorkoutScreen() {
         createdAt: Date.now(),
       };
       await enqueueWorkout(clerkId, entry);
+      void exportWorkoutToHealth(clerkId, entry);
 
       // Best-effort immediate push, bounded so an offline finish never hangs.
       await Promise.race([flushNow(), sleep(2500)]);
