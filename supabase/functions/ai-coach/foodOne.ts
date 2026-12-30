@@ -709,6 +709,17 @@ function swapFor(own: OwnFood, grams: number, timeZone?: string | null): ParsedS
   } as MemoryFood], grams, timeZone);
 }
 
+/** A new food put on the line it corrects. They gave no amount: it keeps the
+ *  weight of that line, as edit_line does, and the card says so. A fact for one
+ *  piece keeps the model's own count. */
+function onLineOf(line: FactLine, old: ParsedItem): FactLine {
+  if (!line.amount_assumed || line.per === "piece" || line.source === "user_typed" || line.source === "saved_meal" || line.typed || !(old.grams > 0)) return line;
+  return {
+    ...line, quantity: old.quantity, unit: old.serving_label, grams: old.grams, amount_assumed: false,
+    note: [line.note, `Same amount as the ${old.food_name} it replaces`].filter(Boolean).join(". "),
+  };
+}
+
 interface BuildCtx {
   defaultMeal: MealType;
   tier: ParseTier;
@@ -922,11 +933,42 @@ function onLines(x: Said, lines: ParsedItem[], slack: number, per100 = false): b
 
 /** They correct something, and they do not add to it. */
 const CORRECTS = /\b(?:i mean|i meant|i said|it was|that was|actually|wrong|instead)\b/i;
-const ADDS = /\b(?:also|too|another|more|plus|as well|and|with)\b/i;
+const ADDS = /\b(?:also|too|another|more|plus|as well|and|with|add|added)\b/i;
+/** Words that say how a food was, and not which food. */
+const HOW = /^(?:fried|boiled|cooked|raw|grilled|roasted|baked|steamed|dry|spicy|sweet|salted|hot|cold|plain|black|white|brown|green|red|low|high|full|fat|sugar|free|cream|protein|indian|style)$/;
+/** A line that holds one of these beside the food they took back is two foods
+ *  in one ("Dal rice", "not dal"): the whole line is not theirs to lose. */
+const BESIDE = /^(?:rice|chawal|roti|chapati|naan|paratha|puri|poori|bhature|bread|toast|dal|daal|curd|dahi|raita|idli|dosa|fries|chips|egg|milk)$/;
+const POINTS = /^(?:one|ones|that|this|it|you|your|logged|please|bro|at|all)$/;
 
-/** The words they take back: "tuna, not salmon" gives ["salmon"]. */
-function takenBack(text: string): string[] {
-  return [...text.matchAll(/\b(?:not|isn['’]?t|wasn['’]?t|instead of)\s+([^,.;!?\n]{2,60})/gi)].flatMap((m) => [...words(m[1])].filter((w) => !STOP.has(w)));
+/** What stands after a "not": "tuna, not salmon" gives ["salmon"]. "Not only",
+ *  "not too much" take nothing back. */
+function notPhrases(text: string): string[] {
+  return [...text.matchAll(/\b(?:not|isn['’]?t|wasn['’]?t|instead of)\s+(?!(?:only|just|sure|too|so|much|many|enough|yet|really|bad)\b)([^,.;!?\n]{2,60})/gi)]
+    .map((m) => m[1].split(/\b(?:but|it was|it['’]?s|its|was|i had|i ate)\b/i)[0]);
+}
+const takenBack = (text: string): string[] => notPhrases(text).flatMap((p) => [...words(p)].filter((w) => !STOP.has(w)));
+
+/**
+ * The one card line that their words plainly take back, or null.
+ *   "tuna, not salmon": the salmon's line, when one line and no more is a salmon.
+ *   "it was tuna", on a card of one line: that line.
+ * Null when anything is open: two lines fit, a word of theirs is on no line,
+ * the line holds another food too, a number or a question, or they may be adding food ("also", "and"). Then
+ * nothing is taken off the card by code.
+ */
+export function takenBackLine(text: string, card: { food_name: string }[]): number | null {
+  if (ADDS.test(text) || text.includes("?")) return null;
+  const phrases = notPhrases(text);
+  if (!phrases.length) return card.length === 1 && /\b(?:it was|that was|i meant|i mean)\b/i.test(text) ? 0 : null;
+  if (phrases.length > 1 || /\d/.test(phrases[0])) return null;
+  const main = [...words(phrases[0])].filter((w) => !STOP.has(w) && !HOW.test(w) && !POINTS.test(w));
+  if (!main.length) return null;
+  const fits = card.flatMap((c, i) => (main.every((w) => [...words(c.food_name)].some((x) => alike(x, w))) ? [i] : []));
+  if (fits.length !== 1) return null;
+  const name = card[fits[0]].food_name;
+  const both = addedIngredients(phrases[0], name).length > 0 || [...words(name)].some((w) => BESIDE.test(w) && !main.some((m) => alike(m, w)));
+  return both ? null : fits[0];
 }
 
 /** What is wrong with these lines, in words the model can act on. Empty when
@@ -1089,7 +1131,7 @@ const LINE_PROPS = {
     enum: ["none", "kind", "brand", "word"],
     description: 'What you cannot tell from those words. none: you know the food, a slip of the keys included. kind: a general food or dish that can be many things. brand: a brand or restaurant you know, but not the numbers of this product. word: it holds a word you cannot place. See WHICH FOOD IS IT.',
   },
-  nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words: "O2, same food" or "C1, a dried one, they said fresh". null when no row is near.' },
+  nearest: { type: ["string", "null"], description: 'The one row nearest to their words, and what sets it apart from them, in under 10 words. Name each food in the row that they did not type: "O2, same food", "O4, has mushroom too", "C1, a dried one, they said fresh". null when no row is near.' },
   same_food: { type: ["boolean", "null"], description: "Is that row the very food they typed? true only when they would say so themselves. false: do not use the row. null when no row is near." },
   name: { type: "string", description: "The food as the card shows it, brand included when they named one." },
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },
@@ -1132,21 +1174,21 @@ export const LOG_MEAL_ONE_TOOL: AnthropicTool = {
   name: "log_meal",
   description:
     "FINISH: the meal card for food the person reports, one line per food. You give each line's amount and ONE fact; " +
-    "the app multiplies. Use it when no card is on screen. Send lines as an empty list only after copy_lines or " +
+    "the app multiplies. ONLY when no card is on screen: with a card, it is edit_line or add_lines. Send lines as an empty list only after copy_lines or " +
     "build_recipe put lines on the card for you.",
   input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
 };
 
 export const ADD_LINES_ONE_TOOL: AnthropicTool = {
   name: "add_lines",
-  description: "FINISH: they had MORE food than the card shows (\"also had\", \"and\", \"plus\"): add it to the card on screen. The same line shape as log_meal. The lines already there stay as they are.",
+  description: "FINISH: they had MORE food than the card shows (\"also had\", \"and\", \"plus\"): add it to the card on screen. The same line shape as log_meal. The lines already there stay as they are, so it is never for a correction: \"X, not Y\" and \"it was X\" are edit_line.",
   input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
 };
 
 export const EDIT_LINE_ONE_TOOL: AnthropicTool = {
   name: "edit_line",
   description:
-    "FINISH: change ONE line of the card on screen, named by its id (L2). For a new amount give quantity and unit " +
+    "FINISH: change ONE line of the card on screen, named by its id (L2): its amount, or what the food really was (\"X, not Y\" turns Y's line into X). For a new amount give quantity and unit " +
     "(and grams when the unit is not g or ml and differs from the line's own): the app rescales the line's own " +
     "numbers. When the FOOD itself changes, or its numbers were wrong, also give said, doubt, nearest, same_food, source and the fact as in log_meal. " +
     "Call it once per line; the other lines are not touched. It REPLACES what that line says: a food they had as " +
@@ -1370,7 +1412,7 @@ export function openingOne(input: FoodOneInput, ctx: FoodOneContext, web: boolea
   parts.push(`(${modeLine(input.mode, web)})`);
   parts.push(`(The meal of the hour: ${input.defaultMeal}.)`);
   if (input.card?.length) {
-    parts.push("[The card on screen. It is not in their diary yet. Change it only as they ask.]\n" + cardLinesWithIds(input.card).map((l, i) => {
+    parts.push("[The card on screen. It is not in their diary yet. Change it only as they ask: edit_line when they say what a line really was, add_lines for more food. log_meal is not for this message.]\n" + cardLinesWithIds(input.card).map((l, i) => {
       const meal = input.card![i].meal_type ?? input.cardItems?.[i]?.meal_type;
       return meal ? `${l} | ${meal}` : l;
     }).join("\n"));
@@ -1804,7 +1846,14 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       }
     };
 
-    if (uses.some((x) => CARD_CHANGE.has(x.name)) && cardOpen) {
+    // "Tuna, not salmon" sent as one more line. Their words are plain, so code
+    // does what edit_line does: no second call, and nothing they did not take
+    // back leaves the card.
+    const sent = [...by("log_meal"), ...by("add_lines")].flatMap((x) => linesOf(x.input.lines));
+    const at = cardOpen && sent.length === 1 && !by("edit_line").length && !by("remove_lines").length && !staged.length && !input.photo
+      ? takenBackLine(input.text, card)
+      : null;
+    if (at === null && uses.some((x) => CARD_CHANGE.has(x.name)) && cardOpen) {
       corrects = true;
       const next: (ParsedItem | null)[] = [...card];
       for (const x of by("edit_line")) {
@@ -1896,11 +1945,12 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           if (bad) errors.push(`${x.name}: lines ${bad}. Send lines as a list of line objects.`);
         }
         for (const raw of linesOf(x.input.lines)) {
-          const line = readFactLine(raw);
-          if ("error" in line) { errors.push(line.error); continue; }
-          const verdict = verdictOf(line);
+          const read = readFactLine(raw);
+          if ("error" in read) { errors.push(read.error); continue; }
+          const verdict = verdictOf(read);
           if (verdict) { errors.push(verdict); verdictMissed = true; continue; }
-          const b = buildLines(line, ctx.refs, build);
+          const line = at === null ? read : onLineOf(read, card[at]);
+          const b = buildLines(line, ctx.refs, at === null ? build : { ...build, defaultMeal: line.meal ?? card[at].meal_type ?? input.defaultMeal });
           if ("error" in b) errors.push(b.error);
           else {
             pick(line, b.items);
@@ -1911,8 +1961,13 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       touched = built;
       // With a card on screen, log_meal adds to it (the card is never lost).
       corrects = cardOpen;
-      if (cardOpen) addedToCard = built;
-      items = [...card, ...built, ...staged];
+      if (at !== null && built.length === 1) {
+        items = card.map((c, i) => (i === at ? built[0] : c));
+        steps.push({ iter: turns.length, tool: "one_check", result: { put_on_line: `L${at + 1}`, was: card[at].food_name } });
+      } else {
+        if (cardOpen) addedToCard = built;
+        items = [...card, ...built, ...staged];
+      }
     } else if (staged.length) {
       touched = [];
       corrects = cardOpen;

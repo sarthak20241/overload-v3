@@ -22,6 +22,7 @@ import {
   checkLines,
   cutMessage,
   otherName,
+  takenBackLine,
   FOOD_ONE_MAX_LOOKUPS,
   FOOD_ONE_MAX_TURNS,
   FOOD_ONE_MAX_WEB,
@@ -620,20 +621,60 @@ Deno.test("a row with an ingredient they did not say comes back once, and the mo
   assertEquals((await runFoodOne(input({ text: "gobi sabji 100g" }), deps(scripted([take]), { ownFoods: () => Promise.resolve([known]) }))).stats.calls, 1);
 });
 
-Deno.test("\"tuna, not salmon\" sent as one more line: the line they took back is named once", async () => {
-  const card = [cardItem({ food_name: "Salmon, grilled" }), cardItem({ food_name: "Cooked rice" })];
-  const tuna = { said: "tunna stake", name: "Tuna steak", quantity: 150, grams: 150, kcal: 130, protein_g: 29, carb_g: 0, fat_g: 1 };
-  const add = [{ name: "log_meal", input: { lines: [judged(tuna)] } }];
-  const m = scripted([add, [{ name: "edit_line", input: { line: "L1", ...judged(tuna) } }]]);
-  const out = await runFoodOne(withCard(card, { text: "tunna stake \nNot salmon" }), deps(m));
-  assertMatch(out.stats.warnings[0], /"Salmon, grilled" \(L1\) stays on the card beside "Tuna steak"/);
-  assertEquals(logged(out).map((l) => l.food_name), ["Tuna steak", "Cooked rice"]);
-  // It may stand by it: they had both.
-  assertEquals(logged(await runFoodOne(withCard(card, { text: "tunna stake \nNot salmon" }), deps(scripted([add, add])))).length, 3);
-  // Something else after "not", or no "not" at all, is no question.
-  for (const text of ["also tuna steak, not a big one", "and tuna steak"]) {
-    assertEquals((await runFoodOne(withCard(card, { text }), deps(scripted([add])))).stats.calls, 1, text);
+Deno.test("takenBackLine: the one line their words plainly take back, and null when anything is open", () => {
+  const card = [{ food_name: "Salmon, grilled" }, { food_name: "Cooked rice" }];
+  for (const text of ["tunna stake \nNot salmon", "it was tuna not salmon", "tuna instead of salmon", "not the salmon, tuna", "that isn't salmon it was tuna", "not grilled salmon. tuna"]) {
+    assertEquals(takenBackLine(text, card), 0, text);
   }
+  for (const text of [
+    "also had tuna, not salmon", "tuna and curd, not salmon", "add tuna, not salmon", "tuna, not only salmon", "tuna, not too salty", "tuna, not grilled",
+    "tuna, not chicken", "tuna, not salmon curry", "isn't it salmon?", "2 roti, not 3 salmon", "tuna", "actually it was tuna", "tuna, not salmon, not rice",
+  ]) assertEquals(takenBackLine(text, card), null, text);
+  // Two lines are a salmon: which one is not ours to pick.
+  assertEquals(takenBackLine("tuna, not salmon", [...card, { food_name: "Smoked salmon" }]), null);
+  // A line of two foods: they took back one of them.
+  assertEquals(takenBackLine("paneer, not dal", [{ food_name: "Dal rice" }]), null);
+  assertEquals(takenBackLine("tuna, not salmon", [{ food_name: "Salmon and egg salad" }]), null);
+  assertEquals(takenBackLine("paneer, not dal", [{ food_name: "Dal makhani" }]), 0);
+  // "Fried" is how it was, not which food.
+  assertEquals(takenBackLine("boiled egg, not fried", [{ food_name: "Fried rice" }, { food_name: "Curd" }]), null);
+  // One line on the card: "it was" can only mean that one.
+  assertEquals(takenBackLine("actually it was tuna", [card[0]]), 0);
+  assertEquals(takenBackLine("tuna", [card[0]]), null);
+});
+
+Deno.test("\"tuna, not salmon\" sent as one more line: the salmon's line becomes the tuna, in one call", async () => {
+  const card = [cardItem({ food_name: "Cooked rice", meal_type: "lunch" }), cardItem({ food_name: "Salmon, grilled", quantity: 1, serving_label: "serving", grams: 150, meal_type: "lunch" })];
+  const tuna = { said: "tunna stake", name: "Tuna steak", quantity: 1, unit: "piece", grams: 120, amount_assumed: true, kcal: 130, protein_g: 29, carb_g: 0, fat_g: 1 };
+  const send = async (tool: string, over: Record<string, unknown> = {}, text = "tunna stake \nNot salmon", on = card) =>
+    await runFoodOne(withCard(on, { text }), deps(scripted([[{ name: tool, input: { lines: [judged({ ...tuna, ...over })] } }]])));
+  for (const tool of ["log_meal", "add_lines"]) {
+    const out = await send(tool);
+    assertEquals(out.stats.calls, 1);
+    const [rice, line] = logged(out);
+    assertEquals([rice.food_name, line.food_name, line.meal_type, logged(out).length], ["Cooked rice", "Tuna steak", "lunch", 2]);
+    // No amount given: the line keeps its weight, and the card says so.
+    assertEquals([line.quantity, line.serving_label, line.grams, line.kcal], [1, "serving", 150, 195]);
+    assertStringIncludes(line.assumption ?? "", "Same amount as the Salmon, grilled it replaces");
+  }
+  // Their amount is theirs.
+  assertEquals(logged(await send("log_meal", { quantity: 200, unit: "g", grams: 200, amount_assumed: false }, "tuna 200 g, not salmon"))[1].grams, 200);
+  // Adding: both stay, in one call.
+  const both = await send("add_lines", {}, "also had tuna");
+  assertEquals([both.stats.calls, logged(both).length], [1, 3]);
+});
+
+Deno.test("a correction that is not plain comes back once, and no line is dropped by code", async () => {
+  const two = [cardItem({ food_name: "Salmon, grilled" }), cardItem({ food_name: "Smoked salmon" })];
+  const add = (...names: string[]) => [{ name: "log_meal", input: { lines: names.map((name) => judged({ said: name, name, quantity: 100, grams: 100, kcal: 130, protein_g: 29, carb_g: 0, fat_g: 1 })) } }];
+  // Two lines are a salmon.
+  const which = await runFoodOne(withCard(two, { text: "tuna, not salmon" }), deps(scripted([add("Tuna"), add("Tuna")])));
+  assertMatch(which.stats.warnings[0], /stays on the card beside "Tuna"/);
+  assertEquals([which.stats.calls, logged(which).length], [2, 3]);
+  // Two new foods.
+  const card = [two[0], cardItem({ food_name: "Cooked rice" })];
+  const many = await runFoodOne(withCard(card, { text: "tuna, curd, not salmon" }), deps(scripted([add("Tuna", "Curd"), add("Tuna", "Curd")])));
+  assertEquals([many.stats.calls, logged(many).length], [2, 4]);
 });
 
 Deno.test("a correction with no \"not\", and one written into a name: each comes back once, and plain additions do not", async () => {
