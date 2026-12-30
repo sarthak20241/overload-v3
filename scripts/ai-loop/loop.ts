@@ -103,16 +103,17 @@ const why = () => C.whyNothing(open(), readJson<C.PullNote | null>(PULL, null), 
 
 async function start(): Promise<void> {
   const since = flag("since") ?? m.state.pulled_to;
+  const least = Number(flag("min") ?? 0);
+  if (!Number.isFinite(least)) throw new Error("--min must be a number");
   if (!since) throw new Error("first run: say from when, for example `next --since 2026-12-23T00:00:00Z`");
   const max = Number(flag("max") ?? 150);
   const all = C.notPulled(await rows<Trace>(`food_bar_traces?select=*&created_at=gt.${enc(since)}&order=created_at,id`), m.state.rounds.flatMap((r) => traces(r.id)));
   // Talks of the last 4 hours can still go on, so they wait for the next round.
   const until = C.roundEnd(all, new Date(Date.now() - 4 * HOUR).toISOString(), max);
   const mine = all.filter((r) => Date.parse(r.created_at) <= Date.parse(until));
-  const least = Number(flag("min") ?? 0);
-  if (mine.length < Math.max(least, 1)) {
+  if (!mine.length || mine.length < least) {
     const later = all.length - mine.length;
-    const said = (mine.length ? `Only ${mine.length} new messages in finished talks. A round starts at ${least}. They stay for the next run.` : `No new finished talks since ${since.slice(0, 16)} UTC.`) +
+    const said = (mine.length ? `Only ${mine.length} new messages in finished talks. A round starts at ${least}. They stay for the next run.` : `No new finished talks since ${C.ownerTime(since)}.`) +
       (later ? ` ${later} more are in talks that can still go on.` : "");
     notePull("quiet", said);
     return say(`NOTHING TO DO. ${said}`);
