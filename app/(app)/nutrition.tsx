@@ -2074,7 +2074,11 @@ export default function NutritionScreen() {
     if (flowRef.current.status === 'idle') setFlow(review);
     // The name goes too: the next Add saves it with the foods as they are then.
     const id = (await named)?.id;
-    if (id) await deleteSavedMeal(supabase, id);
+    if (!id) return;
+    // Left behind, it is an extra saved meal: the next Add's name is newer, so
+    // that one is logged. Only counted, because the food did come out.
+    const left = await deleteSavedMeal(supabase, id).catch(() => ({ error: 'failed' }));
+    if (left.error) track('saved_meal_delete_failed', { via: 'undo' });
   }, [supabase, reload]);
 
   const onAdd = useCallback(() => {
