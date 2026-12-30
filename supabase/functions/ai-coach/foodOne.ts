@@ -1146,7 +1146,7 @@ const LINE_PROPS = {
   source: {
     type: "string",
     enum: ["estimate", "own_food", "catalog", "label", "saved_meal", "user_typed"],
-    description: "estimate: your own fact. own_food (O), catalog (C or K), label (W), saved_meal (M): a row from a list, named in ref; the app copies its numbers. user_typed: numbers they typed for this line.",
+    description: "estimate: your own fact. own_food (O), catalog (C or K), label (W), saved_meal (M): a row from a list, named in ref; the app copies its numbers, and a number they gave ('30 g protein') goes in typed. user_typed: they gave the calories of this line; you fill in each of protein, carbs and fat they left out, never null.",
   },
   ref: { type: ["string", "null"], description: "The row's id (O2, C1, K3, W1, M1) for a row source. null for estimate and user_typed." },
   per: {
@@ -1380,7 +1380,7 @@ export function modeLine(mode: FoodOneMode, web: boolean): string {
     : " When a word may be a product you do not know (doubt word), see if the catalog has it before you log.";
   const general = " A general dish (doubt kind) and a food you know need no search: take a row below that is that very food, or estimate.";
   if (mode === "super") {
-    return "Mode: Precise. They want accuracy. Before you log, call lookup_food (web true) for every product with a brand and every restaurant item, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + strange + noWeb;
+    return "Mode: Precise. They want accuracy." + strange + " In this mode call lookup_food first (web true) for every product with a brand and every restaurant item, also when a catalog row (C) below is that very product, and (web false) for any food whose numbers you are not sure of. A plain single food (an egg, a banana, plain rice) needs no lookup." + noWeb;
   }
   if (mode === "auto") {
     return "Mode: Auto. They want speed and accuracy in balance. For a plain log, estimate common foods yourself (fruit, vegetables, milk, rice, roti, dal, eggs, meat, home dishes), and look up (lookup_food, web true) a product with a brand or a restaurant item when no row below is that product, or a word that may be one." + strange + general + noWeb;

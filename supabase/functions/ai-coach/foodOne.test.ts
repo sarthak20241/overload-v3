@@ -497,7 +497,7 @@ Deno.test("the mode is a wish for speed or accuracy, never a ban on a tool", () 
   assertStringIncludes(FOOD_ONE_SYSTEM, "Every tool you have is yours to use in every mode");
   // A plain log stays one call: that is what the modes are about.
   assertStringIncludes(modeLine("fast", true), "in one call");
-  assertStringIncludes(modeLine("super", true), "Before you log, call lookup_food");
+  assertStringIncludes(modeLine("super", true), "call lookup_food first (web true) for every product");
   assertStringIncludes(modeLine("auto", false), "not available");
 });
 
@@ -2138,4 +2138,12 @@ Deno.test("a saved guess they doubt: the label's number on another food stays an
   ]);
   const it = logged(await runFoodOne({ ...inp, card: inp.card!.map((c) => ({ ...c, source: rice.source, origin: rice.origin, copied_from: rice.copied_from })) }, deps(m, { findLabel: () => Promise.resolve(label) })))[0];
   assertEquals([it.kcal, it.source], [326, "estimate"]);
+});
+
+Deno.test("Precise checks a brand online also when the catalog has it, and typed calories come with all macros", () => {
+  // Seen on Haiku 2026-12-30: with the match rules in the prompt both were skipped.
+  assertStringIncludes(modeLine("super", true), "also when a catalog row (C) below is that very product");
+  assertFalse(modeLine("auto", true).includes("also when a catalog row (C)"));
+  assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "a number they gave ('30 g protein') goes in typed");
+  assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "you fill in each of protein, carbs and fat they left out, never null");
 });
