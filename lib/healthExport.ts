@@ -1,5 +1,5 @@
 /**
- * Overload workouts -> Apple Health, for people who switch it on (health screen).
+ * Overload workouts -> Apple Health, for people who allow it in the sheet shown on connect.
  *
  * Only a session with lifting in it is written. A cardio-only session is not:
  * the watch or phone usually saved that run itself, and lib/healthCardioSync

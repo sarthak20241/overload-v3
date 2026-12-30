@@ -28,7 +28,6 @@ import Svg, { Circle } from 'react-native-svg';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { HeroWash } from '@/components/ui/HeroWash';
 import { PageSheet } from '@/components/ui/PageSheet';
-import { Toggle } from '@/components/ui/Toggle';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { useSupabaseClient } from '@/lib/supabase';
@@ -44,7 +43,7 @@ import {
   type ReadableMetric,
   type HealthConnectionStatus,
 } from '@/lib/healthSync';
-import { getHealthExport, healthExportAvailable, setHealthExport } from '@/lib/healthExportSync';
+import { healthExportAvailable } from '@/lib/healthExportSync';
 import { logSleepForToday, loadRecentSleep, type SleepEntry } from '@/lib/sleepLog';
 import { bandColor, directive, bandPillTextColor, contributorImpact, bandForScore, type ReadinessBand, type ReadinessContributor, type ReadinessResult, type ReadinessTier } from '@/lib/readiness';
 import { ReadinessRing } from '@/components/ui/ReadinessRing';
@@ -177,9 +176,6 @@ export default function HealthScreen() {
   const [connReady, setConnReady] = useState(false);
   // A type added after the user connected (workouts) that the hub has not asked about yet.
   const [needsAsk, setNeedsAsk] = useState(false);
-  // Finished workouts are saved to Apple Health (lib/healthExport).
-  const [exportOn, setExportOn] = useState(false);
-  const [exportBusy, setExportBusy] = useState(false);
   const [recentSleep, setRecentSleep] = useState<{ today: SleepEntry | null; yesterday: SleepEntry | null }>({ today: null, yesterday: null });
   const [recentSleepReady, setRecentSleepReady] = useState(false);
   const [history, setHistory] = useState<{ date: string; value: number }[]>([]);
@@ -212,7 +208,6 @@ export default function HealthScreen() {
     // meant one slow query held the whole screen on a spinner).
     const statusRead = getHealthConnectionStatus(userId).then(setConnStatus).catch(() => {});
     needsHealthAuthorization().then(setNeedsAsk).catch(() => {});
-    getHealthExport(userId).then(setExportOn).catch(() => {});
     // A failed connected-metrics read must NOT flip a connected user back to the
     // first-run "Connect health" state, so only apply a successful result.
     const metricsRead = loadConnectedMetrics(supabase, userId)
@@ -347,26 +342,6 @@ export default function HealthScreen() {
     } catch (e) {
       track('health_sync_failed', { reauth });
       setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
-    }
-  }
-
-  async function toggleExport(on: boolean) {
-    if (!userId || exportBusy) return;
-    haptics.selection();
-    setExportBusy(true);
-    setExportOn(on);
-    try {
-      const now = await setHealthExport(userId, on);
-      setExportOn(now);
-      // iOS shows its sheet only once, so after a no the way back is Apple Health.
-      if (on && !now) {
-        setStatus({ kind: 'error', message: 'Apple Health is not letting Overload save workouts. Open Apple Health, then Sharing, then Apps, then Overload, and turn on Workouts.' });
-      }
-    } catch {
-      setExportOn(!on);
-      setStatus({ kind: 'error', message: 'That did not work. Please try again.' });
-    } finally {
-      setExportBusy(false);
     }
   }
 
@@ -570,7 +545,7 @@ export default function HealthScreen() {
                   )}
                 </Pressable>
                 <Text style={[styles.caption, { color: C.textMuted, marginTop: 0, textAlign: 'center' }]}>
-                  Works with {WEARABLES}.
+                  Works with {WEARABLES}.{healthExportAvailable() ? ' Your finished lifting workouts are saved to Apple Health too.' : ''}
                 </Text>
               </View>
             )}
@@ -676,11 +651,13 @@ export default function HealthScreen() {
             {/* MANAGE. The connect card lives under the hero; this is for a hub
                 that is already connected. */}
             {connected && (needsAsk ? (
-              // Connected before workouts were read: one tap shows the hub's
-              // sheet with just the new switch. Never asked on its own.
+              // Connected before workouts were read or saved: one tap shows the hub's
+              // sheet with just what is new. Never asked on its own.
               <>
                 <Text style={[styles.worksWith, { color: C.textMuted }]}>
-                  Allow workouts and your runs, rides and swims land in History.
+                  {healthExportAvailable()
+                    ? 'Allow workouts: your runs, rides and swims land in History, and your lifting is saved to Apple Health.'
+                    : 'Allow workouts and your runs, rides and swims land in History.'}
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -716,22 +693,6 @@ export default function HealthScreen() {
                 )}
               </Pressable>
             ))}
-
-            {userId && healthExportAvailable() && (
-              <View style={[styles.card, styles.stepsRow, { backgroundColor: C.card, borderColor: C.border }]}>
-                <View style={styles.sharpBody}>
-                  <Text style={[styles.sharpLabel, { color: C.foreground }]}>Save workouts to Apple Health</Text>
-                  <Text style={[styles.sharpNote, { color: C.textMuted }]}>
-                    Lifting sessions you finish from now on, with their start and end time.
-                  </Text>
-                </View>
-                <Toggle
-                  value={exportOn}
-                  onChange={toggleExport}
-                  label="Save workouts to Apple Health"
-                />
-              </View>
-            )}
 
             {status.kind !== 'idle' && status.kind !== 'working' && (
               <View

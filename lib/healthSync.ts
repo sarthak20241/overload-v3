@@ -59,7 +59,7 @@ export interface HealthAdapter {
   readonly hub: HealthHub;
   /** Is the hub present/usable on this device (HealthKit available, Health Connect installed + ready)? */
   isAvailable(): Promise<boolean>;
-  /** Request read authorization for the given types. Resolves true if we can proceed (note: iOS read denial is invisible, treat empty as no-data). */
+  /** Ask for everything at once: the read types, and saving workouts where the build allows it. Resolves true if we can proceed (note: iOS read denial is invisible, treat empty as no-data). */
   requestAuthorization(types: ReadableMetric[]): Promise<boolean>;
   /** Daily-aggregated readings for [sinceDate, today], already deduped by the platform's statistics/aggregate query. */
   readDaily(sinceDate: string, types: ReadableMetric[]): Promise<DailyReading[]>;
@@ -77,14 +77,12 @@ export interface HealthAdapter {
   readWorkouts?(sinceMs: number): Promise<HubWorkout[]>;
   /**
    * Would asking for access now show the permission sheet? True once a type
-   * was added after the user connected (workouts, 2026-11), so the health
+   * was added after the user connected (workouts, 2026-11; saving them, 1.0.9), so the health
    * screen can ask again on a tap. Null when the platform cannot tell.
    */
   needsAuthorization?(): Promise<boolean | null>;
   /** May we save workouts right now? Unlike reads, iOS does tell for writes. */
   canWriteWorkouts?(): boolean;
-  /** Ask to save workouts; resolves to whether it is allowed. */
-  requestWorkoutWrite?(): Promise<boolean>;
   writeWorkout?(w: HealthWorkout): Promise<void>;
 }
 
