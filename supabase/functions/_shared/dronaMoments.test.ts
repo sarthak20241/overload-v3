@@ -71,6 +71,8 @@ Deno.test("a 'topic:' mute and the quiet week are obeyed", () => {
 Deno.test("the words: numbers from the detail, nothing invented", () => {
   const m = momentWords(missed)!;
   assertEquals([m.title, m.payload.action], ["5 days since your last session", "talk"]);
+  // Only what a tap can give: a card changes one day, not a week (2026-12-30).
+  assertEquals(/week/i.test(`${m.body} ${m.payload.prompt}`), false);
   assertEquals(momentWords(food)!.body, "Your last three days averaged 134% of your calorie target. Want to look at what is driving it?");
   assertEquals(momentWords({ type: "food_off", detail: { direction: "under", avg_pct: 62 } })!.title, "Three days well under target");
   const p = momentWords(pr)!;

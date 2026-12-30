@@ -149,6 +149,8 @@ jobs:
           deno test --allow-all lib/coachErrors.test.ts
           deno test --allow-all lib/authRetry.test.ts
           deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/directFetchRetry.test-import-map.json lib/directFetchRetry.test.ts
+          deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/directFetchRetry.test-import-map.json lib/planChangeRequest.test.ts
+          deno test --allow-all --unstable-sloppy-imports lib/planSaved.test.ts
           deno test --allow-all lib/servingSize.test.ts
           deno test --allow-all lib/fitnessGoals.test.ts
           deno test --allow-all lib/spotlight.test.ts

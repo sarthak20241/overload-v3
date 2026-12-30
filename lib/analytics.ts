@@ -315,7 +315,10 @@ export type AnalyticsEvent =
   | 'ask_drona_tapped'
   | 'ask_drona_result'
   | 'saved_meal_saved'
+  | 'name_meal_offer'
   | 'saved_meal_deleted'
+  // Undo took the food out, but its new saved name stayed.
+  | 'saved_meal_delete_failed'
   | 'meal_entry_updated'
   | 'meal_entry_deleted'
   | 'nutrition_targets_edited'
