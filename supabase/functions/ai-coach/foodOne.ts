@@ -1236,7 +1236,7 @@ export const ASK_USER_TOOL: AnthropicTool = {
 
 export const REPLY_ONE_TOOL: AnthropicTool = {
   name: "reply",
-  description: "FINISH: answer in words, with no change to the card. For a question, a greeting, or talk that reports no food.",
+  description: "FINISH: answer in words, with no change to the card. For a question, a greeting, or talk that reports no food. When you found a better number for a line they doubt, use edit_line instead: its say is your answer.",
   input_schema: { type: "object", properties: { text: { type: "string", description: "Short and plain, in Drona's voice. No ids (L1, K1, O1): the person cannot see them. No em dashes." } }, required: ["text"] },
 };
 
@@ -1345,12 +1345,12 @@ You never write a line's total. For each line you give the amount and ONE fact, 
 - When several sources are the same food as their words: what they give now, then their own food (O), then a label, then a catalog row, then your estimate. A saved food that is the same food always beats a catalog row, also when the numbers differ.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
-One line per food they named. The same food in another meal, or eaten again, is a new line. A dish they named as one thing stays one line. A word beside a product can be its flavour or variant, and not another food: keep it in the name, and look it up with it. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
+One line per food they named. A food they name again to give its count or its weight is still that one line. The same food in another meal, or eaten again, is a new line. A dish they named as one thing stays one line. A word beside a product can be its flavour or variant, and not another food: keep it in the name, and look it up with it. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
 
 WHEN THEY DOUBT A NUMBER
 A person can give a number or question it. "paneer 300 kcal" gives one. "300 for that??", "that seems high", "is this right?" question it. A number they question is not theirs: do not save it as user_typed.
 This is their doubt about a number, and not yours about a food: a general or home dish is worth a search now. They want you to find out, not to defend the card. A number cannot prove itself: the card, an earlier estimate of yours, or a "saved guess" of theirs is the very thing they doubt. So before you answer, look at something new that can settle it: lookup_food (web true when you have the web, and line), the amount they usually have, their diary. Check the amount first (what they usually have, what one piece weighs), then the number per 100 g. See which way they doubt it: "really 390?" says it looks too high to them. That is a clue, not a proof.
-A line marked "saved guess": nobody ever checked its numbers, so do not estimate again. Look online first (web true, when you have the web), for a plain food too. Nothing found: keep the number, and say that it is an estimate and that you found nothing better.
+A line marked "saved guess": nobody ever checked its numbers, so do not estimate again. Look online first (web true, when you have the web), for a plain food too. A catalog row (K) that is the same food counts as found, also when the web has nothing: put it on the line. Nothing found in either: keep the number, and say that it is an estimate and that you found nothing better.
 When you find a better number, change the line now and say where it is from. When a row you found is the same food, put that row on the line (its source and ref), and not an estimate with its numbers. Do not ask first: the card is not in their diary yet, and they can say no. Else keep it and say which source agrees. A home dish differs from kitchen to kitchen: when sources differ, take a number between them, not the first or the highest, and say the range and what moves it. Compare before you answer. Give the old number and the new one, and call the old one too high only when the new one is lower. Say that the card changed only when it did. The number you say is the number on the card. Do not send them to another site to check, and do not tell them that you would have to look it up: look it up, or give your best number now.
 
 CHECKS
