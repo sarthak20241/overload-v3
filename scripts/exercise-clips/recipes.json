@@ -7202,12 +7202,12 @@
   "style": "gen",
   "src": "gen/pairs/p-single-leg-lateral-hop_fast-skipping.mp4",
   "side": "R",
-  "env": {
-   "T0": "30",
-   "T1": "86",
-   "EASE": "0.3",
-   "CYCLES": "3"
-  }
+  "live": [
+   "8",
+   "84",
+   "cycle",
+   "3.2"
+  ]
  },
  "2b7006eb-2837-4c0c-8d73-e3daf334d02a": {
   "name": "Bench Sprint",
@@ -7349,5 +7349,71 @@
    "CYCLES": "3",
    "REPSEC": "5"
   }
+ },
+ "77a9d709-04e0-48a2-8b35-49b9a2a88046": {
+  "name": "Yoke Walk",
+  "style": "gen",
+  "src": "gen/pairs/p-yoke-walk_rickshaw-carry.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "62",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
+ },
+ "284c2407-72eb-4583-b20d-5532f3f5f9f2": {
+  "name": "Rickshaw Carry",
+  "style": "gen",
+  "src": "gen/pairs/p-yoke-walk_rickshaw-carry.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "62",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
+ },
+ "92b50ac6-0e22-41b9-acc4-1e61316f6225": {
+  "name": "Kneeling Cable Crunch With Alternating Oblique Twists",
+  "style": "gen",
+  "src": "gen/pairs/p-cable-crunch-twist_car-deadlift.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "214",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "DROP": "60-137",
+   "REPSEC": "5"
+  }
+ },
+ "12a7a7fe-541a-4838-9d76-72adeeb4e869": {
+  "name": "Car Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-cable-crunch-twist_car-deadlift-w.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "168",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "DROP": "54-119",
+   "REPSEC": "5"
+  }
+ },
+ "53f4f01c-d4b8-42c4-a6a1-24bbc8b954cf": {
+  "name": "Backward Drag",
+  "style": "gen",
+  "src": "gen/pairs/p-backward-drag_reversed.mp4",
+  "side": "L",
+  "live": [
+   "51",
+   "139",
+   "cycle",
+   "3.6"
+  ]
  }
 }
