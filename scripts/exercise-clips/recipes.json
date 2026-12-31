@@ -52,8 +52,17 @@
  },
  "07430368-a038-4c7d-aa81-8e5020f5e9ab": {
   "name": "Seated Leg Curl",
-  "src": "rawB/men__hips__Lever_Seated_Leg_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-seated-leg-curl_goblet-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "84",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "07e7b566-5eb5-4117-bd26-041dcf01d436": {
   "name": "Cable Crunch",
@@ -70,8 +79,16 @@
  },
  "0999abb0-01d1-4b65-92a1-ef77747498ba": {
   "name": "Lateral Raise",
-  "src": "rawB/men__shoulders__Dumbbell_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-lateral-raise_w-face-pull.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "58",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "0a960604-bd1a-4424-b24f-be331627fd61": {
   "end": 14.95,
@@ -276,8 +293,16 @@
  },
  "22a3585d-40c9-48bd-9f05-cb08e61adc34": {
   "name": "Ab Crunch",
-  "src": "rawB/girl__mix__Crunch_Floor_(female).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-floor-crunch_deadlift-conv.mp4",
+  "side": "L",
+  "env": {
+   "T0": "46",
+   "T1": "76",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "23855e8b-913e-4534-a723-88527df63d01": {
   "name": "Leverage Chest Press",
@@ -517,13 +542,30 @@
  },
  "408a6d72-d2e5-4b87-bcac-766fc442deaa": {
   "name": "Deadlift",
-  "src": "rawB/men__back__Barbell_Straight_Leg_Deadlift.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-floor-crunch_deadlift-conv-w.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "106",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "414d4cd6-06e6-4a54-ba0f-263affcce191": {
   "name": "Goblet Squat",
-  "src": "rawB/men__hips__Dumbbell_Goblet_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-seated-leg-curl_goblet-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "214",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "41512ae0-78b6-43aa-a645-cf8042fc9f4b": {
   "name": "Standing Cable Lift",
@@ -655,8 +697,16 @@
  },
  "5c8b61f1-cbe7-476c-aa5b-6e6ec489e89b": {
   "name": "Crunches",
-  "src": "rawB/girl__mix__Crunch_Floor_(female).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-floor-crunch_deadlift-conv.mp4",
+  "side": "L",
+  "env": {
+   "T0": "46",
+   "T1": "76",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "5e252dbf-03af-4e3c-bd58-7906ca629b4a": {
   "name": "Seated Dumbbell Press",
@@ -675,8 +725,16 @@
  },
  "619aae7b-f71e-4818-8304-f5fbc2fa45ba": {
   "name": "abs crunches",
-  "src": "rawB/girl__mix__Crunch_Floor_(female).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-floor-crunch_deadlift-conv.mp4",
+  "side": "L",
+  "env": {
+   "T0": "46",
+   "T1": "76",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "61ef6922-7b9d-4413-bc2b-0302b599a723": {
   "name": "Hammer Grip Incline DB Bench Press",
@@ -770,8 +828,16 @@
  },
  "76f207b5-3f08-41df-8dd4-1627e33ab75c": {
   "name": "Cable Rope Rear-Delt Rows",
-  "src": "rawB/men__shoulders__Cable_Rear_Delt_Row_(with_rope).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-lateral-raise_w-face-pull.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "112",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "770a2257-27ad-46bc-977e-f534005655b0": {
   "end": 18.5,
@@ -846,8 +912,16 @@
  },
  "7fd7b77d-90b4-4cec-8bdb-6d72c9963cb7": {
   "name": "Side Lateral Raise",
-  "src": "rawB/men__shoulders__Dumbbell_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-lateral-raise_w-face-pull.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "58",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "80920202-69b8-48fe-8ff5-dc870b19caa8": {
   "name": "Reverse Crunch",
@@ -891,8 +965,16 @@
  },
  "85511fe9-7619-4ce3-894f-6341640caeec": {
   "name": "Face Pull",
-  "src": "rawB/men__shoulders__Cable_Rear_Delt_Row_(with_rope).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-lateral-raise_w-face-pull.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "112",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "86ab4777-1b79-4c6c-af82-763131c1a829": {
   "name": "Single Leg Standing Calf Raise",
@@ -959,8 +1041,16 @@
  },
  "920af9d9-094e-46fd-8646-6813e95b4b32": {
   "name": "Bench Press",
-  "src": "rawB/men__chest__Barbell_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-cable-fly_w-bench-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "58",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "92625604-b4a9-4cec-a604-0d2c1f233d49": {
   "name": "Front Raise",
@@ -1414,8 +1504,16 @@
  },
  "d58363a6-bea9-49c3-954c-0392e25b0b6c": {
   "name": "Cable Fly",
-  "src": "rawB/men__chest__Cable_Standing_Fly_Crossover_fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-cable-fly_w-bench-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "74",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "d647b00a-3404-4299-84e1-20cb2a172869": {
   "name": "Smith Machine Squat",
@@ -1424,8 +1522,16 @@
  },
  "d7da2950-d227-483a-9d18-7c3c34059b5e": {
   "name": "T-Bar Row",
-  "src": "rawB/men__back__Lever_T-bar_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-straight-arm-pulldown-cable_tbar-row-landmine.mp4",
+  "side": "R",
+  "env": {
+   "T0": "40",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "d88f28b1-10a0-4a7c-9d11-9f084624be7a": {
   "name": "Leg Extension",
@@ -1448,8 +1554,16 @@
  },
  "e0f6d614-e046-495b-b18f-9eeff0c63885": {
   "name": "Cable Crossover",
-  "src": "rawB/men__chest__Cable_Standing_Fly_Crossover_fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-cable-fly_w-bench-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "74",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "e1204ea5-8b18-4bd9-99b7-1b28e1bd0f92": {
   "name": "Side Bridge",
