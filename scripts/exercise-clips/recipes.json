@@ -7110,5 +7110,244 @@
    "CYCLES": "3",
    "REPSEC": "5"
   }
+ },
+ "e8795d83-6c38-4681-b7fc-896287f4933d": {
+  "name": "Crucifix",
+  "style": "gen",
+  "src": "gen/pairs/p-crucifix_side-to-side-box-shuffle.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "33",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c4d36c5e-0c1c-472b-aa86-bf090c475cc9": {
+  "name": "Side to Side Box Shuffle",
+  "style": "gen",
+  "src": "gen/pairs/p-side-to-side-box-shuffle_stride-jump-crossover.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "116",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "098f0c2a-30d1-4025-944f-a820e77c5804": {
+  "name": "Stride Jump Crossover",
+  "style": "gen",
+  "src": "gen/pairs/p-side-to-side-box-shuffle_stride-jump-crossover.mp4",
+  "side": "R",
+  "env": {
+   "T0": "36",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f7a503a5-e2d3-43dc-aa1f-ef59c8e9376d": {
+  "name": "Single-Leg Hop Progression",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-lateral-hop_single-leg-hop-progression.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "129",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "25-62"
+  }
+ },
+ "8536af09-c340-4f8e-ac90-bb484e08a80b": {
+  "name": "Spider Crawl",
+  "style": "gen",
+  "src": "gen/pairs/p-spider-crawl_plyo-kb-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "107",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "36-58"
+  }
+ },
+ "3406f971-4e7a-461b-b643-aa2af3e1552e": {
+  "name": "Plyo Kettlebell Pushups",
+  "style": "gen",
+  "src": "gen/pairs/p-spider-crawl_plyo-kb-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "102",
+   "T1": "188",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e2a28deb-6863-4f18-8afd-e30c4621ad1c": {
+  "name": "Skating",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-lateral-hop_skating.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "106",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2a2904ac-d84d-4845-9a80-8d006b173b4a": {
+  "name": "Fast Skipping",
+  "style": "gen",
+  "src": "gen/pairs/p-single-leg-lateral-hop_fast-skipping.mp4",
+  "side": "R",
+  "env": {
+   "T0": "30",
+   "T1": "86",
+   "EASE": "0.3",
+   "CYCLES": "3"
+  }
+ },
+ "2b7006eb-2837-4c0c-8d73-e3daf334d02a": {
+  "name": "Bench Sprint",
+  "style": "gen",
+  "src": "gen/pairs/p-bench-sprint_linear-acceleration-wall-drill.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "89",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "f4ad6541-c8b3-4050-a8ab-bc23a6feea7f": {
+  "name": "Linear Acceleration Wall Drill",
+  "style": "gen",
+  "src": "gen/pairs/p-bench-sprint_linear-acceleration-wall-drill.mp4",
+  "side": "R",
+  "env": {
+   "T0": "121",
+   "T1": "178",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "2db37ac0-743f-4ca5-a715-1ffa60980019": {
+  "name": "Decline Close-Grip Bench To Skull Crusher",
+  "style": "gen",
+  "src": "gen/pairs/p-decline-cg-to-skull-crusher_plate-pinch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "236",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "DROP": "72-145",
+   "REPSEC": "6"
+  }
+ },
+ "d5f4f7f2-815e-4a7b-8315-9e3b0734f3a2": {
+  "name": "Plate Pinch",
+  "style": "gen",
+  "src": "gen/pairs/p-decline-cg-to-skull-crusher_plate-pinch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "116",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "5"
+  }
+ },
+ "ed2648de-9a8f-48ce-a989-8b3dee0ecb0e": {
+  "name": "Standing Olympic Plate Hand Squeeze",
+  "style": "gen",
+  "src": "gen/pairs/p-plate-hand-squeeze_wrist-rotations-bar.mp4",
+  "side": "L",
+  "env": {
+   "T0": "160",
+   "T1": "206",
+   "EASE": "0.3",
+   "CYCLES": "3"
+  }
+ },
+ "929c364f-6b5a-49ab-8d33-8d0295f36282": {
+  "name": "Isometric Neck Exercise - Front And Back",
+  "style": "gen",
+  "src": "gen/pairs/p-neck-front-back_neck-sides.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "180",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "8"
+  }
+ },
+ "63b741bb-f0e9-4c9b-a5a4-34e2e0d5cc19": {
+  "name": "Isometric Neck Exercise - Sides",
+  "style": "gen",
+  "src": "gen/pairs/p-neck-front-back_neck-sides.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "185",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "8"
+  }
+ },
+ "ae8b63ea-6a83-46c1-a231-20acb5fc9c4f": {
+  "name": "Ski Erg",
+  "style": "gen",
+  "src": "gen/pairs/p-ski-erg_sandbag-load.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "93",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "REPSEC": "5"
+  }
+ },
+ "e5ba8929-b965-4813-b647-9e5e8fed8341": {
+  "name": "Sandbag Load",
+  "style": "gen",
+  "src": "gen/pairs/p-ski-erg_sandbag-load.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "122",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "REPSEC": "8"
+  }
+ },
+ "7641529d-1995-4825-b0d3-a8876ddd5cbe": {
+  "name": "Keg Load",
+  "style": "gen",
+  "src": "gen/pairs/p-keg-load_atlas-trainer.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "88",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "REPSEC": "6"
+  }
+ },
+ "375cbc2a-6b3e-4ba1-b91f-3df0e0f524d0": {
+  "name": "Atlas Stone Trainer",
+  "style": "gen",
+  "src": "gen/pairs/p-keg-load_atlas-trainer.mp4",
+  "side": "R",
+  "env": {
+   "T0": "5",
+   "T1": "68",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "REPSEC": "5"
+  }
  }
 }
