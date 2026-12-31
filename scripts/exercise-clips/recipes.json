@@ -7225,7 +7225,7 @@
    "8",
    "84",
    "cycle",
-   "3.2"
+   "1.583"
   ]
  },
  "2b7006eb-2837-4c0c-8d73-e3daf334d02a": {
@@ -7432,7 +7432,262 @@
    "51",
    "139",
    "cycle",
-   "2.4"
+   "1.834"
+  ]
+ },
+ "9c304e1a-1ad7-4c00-9fc2-f7fced59c4d8": {
+  "name": "London Bridges",
+  "style": "gen",
+  "src": "gen/pairs/p-stillrev_london-bridges.mp4",
+  "side": "R",
+  "env": {
+   "T0": "15",
+   "T1": "124",
+   "EASE": "0.25",
+   "CYCLES": "3",
+   "REPSEC": "5"
+  }
+ },
+ "36ea570a-1cc9-4aa4-8485-30100c13a41d": {
+  "name": "Chain Handle Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-step-mill_chain-handle-extension.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "40f404f2-6c07-4e06-89f4-f8403d8150ff": {
+  "name": "Sumo Deadlift with Chains",
+  "style": "gen",
+  "src": "gen/pairs/p-forward-drag-with-press_sumo-deadlift-chains.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "94",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "44-54"
+  }
+ },
+ "11fcbbe1-2407-4378-aec6-cfa76b3c2f60": {
+  "name": "Squat with Plate Movers",
+  "style": "gen",
+  "src": "gen/pairs/p-squat-plate-movers_rocky-pull-ups.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "128",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.6",
+   "EVEN": "1"
+  }
+ },
+ "8137cd81-d5fa-4d7c-8191-5ac29bd5a39c": {
+  "name": "Downward Facing Balance",
+  "style": "gen",
+  "src": "gen/pairs/p-downward-facing-balance_prone-manual-hamstring.mp4",
+  "side": "L",
+  "env": {
+   "T0": "146",
+   "T1": "232",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "7"
+  }
+ },
+ "3a9336f8-dd86-4f57-9e48-d5b94359f926": {
+  "name": "Prone Manual Hamstring",
+  "style": "gen",
+  "src": "gen/pairs/p-downward-facing-balance_prone-manual-hamstring.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "96",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "15d01dd1-03ae-4c88-8202-316521bf7b81": {
+  "name": "Rocky Pull-Ups/Pulldowns",
+  "style": "gen",
+  "src": "gen/pairs/p-rocky-pull-ups_rocky-joined.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "6"
+  }
+ },
+ "39dfb10c-edcd-4670-abeb-558b1e0cadd5": {
+  "name": "Moving Claw Series",
+  "style": "gen",
+  "src": "gen/pairs/p-moving-claw_wind-sprints.mp4",
+  "side": "L",
+  "live": [
+   "82",
+   "150",
+   "cycle",
+   "2"
+  ]
+ },
+ "bcc2c407-5746-4d02-b981-bfd81980fe72": {
+  "name": "Wind Sprints",
+  "style": "gen",
+  "src": "gen/pairs/p-moving-claw_wind-sprints.mp4",
+  "side": "R",
+  "live": [
+   "124",
+   "164",
+   "cycle",
+   "1.667"
+  ]
+ },
+ "108d95a4-488a-42c1-85d3-ac2682b3ebff": {
+  "name": "Carioca Quick Step",
+  "style": "gen",
+  "src": "gen/pairs/p-carioca_single-cone.mp4",
+  "side": "L",
+  "live": [
+   "8",
+   "26",
+   "pingpong",
+   "1.5"
+  ],
+  "env": {
+   "EASE": "0.2"
+  }
+ },
+ "249bc196-bdae-4f29-8cbf-68be2405bf65": {
+  "name": "Side Hop-Sprint",
+  "style": "gen",
+  "src": "gen/pairs/p-box-skip_side-hop.mp4",
+  "side": "R",
+  "live": [
+   "46",
+   "96",
+   "pingpong",
+   "2.2"
+  ],
+  "env": {
+   "EASE": "0.2"
+  }
+ },
+ "037d205c-ec4c-428c-8d67-8e93b8e12370": {
+  "name": "Conan's Wheel",
+  "style": "gen",
+  "src": "gen/pairs/p-conans-wheel_yoke-walk.mp4",
+  "side": "L",
+  "live": [
+   "17",
+   "71",
+   "cycle",
+   "1.125"
+  ]
+ },
+ "2b52e53b-d315-4b8f-b7f2-4897e76dad8e": {
+  "name": "Power Stairs",
+  "style": "gen",
+  "src": "gen/pairs/p-power-stairs_london-bridges-w.mp4",
+  "side": "L",
+  "live": [
+   "8",
+   "106",
+   "once",
+   "1.9"
+  ]
+ },
+ "5190565f-49ea-4cc8-a2ab-e5bd9b4f721d": {
+  "name": "Sled Drag - Harness",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-drag-harness_forward-drag-with-press.mp4",
+  "side": "L",
+  "live": [
+   "67",
+   "139",
+   "cycle",
+   "3"
+  ]
+ },
+ "93b02d87-94b6-488e-ba17-4fb1876fe6b5": {
+  "name": "Sled Overhead Backward Walk",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-overhead-backward-walk_reversed.mp4",
+  "side": "L",
+  "live": [
+   "94",
+   "138",
+   "cycle",
+   "1.834"
+  ]
+ },
+ "fdd5e577-e656-4291-8929-d46a90f5cf9b": {
+  "name": "Prowler Sprint",
+  "style": "gen",
+  "src": "gen/pairs/p-sled-overhead-backward-walk_prowler-sprint.mp4",
+  "side": "R",
+  "live": [
+   "103",
+   "137",
+   "cycle",
+   "1.417"
+  ]
+ },
+ "a24cdec2-6420-44e3-bc59-b8d4d2497d15": {
+  "name": "Step Mill",
+  "style": "gen",
+  "src": "gen/pairs/p-step-mill_chain-handle-extension.mp4",
+  "side": "L",
+  "live": [
+   "184",
+   "232",
+   "cycle",
+   "2"
+  ]
+ },
+ "0a763684-ccfe-42ff-817e-b63ce0faf6a1": {
+  "name": "Forward Drag with Press",
+  "style": "gen",
+  "src": "gen/pairs/p-forward-drag-with-press_sumo-deadlift-chains.mp4",
+  "side": "L",
+  "live": [
+   "71",
+   "174",
+   "cycle",
+   "4.292"
+  ]
+ },
+ "5199aef7-b38a-42f4-acce-03ba3ad8e15f": {
+  "name": "Chest Push with Run Release",
+  "style": "gen",
+  "src": "gen/pairs/p-chest-push-run-release_ball-gone.mp4",
+  "side": "L",
+  "live": [
+   "10",
+   "152",
+   "once",
+   "2.2"
+  ],
+  "env": {
+   "DROP": "113-119"
+  }
+ },
+ "cd4e0488-4b06-446b-a236-d414029c8c06": {
+  "name": "Return Push from Stance",
+  "style": "gen",
+  "src": "gen/pairs/p-chest-push-run-release_return-push-stance.mp4",
+  "side": "R",
+  "live": [
+   "2",
+   "106",
+   "once",
+   "1.2"
   ]
  }
 }
