@@ -2,7 +2,10 @@
  "00b5c2c0-cfef-4bae-be3a-5da738700f5a": {
   "name": "Smith Machine Overhead Shoulder Press",
   "src": "rawB/men__shoulders__Smith_Seated_Shoulder_Press.mp4",
-  "style": "white"
+  "style": "white",
+  "env": {
+   "PING": "98"
+  }
  },
  "00f34ced-fa96-4f34-b83e-73040ac7cf15": {
   "name": "seated rowing",
