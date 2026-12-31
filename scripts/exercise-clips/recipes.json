@@ -417,8 +417,16 @@
  },
  "2cf398f3-9c02-4e6d-8020-e8ec8c9acb62": {
   "name": "Incline Push-Up Medium",
-  "src": "rawB/men__chest__Incline_Push-Ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "38",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
  },
  "2d54dfd0-0f73-46f3-bfde-3334643f34bd": {
   "name": "Rear Delt Fly",
@@ -553,8 +561,16 @@
  },
  "37724d97-5880-47aa-b90f-5881db3ec48b": {
   "name": "Incline Chest Press (Machine)",
-  "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-fly_w-incline-machine-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "49",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "380c2315-a75d-45a0-b2f4-7fecd637a7fb": {
   "name": "Standing Cable Wood Chop",
@@ -907,8 +923,16 @@
  },
  "7136b65d-69ec-4ea4-9372-282c068433ec": {
   "name": "Chest Dip",
-  "src": "rawB/men__chest__Chest_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "101",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "73559e28-bd59-4c54-987d-a4afaa0259e6": {
   "name": "Standing Dumbbell Calf Raise",
@@ -1315,8 +1339,16 @@
  },
  "a537468b-c6c0-4f01-b1f2-0a9533ab1fda": {
   "name": "Incline Push-Up",
-  "src": "rawB/men__chest__Incline_Push-Ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "38",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
  },
  "a5a9c667-1363-4eff-acb3-be2707787611": {
   "name": "Standing Rope Crunch",
@@ -1368,8 +1400,16 @@
  },
  "af880abd-161a-403a-8cc7-4161f73bf5ed": {
   "name": "Dips",
-  "src": "rawB/men__chest__Chest_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "101",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "b179a0f4-f7d7-4949-b7c7-88f1bab06bc0": {
   "name": "Bent Over Dumbbell Rear Delt Raise With Head On Bench",
@@ -1985,8 +2025,16 @@
  },
  "fd3f24e7-9bc8-4cd4-aecd-ec50942e7a6f": {
   "name": "Dips - Chest Version",
-  "src": "rawB/men__chest__Chest_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "101",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "fd628441-9157-4405-8f6c-d6c77f9e9a04": {
   "end": 25.0,
@@ -1998,8 +2046,16 @@
  },
  "fefec6c5-2339-4c6c-9a53-a1533ad04bfd": {
   "name": "Leverage Incline Chest Press",
-  "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-fly_w-incline-machine-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "49",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "be3aca16-bc1c-4d5e-85cf-165a56c6aec3": {
   "name": "Romanian Deadlift",
