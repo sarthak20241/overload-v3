@@ -9,8 +9,16 @@
  },
  "00f34ced-fa96-4f34-b83e-73040ac7cf15": {
   "name": "seated rowing",
-  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "46",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "031499ea-68c8-432c-bf19-ec392bb55cd7": {
   "name": "Cable One Arm Tricep Extension",
@@ -249,8 +257,17 @@
  },
  "262bec35-cf45-4ce9-9a51-4beff86472cc": {
   "name": "Barbell Full Squat",
-  "src": "rawB/men__hips__Classic_Barbell_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-press_barbell-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "218",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "26f8700a-c5f7-486a-8d66-df3776646526": {
   "name": "Dumbbell Shoulder Press",
@@ -279,8 +296,17 @@
  },
  "2cf2577e-9f96-4845-9f73-20f61dc33e1d": {
   "name": "Leg Press",
-  "src": "rawB/men__hips__Sled_45_Degree_Leg_Wide_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-press_barbell-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "112",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "2cf398f3-9c02-4e6d-8020-e8ec8c9acb62": {
   "name": "Incline Push-Up Medium",
@@ -362,8 +388,16 @@
  },
  "30d6838b-869c-48ec-a5c7-a41a9f9af0e2": {
   "name": "Full Range-Of-Motion Lat Pulldown",
-  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(wide_shoulder_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "3332112a-1427-4c4c-8e24-1acf3d21af32": {
   "name": "Dumbbell Tricep Extension -Pronated Grip",
@@ -848,8 +882,16 @@
  },
  "8f7745f9-9617-495f-b710-d79b3a7ed1ff": {
   "name": "Lat Pulldown",
-  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(wide_shoulder_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "9121d2bb-5dc9-4ff6-82fe-919dd93cc223": {
   "name": "Cycling",
@@ -949,8 +991,16 @@
  },
  "a3206b48-effe-46e0-96e8-48e7cd3d7082": {
   "name": "Wide-Grip Lat Pulldown",
-  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(wide_shoulder_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "a537468b-c6c0-4f01-b1f2-0a9533ab1fda": {
   "name": "Incline Push-Up",
@@ -974,8 +1024,16 @@
  },
  "a6e5520d-a83f-4139-9918-63d621144864": {
   "name": "Cable Row",
-  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "46",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "a94f661a-b31c-49f1-b5d9-cfd4916deb50": {
   "name": "Arnold Press",
@@ -1054,8 +1112,17 @@
  },
  "b5d374fc-ab22-4c5d-aea8-08832082141c": {
   "name": "Squat",
-  "src": "rawB/men__hips__Classic_Barbell_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-press_barbell-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "218",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "b67a14a8-3348-456e-84aa-f5ad523f15e3": {
   "name": "Standing Low-Pulley Deltoid Raise",
@@ -1089,8 +1156,16 @@
  },
  "bb513e05-f620-488a-8e38-e594d565c30a": {
   "name": "Seated Cable Rows",
-  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "46",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "bbd8d71c-e58e-4ac4-a747-d8c0d697b752": {
   "name": "Seated Triceps Press",
@@ -1193,8 +1268,16 @@
  },
  "c98643aa-fdb0-4076-a831-2e775fc944bd": {
   "name": "Seated Cable Row",
-  "src": "rawB/men__back__Cable_Seated_Row_(parallel_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-lat-pulldown-wide_seated-cable-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "46",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "ca9bf020-938b-42d3-b988-897dc31f15f9": {
   "name": "Underhand Cable Pulldowns",
@@ -7975,5 +8058,45 @@
   "name": "Abs Crunches (Machine)",
   "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
   "style": "white"
+ },
+ "93713a3f-fff5-4de4-b382-3829ece23a31": {
+  "name": "One-Arm Flat Bench Dumbbell Flye",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-db-flye_flye2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "145",
+   "T1": "189",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
+ },
+ "40386a27-680e-4ec5-829b-8e2382d26722": {
+  "name": "Balance Board",
+  "style": "gen",
+  "src": "gen/pairs/p-balance-board_tennis.mp4",
+  "side": "L",
+  "live": [
+   "50",
+   "119",
+   "pingpong",
+   "3.4"
+  ],
+  "env": {
+   "EASE": "0.3"
+  }
+ },
+ "ec158193-78b7-4ad4-bec5-af1736985081": {
+  "name": "Tennis",
+  "style": "gen",
+  "src": "gen/pairs/p-tennis-small.mp4",
+  "side": "R",
+  "live": [
+   "54",
+   "134",
+   "once",
+   "1.4"
+  ]
  }
 }
