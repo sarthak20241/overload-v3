@@ -1,6 +1,7 @@
 // deno test --allow-all lib/clipWindow.test.ts
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { CLIP_SETTLE_MS, rowInWindow } from './clipWindow.ts';
+import { SHEET_IN } from './sheetSpring.ts';
 
 const win = { top: 400, height: 600 };
 const row = (top: number) => ({ top, height: 60 });
@@ -28,19 +29,11 @@ Deno.test('a week of 30 rows plays about a screen of them, never all', () => {
   assertEquals(live, 12);
 });
 
-Deno.test('a clip waits until every drawer has finished its slide', () => {
-  const slides: [string, number][] = [];
-  const walk = (dir: URL) => {
-    for (const e of Deno.readDirSync(dir)) {
-      if (e.isDirectory) walk(new URL(`${e.name}/`, dir));
-      else if (e.name.endsWith('.tsx')) {
-        const text = Deno.readTextFileSync(new URL(encodeURIComponent(e.name), dir));
-        for (const m of text.matchAll(/useSheetSlide\([^,)]+, (\d+)/g)) slides.push([e.name, Number(m[1])]);
-      }
-    }
-  };
-  walk(new URL('../app/', import.meta.url));
-  walk(new URL('../components/', import.meta.url));
-  assert(slides.length > 0, 'found the drawers');
-  assertEquals(slides.filter(([, ms]) => ms >= CLIP_SETTLE_MS), []);
+Deno.test('a clip waits until a drawer has finished its slide', () => {
+  // Every drawer comes up on this one spring (hooks/useNativeSheet). It has no bounce, so what is left of the way
+  // after t seconds is (1 + wt) * e^-wt.
+  const wt = Math.sqrt(SHEET_IN.stiffness / SHEET_IN.mass) * (CLIP_SETTLE_MS / 1000);
+  assertEquals(SHEET_IN.damping, 2 * Math.sqrt(SHEET_IN.stiffness * SHEET_IN.mass));
+  const left = 900 * (1 + wt) * Math.exp(-wt);
+  assert(left < 1, `${left} px of a full-height drawer still to go`);
 });

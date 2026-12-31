@@ -29,6 +29,7 @@ import {
   useClipManifestVersion,
   type ClipPoster,
   type ExerciseRef,
+  SHEET_SIDE,
 } from '@/lib/exerciseClips';
 import type { ClipSource } from '@/lib/exerciseClipPick';
 import { CLIP_SETTLE_MS } from '@/lib/clipWindow';
@@ -131,13 +132,13 @@ function useSettled(live: boolean): boolean {
 
 /**
  * A clip's still. Fills its parent (give the parent a square that hides what is
- * outside it). The still of an AI-made clip is one cell of a sheet of 4 x 4, so
- * the sheet is drawn four times as large and moved until that cell shows.
+ * outside it). The still of an AI-made clip is one cell of a sheet of
+ * SHEET_SIDE x SHEET_SIDE, so the sheet is drawn that many times as large and moved until that cell shows.
  */
 export function ClipStill({ poster }: { poster: ClipPoster }) {
   if (poster.cell == null) return <Image source={poster.source} style={t.fill} resizeMode="contain" fadeDuration={0} />;
-  const left = `${-100 * (poster.cell % 4)}%` as const;
-  const top = `${-100 * Math.floor(poster.cell / 4)}%` as const;
+  const left = `${-100 * (poster.cell % SHEET_SIDE)}%` as const;
+  const top = `${-100 * Math.floor(poster.cell / SHEET_SIDE)}%` as const;
   return (
     <View style={[t.fill, t.hide]}>
       <Image source={poster.source} style={[t.sheet, { left, top }]} resizeMode="stretch" fadeDuration={0} />
@@ -312,7 +313,7 @@ const t = StyleSheet.create({
   // absoluteFill alone leaves it at 200 px inside a 44 px tile.
   fill: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%' },
   hide: { overflow: 'hidden' },
-  sheet: { position: 'absolute', width: '400%', height: '400%' },
+  sheet: { position: 'absolute', width: `${100 * SHEET_SIDE}%`, height: `${100 * SHEET_SIDE}%` },
   noPoster: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   // A dark dot reads on both the white and the dark stage.
   badge: {

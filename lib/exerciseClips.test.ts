@@ -170,13 +170,21 @@ Deno.test('every other name leads to a clip the build has, and to one exercise o
   assertEquals(findClipId({ name: 'Romanian Deadlift (Smith Machine)' }, () => false, index), null);
 });
 
-Deno.test('a still on a sheet belongs to one clip, inside the 4 x 4 of a picture the app holds', async () => {
+Deno.test('a still on a sheet belongs to one clip, inside the grid of a picture the app holds', async () => {
   const src = await Deno.readTextFile(new URL('./exerciseClips.bundled.ts', import.meta.url));
   const sheets = [...src.matchAll(/require\('\.\.\/(assets\/exercise-clips\/posters\/moves-\d+\.jpg)'\)/g)].map((m) => m[1]);
   for (const s of sheets) assert((await Deno.stat(new URL(`../${s}`, import.meta.url))).isFile, s);
   const cells = [...src.matchAll(/'([0-9a-f-]{36})': \[SHEETS\[(\d+)\], (\d+)\]/g)];
+  const side = Number(/SHEET_SIDE = (\d+)/.exec(src)?.[1]);
+  // A sheet is side x side stills of 200 px: a JPEG's size is in its SOF header.
+  for (const s of sheets) {
+    const jpg = await Deno.readFile(new URL(`../${s}`, import.meta.url));
+    let at = 2;
+    while (jpg[at + 1] < 0xc0 || jpg[at + 1] > 0xc2) at += 2 + jpg[at + 2] * 256 + jpg[at + 3];
+    assertEquals([jpg[at + 5] * 256 + jpg[at + 6], jpg[at + 7] * 256 + jpg[at + 8]], [side * 200, side * 200], s);
+  }
   assert(cells.length >= 48, `${cells.length} stills on sheets`);
-  for (const [, id, sheet, cell] of cells) assert(+sheet < sheets.length && +cell < 16, id);
+  for (const [, id, sheet, cell] of cells) assert(+sheet < sheets.length && +cell < side * side, id);
   // Two ids may share a cell only when they share the clip too (Hammer Curl, Hammer Curls).
   const clip = new Map([...src.matchAll(/'([0-9a-f-]{36})': require\('[^']*\/([0-9a-f-]{36})\.mp4'\)/g)].map((m) => [m[1], m[2]]));
   const clipOfCell = new Map<string, string>();
