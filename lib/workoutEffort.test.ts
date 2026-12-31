@@ -19,6 +19,11 @@ Deno.test('less than last time is lower, more is higher', () => {
   assertEquals(guessEffort([bench(times(12, { weight_kg: 20 }), LAST)]), 4);
 });
 
+Deno.test('an old record does not make a normal day look easy; it counts only with no last time', () => {
+  assertEquals(guessEffort([bench(times(12, {}), { ...LAST, allTimeBestWeight: 100 })]), 8);
+  assertEquals(guessEffort([bench(times(12, {}), { previousSets: [], allTimeBestWeight: 100 })]), 4);
+});
+
 Deno.test('the effort logged on a set beats the guess', () => {
   assertEquals(guessEffort([bench(times(12, { rpe: 6 }), LAST)]), 6);
   assertEquals(guessEffort([bench(times(12, { rpe: 6, rpe_right: 9 }), LAST)]), 9);

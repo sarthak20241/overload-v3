@@ -1636,6 +1636,7 @@ export default function ActiveWorkoutScreen() {
     haptics.tap();
     track('rest_skipped', { rest_elapsed_seconds: restClock.get() });
     // The short rest between two sides is inside one set, so it does not end the rest before that set.
+    // On the way to another exercise the mark does nothing: that time is never counted (lib/restTime).
     if (restOverrideTarget == null) {
       const at = workoutSecondsNow();
       workout.updateExercises((prev) => endRestAt(prev, at));

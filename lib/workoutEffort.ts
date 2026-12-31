@@ -32,12 +32,15 @@ const SHORT_SETS = 8;
 const LONG_SETS = 22;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
-/** The most weight for one rep (Epley), from last time's sets with two reps left. */
+/**
+ * The most weight for one rep (Epley), from last time's sets with two reps left.
+ * The best weight ever is used only with no last time: it can be years old.
+ */
 function bestOneRep(ex: EffortExercise): number {
   const last = (ex.previousSets ?? [])
     .filter((p) => p.weight_kg > 0 && p.reps > 0)
     .map((p) => p.weight_kg * (1 + (p.reps + 2) / 30));
-  return Math.max(0, ...last, (ex.allTimeBestWeight ?? 0) * (1 + 1 / 30));
+  return last.length ? Math.max(...last) : (ex.allTimeBestWeight ?? 0) * (1 + 1 / 30);
 }
 
 function setEffort(s: EffortSet, ex: EffortExercise, oneRep: number): number {
