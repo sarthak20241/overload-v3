@@ -7713,5 +7713,20 @@
    "cycle",
    "0.8333"
   ]
+ },
+ "deb48eb8-2646-40f5-9bf0-cf066d32b2c7": {
+  "name": "Linear 3-Part Start Technique",
+  "style": "gen",
+  "src": "gen/pairs/p-box-skip_linear-start.mp4",
+  "side": "R",
+  "live": [
+   "18",
+   "118",
+   "once",
+   "1.2"
+  ],
+  "env": {
+   "EASE": "0.2"
+  }
  }
 }
