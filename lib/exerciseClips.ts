@@ -9,6 +9,7 @@
 import { useSyncExternalStore } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BUNDLED_CLIPS, BUNDLED_POSTERS, CLIP_INFO } from './exerciseClips.bundled';
+export { SHEET_SIDE } from './exerciseClips.bundled';
 import {
   clipNameIndex,
   clipSources,
