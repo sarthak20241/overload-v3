@@ -1,6 +1,6 @@
 // deno test --allow-all --unstable-sloppy-imports lib/restTime.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { totalRestSeconds } from './restTime.ts';
+import { endRestAt, totalRestSeconds } from './restTime.ts';
 
 const set = (at: number | null, over = {}) => ({ completed: true, reps: 10, logged_at_seconds: at, ...over });
 
@@ -9,8 +9,8 @@ Deno.test('rest is the time between sets, minus the set itself', () => {
   assertEquals(totalRestSeconds([{ sets: [set(60), set(180), set(300)] }]), 180);
 });
 
-Deno.test('sets count in the order they were logged, across exercises (supersets)', () => {
-  assertEquals(totalRestSeconds([{ sets: [set(60), set(300)] }, { sets: [set(180), set(420)] }]), 270);
+Deno.test('sets count in the order they were logged, across the exercises of a superset', () => {
+  assertEquals(totalRestSeconds([{ supersetGroup: 1, sets: [set(60), set(300)] }, { supersetGroup: 1, sets: [set(180), set(420)] }]), 270);
 });
 
 Deno.test('a timed set takes off its own time, a set on each side takes off both', () => {
@@ -30,4 +30,39 @@ Deno.test('nothing true to show: one set, a set with no time, all ticked off tog
   assertEquals(totalRestSeconds([{ sets: [set(60)] }]), null);
   assertEquals(totalRestSeconds([{ sets: [set(60), set(180), set(null)] }]), null);
   assertEquals(totalRestSeconds([{ sets: [set(3000), set(3002), set(3004)] }]), null);
+});
+
+Deno.test('the way to another exercise is not rest', () => {
+  assertEquals(totalRestSeconds([{ sets: [set(60), set(180)] }, { sets: [set(600), set(720)] }]), 180);
+});
+
+Deno.test('a tap on Skip ends the rest there, and a late one never adds time', () => {
+  assertEquals(totalRestSeconds([{ sets: [set(60, { rest_ended_at_seconds: 125 }), set(240)] }]), 65);
+  assertEquals(totalRestSeconds([{ sets: [set(60, { rest_ended_at_seconds: 175 }), set(180)] }]), 90);
+});
+
+Deno.test('Skip marks the newest set, once', () => {
+  const before = [{ sets: [set(60), set(300)] }, { sets: [set(180), set(null, { completed: false })] }];
+  const after = endRestAt(before, 350);
+  assertEquals(after[0].sets[1], set(300, { rest_ended_at_seconds: 350 }));
+  assertEquals([after[0].sets[0], after[1]], [before[0].sets[0], before[1]]);
+  assertEquals(endRestAt(after, 400), after);
+  assertEquals(endRestAt([{ sets: [] }], 5), [{ sets: [] }]);
+});
+
+Deno.test('a real Push day: 54 minutes by the old rule, 32 by this one', () => {
+  // [exercise, tap in seconds, reps, Skip tap]
+  const taps: [number, number, number, number?][] = [
+    [0, 421, 10, 602], [0, 656, 7], [0, 997, 4],
+    [5, 1103, 8, 1182], [5, 1252, 6, 1360], [5, 1410, 6],
+    [3, 1537, 13, 1669], [3, 1709, 8], [3, 1988, 9, 2063], [3, 2113, 6, 2184], [3, 2280, 6],
+    [7, 2451, 11.5], [7, 2657, 8], [7, 3023, 7],
+    [8, 3165, 9, 3247], [8, 3285, 6],
+    [1, 3501, 5, 3587], [1, 3699, 4],
+    [9, 4086, 9],
+  ];
+  const exercises = Array.from({ length: 10 }, (_, i) => ({
+    sets: taps.filter(([ex]) => ex === i).map(([, at, reps, skip]) => set(at, { reps, rest_ended_at_seconds: skip })),
+  }));
+  assertEquals(Math.floor(totalRestSeconds(exercises)! / 60), 32);
 });

@@ -86,6 +86,8 @@ export interface PendingWorkout {
   warmup?: WarmupKind | null;
   /** The moves done, when only some were (workouts.warmup_moves). */
   warmupMoves?: string[] | null;
+  /** The whole workout's effort, 1 to 10 (workouts.effort). Absent or null = not known. */
+  effort?: number | null;
   exercises: PendingExercise[];
   // --- flush progress / idempotency ---
   phase: PendingPhase;
@@ -224,6 +226,8 @@ async function insertWorkoutOrRecover(
   supabase: SupabaseClient,
   entry: PendingWorkout,
 ): Promise<{ id: string; finished: boolean }> {
+  // Off for the rest of this save when the database has no effort column yet (before 20261231090000).
+  let effort: { effort?: number } = entry.effort != null ? { effort: entry.effort } : {};
   const insert = (extra: { warmup?: string; warmup_moves?: string[] }) => supabase
     .from('workouts')
     .insert({
@@ -234,12 +238,18 @@ async function insertWorkoutOrRecover(
       notes: entry.notes,
       started_at: entry.startedAtIso,
       ...extra,
+      ...effort,
       // finished_at stays null until phase 3.
     })
     .select('id')
     .single();
   const warmup = entry.warmup ? { warmup: entry.warmup } : {};
-  let { data, error } = await insert(entry.warmupMoves ? { ...warmup, warmup_moves: entry.warmupMoves } : warmup);
+  const full = entry.warmupMoves ? { ...warmup, warmup_moves: entry.warmupMoves } : warmup;
+  let { data, error } = await insert(full);
+  if (error && missingColumn(error, ['effort'])) {
+    effort = {};
+    ({ data, error } = await insert(full));
+  }
   // A database before 20261220100000, then before 20261219150000: the workout matters, the warm-up note does not.
   if (error && missingColumn(error, ['warmup_moves'])) ({ data, error } = await insert(warmup));
   if (error && missingColumn(error, ['warmup'])) ({ data, error } = await insert({}));

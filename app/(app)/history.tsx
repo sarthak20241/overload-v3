@@ -61,6 +61,7 @@ import { useSync } from '@/components/SyncProvider';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { invalidateProfile } from '@/lib/profileReads';
 import { warmupLabel } from '@/lib/warmup';
+import { effortWord } from '@/lib/workoutEffort';
 import { ACTIVITY_ICON } from '@/components/workout/ActivityTodayRow';
 import { RouteParam } from '@/components/ui/RouteParam';
 
@@ -118,6 +119,7 @@ interface WorkoutRaw {
   /** The warm-up that was finished first; none = skipped or not offered. */
   warmup?: string | null;
   warmup_moves?: string[] | null;
+  effort?: number | null;
 }
 
 function formatDuration(sec: number) {
@@ -897,6 +899,12 @@ function SessionCardInner({
               {workout.notes || 'No exercise details available.'}
             </Text>
           )}
+          {workout.effort ? (
+            <View style={styles.warmupRow}>
+              <Icon name="activity" size={12} color={C.textMuted} />
+              <Text style={[styles.noExercises, { color: C.mutedFg }]}>{`Effort ${workout.effort}/10 · ${effortWord(workout.effort)}`}</Text>
+            </View>
+          ) : null}
           {warmupLabel(workout.warmup, workout.warmup_moves) ? (
             <View style={styles.warmupRow}>
               <Icon name="check" size={12} color={C.textMuted} />
