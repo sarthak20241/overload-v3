@@ -13,13 +13,14 @@ Files are in `supabase/functions/ai-coach/` unless a path is given. The code of 
      Order (`relevantOwnFoods`): all words of the food said, then some words said, then most logged. Exact words only: a typo is no hit. `ownFoodLine` writes the line.
      A food that began as our estimate ends with "saved guess", here and on a card line copied from it. Owner decision 2026-12-30: a guess the person accepted is used again as it is. So a saved guess served again is not a fault by itself. When they doubt it, the web is read (`one_check` with `saved_guess` in the trace when the model had to be reminded).
    - Saved meals, up to 20.
-   - Catalog hints: the message is cut in up to 8 pieces (`cutMessage`), 3 rows each, wait 400 ms, by spelling only (`search_foods_ranked_with_servings`).
-     `one_context` in the trace says which pieces found rows and how many came late.
+   - Catalog hints: the message is cut in up to 8 pieces (`cutMessage`), 3 rows each, wait 400 ms or as long as the own foods take, by spelling only (`search_foods_ranked_with_servings`).
+     `one_context` in the trace says which pieces found rows and how many came late. A late one gives no rows, but still counts for the check for a food with no line, and so do pieces 9 to 24.
 4. The model (Haiku) gets `FOOD_ONE_SYSTEM`, the tools, and one message (`openingOne`): day, mode line, card, lists, their words.
 5. It calls a tool: `log_meal`, `add_lines`, `edit_line`, `remove_lines`, `reply`, `ask_user`, `lookup_food`, a diary or thread read, `build_recipe`, `ask_coach`. At most 7 turns, 30 s.
    It gives an amount and ONE fact (per 100 g or per piece), or names a row by its id. Code multiplies (`buildFromFact`, `readFactLine`). A shape it cannot read is refused (`one_refused`) and costs one more call.
 6. `checkLines` looks for: 0 kcal, calories that do not fit the macros, a row of another version, a strange amount, a double by the same name, a piece with no line, a typed number that is on no line, words and card that differ.
    Before its source, each line of `turn_N` says `said` (their words), `doubt` (none, kind, brand, word), `nearest` and `same_food`: read them first, they say why a row was taken. `same_food` is yes, close or no. A row the model does not call yes gives way to its own fact in the same call (`one_check`, `own_fact_for`).
+   What they say about a number is the model's to read: `their_number` on `edit_line` and `reply` (none, gives, questions). A line that became a whole dish names its parts in `takes_in`, and code takes them off (`one_check`, `inside_the_dish`).
    It warns ONCE (`one_check`). The model may send the same again, and then it is served. No check changes a number.
 7. The person sees a card and taps to add it. Only then it goes into the diary (`meal_entries`).
 
