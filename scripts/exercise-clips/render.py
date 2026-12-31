@@ -10,7 +10,7 @@
 # Pair recipe: {"style":"gen","src":"gen/pairs/p<n>.mp4","side":"L"|"R","env":{"T1":...}} (pairloop.py; one Google
 #   Flow video shows two exercises side by side, each going one way from its start to its end picture. One half is
 #   cut out and played forward and back, so the loop has no seam. How to make one: GENERATED-CLIPS.md).
-#   "live": [T0,T1,"pingpong"|"cycle",seconds] beside "side" = cutlive.py: the floor light changes, or one closed circle.
+#   "live": [T0,T1,"pingpong"|"cycle"|"once",seconds] beside "side" = cutlive.py: the floor light changes, one closed circle, or forward only (throws, jumps).
 # Dark recipe: {"style":"dark","src":"raw/<n>.mp4","start":s,"end":s,"env":{"CY"|"SIDE"|"BAND":...}}
 #   (darkloop.py loops inside one steady shot; CY/SIDE/BAND move the square crop off reel icons/text).
 # A run with no ids skips every clip whose renders/<size>/<id>.mp4 already exists, so after a recipe
