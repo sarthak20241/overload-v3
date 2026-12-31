@@ -288,6 +288,12 @@ const STEPS: [names: string[], steps: string[]][] = [
     'Straighten your arms. Keep your elbows pointing up.',
   ]],
   // Core
+  // The row was "As Crunches" until 2026-12-31. It is the machine one.
+  [['abs crunches (machine)', 'ab crunch machine'], [
+    'Sit in the machine with your back against the pad and hold the handles.',
+    'Curl your chest down toward your hips with your abs, not your arms.',
+    'Squeeze for a second, then come back up slowly.',
+  ]],
   [['ab crunch', 'abs crunches', 'as crunches', 'crunch', 'crunches'], [
     'Lie on your back with your knees bent and your feet flat.',
     'Curl your shoulders off the floor, ribs toward your hips. Do not pull your neck.',

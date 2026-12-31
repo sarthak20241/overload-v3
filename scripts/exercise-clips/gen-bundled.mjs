@@ -5,8 +5,8 @@
 // same clip. They share one file: an Expo update takes at most 1000 assets, and
 // each clip is two. This script deletes the copy and points both ids at one file.
 // Run after adding or removing a bundled clip: node scripts/exercise-clips/gen-bundled.mjs
-// The stills are kept in scripts/exercise-clips/stills, outside the app. This script lays 25 of them on one
-// picture (assets/exercise-clips/posters/moves-<n>.jpg), so 25 stills are one asset and not 25.
+// The stills are kept in scripts/exercise-clips/stills, outside the app. This script lays 36 of them on one
+// picture (assets/exercise-clips/posters/moves-<n>.jpg), so 36 stills are one asset and not 36.
 // White clips and dark clips never share a sheet: a scaled cell can show a hair of its neighbour at the edge.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,7 +41,7 @@ for (const id of ids) {
 // SIDE x SIDE stills of 200 px on each sheet, in the order of the names, so a new move shifts few of them.
 const isDark = (id) => recipes[id].style === 'dark' || recipes[id].style === 'gen';
 const moves = [...new Set(ids.map(fileOf))].filter(onSheet).sort((a, b) => (recipes[a].name < recipes[b].name ? -1 : 1));
-const SIDE = 5; // the app reads it as SHEET_SIDE
+const SIDE = 6; // the app reads it as SHEET_SIDE
 const cells = [];
 for (const group of [moves.filter(isDark), moves.filter((id) => !isDark(id))]) {
   for (let i = 0; i < group.length; i += SIDE * SIDE) cells.push(group.slice(i, i + SIDE * SIDE));
