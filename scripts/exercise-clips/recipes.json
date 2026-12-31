@@ -6739,5 +6739,113 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "9046c415-3588-4877-8c25-753cbf3831b2": {
+  "name": "Sledgehammer Swings",
+  "style": "gen",
+  "src": "gen/pairs/p-sledgehammer-swings_bench-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "97",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "627e458d-db79-49f0-a281-0c1031cdbf94": {
+  "name": "Bench Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-sledgehammer-swings_bench-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "168",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "10c054c6-4f5f-4e7d-8754-bfe592c9aee9": {
+  "name": "Supine Chest Throw",
+  "style": "gen",
+  "src": "gen/pairs/p-supine-chest-throw_lateral-bound.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "130",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "65b64b84-e975-4f3c-a8a0-a33228860c48": {
+  "name": "Lateral Bound",
+  "style": "gen",
+  "src": "gen/pairs/p-supine-chest-throw_lateral-bound.mp4",
+  "side": "R",
+  "env": {
+   "T0": "56",
+   "T1": "186",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c17f8394-e2e2-4b22-8d1b-e6e4345d238c": {
+  "name": "Supine Two-Arm Overhead Throw",
+  "style": "gen",
+  "src": "gen/pairs/p-supine-overhead-throw_lateral-cone-hops.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "114",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "faf39be3-7703-4520-95ac-cf7bf5226b7d": {
+  "name": "Lateral Cone Hops",
+  "style": "gen",
+  "src": "gen/pairs/p-supine-overhead-throw_lateral-cone-hops.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "113",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7127aad5-812f-4e26-96a0-9d78d8ab4cca": {
+  "name": "Side Standing Long Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-side-standing-long-jump_single-leg-stride-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e62376f1-6548-47cb-96fd-f6cfaf3018d1": {
+  "name": "Single-Leg Stride Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-side-standing-long-jump_single-leg-stride-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "71",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "04aaedf6-9467-4f4d-ae84-72e94a53f6fc": {
+  "name": "Standing Two-Arm Overhead Throw",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-overhead-throw_single-leg-lateral-hop.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "97",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
  }
 }
