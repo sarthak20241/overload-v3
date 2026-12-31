@@ -96,7 +96,7 @@ import {
   type RoutineTargets,
 } from '@/lib/routineTargets';
 import { setVolumeKg } from '@/lib/sets';
-import { endRestAt, totalRestSeconds } from '@/lib/restTime';
+import { endRestAt, pairedAfter, totalRestSeconds } from '@/lib/restTime';
 import { effortToSave, guessEffort } from '@/lib/workoutEffort';
 import { EffortPicker } from '@/components/workout/EffortPicker';
 import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
@@ -1186,6 +1186,7 @@ export default function ActiveWorkoutScreen() {
     setFirstSide(cap.firstSide);
     setSideEntering(cap.sideEntering);
     setPendingFirst(cap.pendingFirst);
+    if (cap.effort != null) setFinishEffort({ value: cap.effort, guessed: false });
     if (cap.stopwatchSeconds > 0) {
       swBaseRef.current = cap.stopwatchSeconds;
       swClock.set(cap.stopwatchSeconds);
@@ -1262,12 +1263,13 @@ export default function ActiveWorkoutScreen() {
       inputDistance,
       inputResistance,
       editedForExId: editedForExRef.current,
+      ...(finishEffort.guessed || finishEffort.value == null ? {} : { effort: finishEffort.value }),
     });
     save();
     return swClock.subscribe(save); // each tick of the stopwatch, with no redraw
   }, [setCaptureState, pendingFirst, sideEntering, firstSide, activeUnilateral, swClock,
       inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises,
-      units.lift, units.distance]);
+      units.lift, units.distance, finishEffort]);
 
   // Pause/resume per-exercise and rest timers in sync with the workout-level pause.
   // On pause: clear the intervals and remember each elapsed offset.
@@ -1513,6 +1515,7 @@ export default function ActiveWorkoutScreen() {
       weight_kg_right: activeUnilateral ? rightW : null,
       weights_held: activeUnilateral ? 1 : weightsHeld(currentEx.exercise),
       logged_at_seconds: loggedAt,
+      paired_after_seconds: pairedAfter(exercises, currentIdx),
     };
 
     // Find first incomplete set or add new

@@ -86,6 +86,8 @@ export interface ActiveWorkoutCapture {
    * previous performance in play.
    */
   editedForExId?: string | null;
+  /** The effort score they picked on the finish sheet before going back to the workout. Absent: none picked. */
+  effort?: number;
 }
 
 export interface ActiveWorkoutSnapshot {

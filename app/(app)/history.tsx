@@ -750,11 +750,17 @@ function SessionCardInner({
               {activity ? ` · ${formatClock(workout.started_at)}` : ''}
               {importedFromLabel(workout.source) ? ` · ${importedFromLabel(workout.source)}` : ''}
             </Text>
-            {/* An activity card does not open, so its warm-up shows here. */}
+            {/* An activity card does not open, so its warm-up and effort show here. */}
             {activity && warmupLabel(workout.warmup, workout.warmup_moves) ? (
               <View style={styles.wMetaItem}>
                 <Icon name="check" size={10} color={C.textSecondary} />
                 <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{warmupLabel(workout.warmup, workout.warmup_moves)}</Text>
+              </View>
+            ) : null}
+            {activity && workout.effort ? (
+              <View style={styles.wMetaItem}>
+                <Icon name="activity" size={10} color={C.textSecondary} />
+                <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{`Effort ${workout.effort}/10 · ${effortWord(workout.effort)}`}</Text>
               </View>
             ) : null}
             {activity ? <ActivityMeta workout={workout} /> : (

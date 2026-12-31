@@ -1,6 +1,6 @@
 // deno test --allow-all --unstable-sloppy-imports lib/restTime.test.ts
 import { assertEquals } from 'jsr:@std/assert@1';
-import { endRestAt, totalRestSeconds } from './restTime.ts';
+import { endRestAt, pairedAfter, totalRestSeconds } from './restTime.ts';
 
 const set = (at: number | null, over = {}) => ({ completed: true, reps: 10, logged_at_seconds: at, ...over });
 
@@ -65,4 +65,17 @@ Deno.test('a real Push day: 54 minutes by the old rule, 32 by this one', () => {
     sets: taps.filter(([ex]) => ex === i).map(([, at, reps, skip]) => set(at, { reps, rest_ended_at_seconds: skip })),
   }));
   assertEquals(Math.floor(totalRestSeconds(exercises)! / 60), 32);
+});
+
+Deno.test('a superset made or broken later does not change the rest that is done', () => {
+  // Each set as it is logged: A and B in turns, back to back or as two plain exercises.
+  const log = (supersetGroup: number | null, taps: [number, number][]) => taps.reduce((ex, [i, at]) =>
+    ex.map((e, j) => (j === i ? { ...e, sets: [...e.sets, set(at, { paired_after_seconds: pairedAfter(ex, i) })] } : e)),
+  [0, 1].map(() => ({ supersetGroup, sets: [] as ReturnType<typeof set>[] })));
+  const regroup = (ex: ReturnType<typeof log>, supersetGroup: number | null) => ex.map((e) => ({ ...e, supersetGroup }));
+
+  const paired = log(2, [[0, 60], [1, 180], [0, 300], [1, 420]]);
+  for (const now of [2, 1, null]) assertEquals(totalRestSeconds(regroup(paired, now)), 270, `group ${now}`);
+  const plain = log(null, [[0, 60], [0, 180], [1, 600], [1, 720]]);
+  for (const now of [null, 1]) assertEquals(totalRestSeconds(regroup(plain, now)), 180, `group ${now}`);
 });
