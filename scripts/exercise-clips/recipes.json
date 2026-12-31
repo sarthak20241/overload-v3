@@ -231,8 +231,16 @@
  },
  "14efdb5b-934e-44a6-a04b-5ed333817cb8": {
   "name": "Push-Up Wide",
-  "src": "rawB/men__chest__Wide_Grip_Push-ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-chest-press-machine_w-push-up-wide.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "42",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "2.6"
+  }
  },
  "17196344-a837-461f-b4e0-8afdcad29828": {
   "name": "Barbell Lunge",
@@ -254,8 +262,16 @@
  },
  "1aab1c55-0863-4fff-9db3-d1fd1dc7d883": {
   "name": "Incline Hammer Curls",
-  "src": "rawB/men__biceps__Dumbbell_Incline_Hammer_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-hammer-curl_w-rope-pushdown.mp4",
+  "side": "L",
+  "env": {
+   "T0": "48",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "1b38b0a6-cdfd-4f93-b4e8-0c103ea5b569": {
   "name": "Outdoor Run",
@@ -338,8 +354,16 @@
  },
  "23855e8b-913e-4534-a723-88527df63d01": {
   "name": "Leverage Chest Press",
-  "src": "rawB/men__chest__Lever_Chest_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-chest-press-machine_w-push-up-wide.mp4",
+  "side": "L",
+  "env": {
+   "T0": "1",
+   "T1": "42",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "2533803d-c895-4a85-9c84-903b0b5b61a8": {
   "name": "Treadmill Jog",
@@ -393,8 +417,16 @@
  },
  "287dfa2e-450f-4d7e-9fbe-ff7c5a8f7e95": {
   "name": "Chest Press",
-  "src": "rawB/men__chest__Lever_Chest_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-chest-press-machine_w-push-up-wide.mp4",
+  "side": "L",
+  "env": {
+   "T0": "1",
+   "T1": "42",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "2bd8568f-00e2-4285-85af-a25f9e3769e6": {
   "name": "Thigh Abductor",
@@ -417,13 +449,29 @@
  },
  "2cf398f3-9c02-4e6d-8020-e8ec8c9acb62": {
   "name": "Incline Push-Up Medium",
-  "src": "rawB/men__chest__Incline_Push-Ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "38",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
  },
  "2d54dfd0-0f73-46f3-bfde-3334643f34bd": {
   "name": "Rear Delt Fly",
-  "src": "rawB/men__shoulders__Dumbbell_Rear_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-barbell-curl_w-rear-delt-fly.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "66",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "2d808ac4-7542-41e8-a463-ecb7b8cec981": {
   "name": "Concentration Curls",
@@ -553,8 +601,16 @@
  },
  "37724d97-5880-47aa-b90f-5881db3ec48b": {
   "name": "Incline Chest Press (Machine)",
-  "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-fly_w-incline-machine-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "49",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "380c2315-a75d-45a0-b2f4-7fecd637a7fb": {
   "name": "Standing Cable Wood Chop",
@@ -671,8 +727,16 @@
  },
  "49e82e59-c8f6-4ce5-9dde-d0f8097e80c9": {
   "name": "Butterfly",
-  "src": "rawB/men__chest__Lever_Pec_Deck_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-decline-push-up_w-butterfly-machine.mp4",
+  "side": "R",
+  "env": {
+   "T0": "7",
+   "T1": "55",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "4afbaa22-4861-4024-b404-4bddc37d8edb": {
   "name": "Trail Running/Walking",
@@ -902,13 +966,29 @@
  },
  "7018a87b-ca63-4f57-880e-5b1a122e905d": {
   "name": "Reverse Flyes",
-  "src": "rawB/men__shoulders__Dumbbell_Rear_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-barbell-curl_w-rear-delt-fly.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "66",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "7136b65d-69ec-4ea4-9372-282c068433ec": {
   "name": "Chest Dip",
-  "src": "rawB/men__chest__Chest_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "101",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "73559e28-bd59-4c54-987d-a4afaa0259e6": {
   "name": "Standing Dumbbell Calf Raise",
@@ -1282,8 +1362,17 @@
  },
  "9ed2a36a-dafa-41da-95e0-0f265736ee84": {
   "name": "Hack Squat",
-  "src": "rawB/men__hips__Sled_Hack_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hack-squat_walking-lunge.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "80",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "9f831693-8084-4ab2-abc1-fb50d84753e0": {
   "name": "Standing One-Arm Cable Curl",
@@ -1315,8 +1404,16 @@
  },
  "a537468b-c6c0-4f01-b1f2-0a9533ab1fda": {
   "name": "Incline Push-Up",
-  "src": "rawB/men__chest__Incline_Push-Ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "38",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
  },
  "a5a9c667-1363-4eff-acb3-be2707787611": {
   "name": "Standing Rope Crunch",
@@ -1368,8 +1465,16 @@
  },
  "af880abd-161a-403a-8cc7-4161f73bf5ed": {
   "name": "Dips",
-  "src": "rawB/men__chest__Chest_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "101",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "b179a0f4-f7d7-4949-b7c7-88f1bab06bc0": {
   "name": "Bent Over Dumbbell Rear Delt Raise With Head On Bench",
@@ -1558,8 +1663,16 @@
  },
  "c324f0d2-f415-4c65-b65d-79388f013e27": {
   "name": "Triceps Pushdown - Rope Attachment",
-  "src": "rawB/men__triceps__Cable_Pushdown_(rope_attachment).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-hammer-curl_w-rope-pushdown.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "c381cc7b-ba9b-4253-b98f-e8d4d914ab30": {
   "name": "Reverse Grip Bent-Over Rows",
@@ -1722,8 +1835,16 @@
  },
  "db3cf759-e9c6-4922-be76-474d6752bdd8": {
   "name": "Barbell Curl",
-  "src": "rawB/men__biceps__Barbell_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-barbell-curl_w-rear-delt-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "22",
+   "T1": "90",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "e0f6d614-e046-495b-b18f-9eeff0c63885": {
   "name": "Cable Crossover",
@@ -1985,8 +2106,16 @@
  },
  "fd3f24e7-9bc8-4cd4-aecd-ec50942e7a6f": {
   "name": "Dips - Chest Version",
-  "src": "rawB/men__chest__Chest_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-push-up_w-chest-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "101",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "fd628441-9157-4405-8f6c-d6c77f9e9a04": {
   "end": 25.0,
@@ -1998,8 +2127,16 @@
  },
  "fefec6c5-2339-4c6c-9a53-a1533ad04bfd": {
   "name": "Leverage Incline Chest Press",
-  "src": "rawB/men__chest__Lever_Incline_Hammer_Chest_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-fly_w-incline-machine-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "49",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "be3aca16-bc1c-4d5e-85cf-165a56c6aec3": {
   "name": "Romanian Deadlift",
@@ -2402,8 +2539,16 @@
  },
  "ca83cfce-1531-4f01-91d3-4aa546dc7dcb": {
   "name": "Decline Push-Up",
-  "src": "fetzo/decline_push_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-decline-push-up_w-butterfly-machine.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "60",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
  },
  "cadce0b6-085c-417d-b94d-642bd6f9fc45": {
   "name": "Overhead Slam",
