@@ -10,8 +10,8 @@ const entry = (over: Partial<PendingWorkout> = {}): PendingWorkout => ({
   serverWorkoutId: null, attempts: 0, nextAttemptAt: 0, createdAt: 0, ...over,
 } as PendingWorkout);
 
-/** Records each workouts insert, then stops the flush there. */
-async function inserts(e: PendingWorkout, hasColumn: boolean): Promise<Record<string, unknown>[]> {
+/** Records each workouts insert, then stops the flush there. A database names one missing column at a time, `alsoMissing` first. */
+async function inserts(e: PendingWorkout, hasColumn: boolean, alsoMissing: string[] = []): Promise<Record<string, unknown>[]> {
   const seen: Record<string, unknown>[] = [];
   const db = {
     from: () => ({
@@ -19,8 +19,9 @@ async function inserts(e: PendingWorkout, hasColumn: boolean): Promise<Record<st
         select: () => ({
           single: () => {
             seen.push(row);
-            if ('effort' in row && !hasColumn) {
-              return Promise.resolve({ data: null, error: { code: 'PGRST204', message: "Could not find the 'effort' column of 'workouts' in the schema cache" } });
+            const missing = [...alsoMissing, ...(hasColumn ? [] : ['effort'])].find((c) => c in row);
+            if (missing) {
+              return Promise.resolve({ data: null, error: { code: 'PGRST204', message: `Could not find the '${missing}' column of 'workouts' in the schema cache` } });
             }
             return Promise.resolve({ data: null, error: { code: 'STOP1', message: 'stop here' } });
           },
@@ -49,4 +50,12 @@ Deno.test('no effort column yet: the same workout is sent again without it, warm
 Deno.test('a workout queued by an older app has no score and sends none', async () => {
   const rows = await inserts(entry({ effort: undefined }), false);
   assertEquals([rows.length, 'effort' in rows[0]], [1, false]);
+});
+
+Deno.test('a database with no warm-up columns either: whichever it names first, the workout still goes', async () => {
+  for (const older of [['warmup_moves'], ['warmup_moves', 'warmup'], ['warmup', 'warmup_moves']]) {
+    const last = (await inserts(entry(), false, older)).at(-1)!;
+    assertEquals(['effort', ...older].filter((c) => c in last), [], older.join());
+    assertEquals([last.client_id, 'warmup' in last], ['c1', !older.includes('warmup')]);
+  }
 });
