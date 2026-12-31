@@ -6847,5 +6847,268 @@
    "EASE": "0.4",
    "CYCLES": "3"
   }
+ },
+ "b6120ef8-d32b-4fce-98e5-dae8a5b8111d": {
+  "name": "Hurdle Hops",
+  "style": "gen",
+  "src": "gen/pairs/p-hurdle-hops_linear-depth-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "20354efd-b259-4d4d-a8c8-a09751588a52": {
+  "name": "Front Cone Hops (or hurdle hops)",
+  "style": "gen",
+  "src": "gen/pairs/p-hurdle-hops_linear-depth-jump.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4ecd1448-db34-4bf2-a53a-0d712a461791": {
+  "name": "Linear Depth Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-hurdle-hops_linear-depth-jump.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "168",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "201c3fef-e176-4c53-b19a-aaa188124fa8": {
+  "name": "Depth Jump Leap",
+  "style": "gen",
+  "src": "gen/pairs/p-depth-jump-leap_quick-leap.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "176",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "93068a42-8526-4374-8a08-04ee0b957ef5": {
+  "name": "Quick Leap",
+  "style": "gen",
+  "src": "gen/pairs/p-depth-jump-leap_quick-leap.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "150",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "b0621826-af4a-44d9-ae54-276007a3288a": {
+  "name": "Catch and Overhead Throw",
+  "style": "gen",
+  "src": "gen/pairs/p-catch-overhead-throw_supine-one-arm-throw.mp4",
+  "side": "L",
+  "env": {
+   "T0": "48",
+   "T1": "72",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "1327c2e0-45b1-48d6-9b28-ad51c0a2c419": {
+  "name": "Supine One-Arm Overhead Throw",
+  "style": "gen",
+  "src": "gen/pairs/p-drop-push_supine-one-arm-throw.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "4ff81600-1f31-4841-b4e3-7c0c5c309a81": {
+  "name": "Drop Push",
+  "style": "gen",
+  "src": "gen/pairs/p-drop-push_supine-one-arm-throw.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "144",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "88-114"
+  }
+ },
+ "74a9ac80-43ff-4821-b422-93e28811298b": {
+  "name": "Incline Push-Up Depth Jump",
+  "style": "gen",
+  "src": "gen/pairs/p-incline-push-up-depth-jump_heavy-bag-thrust.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "152",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "77-119"
+  }
+ },
+ "a990b621-7751-432d-a061-2d9612111e53": {
+  "name": "Heavy Bag Thrust",
+  "style": "gen",
+  "src": "gen/pairs/p-heavy-bag-thrust_clock-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "22",
+   "T1": "92",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7b272b5d-abf1-4828-8836-34727d77a41f": {
+  "name": "Clock Push-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-heavy-bag-thrust_clock-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "96",
+   "T1": "172",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "130-154"
+  }
+ },
+ "526fbafc-f91e-479a-8655-6e5bc5542f50": {
+  "name": "Chest Push from 3 point stance",
+  "style": "gen",
+  "src": "gen/pairs/p-chest-push-3-point_chest-push-multiple.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c3bd6d6f-9730-4b89-bcb1-7b2d85be321e": {
+  "name": "Chest Push (multiple response)",
+  "style": "gen",
+  "src": "gen/pairs/p-chest-push-3-point_chest-push-multiple.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "66",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "64f9d856-e81b-44ac-be69-467b36d49c41": {
+  "name": "Muscle Up",
+  "style": "gen",
+  "src": "gen/pairs/p-muscle-up_kipping-muscle-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "206",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "72-97,132-165",
+   "REPSEC": "6"
+  }
+ },
+ "a7ce084d-f957-451f-938f-000d03d945d9": {
+  "name": "Kipping Muscle Up",
+  "style": "gen",
+  "src": "gen/pairs/p-muscle-up_kipping-muscle-up-w.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "88",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "e3129abc-6b87-4ed7-8949-fd0a88665d59": {
+  "name": "Bottoms-Up Clean From The Hang Position",
+  "style": "gen",
+  "src": "gen/pairs/p-bottoms-up-clean_open-palm-clean.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "64-105"
+  }
+ },
+ "e25477ad-c8bf-4f00-a3ac-517a6827880c": {
+  "name": "Open Palm Kettlebell Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-bottoms-up-clean_open-palm-clean.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "160",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "66-105"
+  }
+ },
+ "aeb8529b-f5b6-4c19-a5f3-f6f1af01ffaf": {
+  "name": "Kettlebell Pass Between The Legs",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-pass-between-legs_kb-figure-8.mp4",
+  "side": "L",
+  "env": {
+   "T0": "134",
+   "T1": "204",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "c5c3c5cd-05a1-4436-aff9-db0da690ae88": {
+  "name": "One-Arm Open Palm Kettlebell Clean",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-open-palm-clean_tire-flip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "30",
+   "T1": "206",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "DROP": "88-103",
+   "REPSEC": "5"
+  }
+ },
+ "d829e3ea-f1f1-42b0-aeff-674839516b29": {
+  "name": "Tire Flip",
+  "style": "gen",
+  "src": "gen/pairs/p-one-arm-open-palm-clean_tire-flip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "208",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "5"
+  }
+ },
+ "f6182890-b3a2-4199-b09b-68e15c47d9f2": {
+  "name": "Bent Press",
+  "style": "gen",
+  "src": "gen/pairs/p-bent-press_kb-figure-8.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "202",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "5"
+  }
  }
 }
