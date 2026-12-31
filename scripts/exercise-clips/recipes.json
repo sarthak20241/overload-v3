@@ -7731,5 +7731,219 @@
   "env": {
    "EASE": "0.2"
   }
+ },
+ "3b8bb2ef-9bca-4066-be87-edfeaa57b118": {
+  "name": "Jefferson Squats",
+  "style": "gen",
+  "src": "gen/pairs/p-jefferson-squat_lunge-pass-hand.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "116",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
+ },
+ "cc4e1705-6a81-46b6-96fa-375c97ec8c34": {
+  "name": "Deadlift with Chains",
+  "style": "gen",
+  "src": "gen/pairs/p-kb-figure-8-back_deadlift-chains-2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "54",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
+ },
+ "00b85dcb-8b93-4aab-bb98-7360b286e650": {
+  "name": "Standing Bent-Over One-Arm Dumbbell Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-kickback-one-arm_seated-kickback-one-arm_reversed.mp4",
+  "side": "L",
+  "env": {
+   "T0": "67",
+   "T1": "127",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "aea25918-93c7-452e-8d06-f0e26ba57b40": {
+  "name": "Seated Bent-Over One-Arm Dumbbell Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-standing-kickback-one-arm_seated-kickback-one-arm_reversed.mp4",
+  "side": "R",
+  "env": {
+   "T0": "67",
+   "T1": "127",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "423f22cc-1446-4ba8-8954-5320624affa4": {
+  "name": "External Rotation with Cable",
+  "style": "gen",
+  "src": "gen/pairs/p-external-rotation-cable_external-rotation-cable-back.mp4",
+  "side": "L",
+  "env": {
+   "T0": "56",
+   "T1": "88",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
+ },
+ "583ea733-39a5-428f-9e42-d3100d2af2fe": {
+  "name": "Dumbbell Lying One-Arm Rear Lateral Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-seated-1arm-wrist-curl-down_lying-one-arm-rear-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "110",
+   "T1": "138",
+   "EASE": "0.5",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
+ },
+ "476492de-9125-4e3b-8aab-caa318ed6514": {
+  "name": "Seated One-Arm Dumbbell Palms-Down Wrist Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-seated-1arm-wrist-curl-down_seated-1arm-wrist-curl-down-back_reversed.mp4",
+  "side": "R",
+  "env": {
+   "T0": "139",
+   "T1": "177",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "3"
+  }
+ },
+ "bb24a106-a78a-4c75-9697-7421a7a3bcdd": {
+  "name": "Medicine Ball Full Twist",
+  "style": "gen",
+  "src": "gen/pairs/p-medicine-ball-full-twist_cable-judo-flip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "114",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
+ },
+ "a9c6d3b4-b4bf-4b71-8b34-e27eb163f613": {
+  "name": "Cable Judo Flip",
+  "style": "gen",
+  "src": "gen/pairs/p-medicine-ball-full-twist_cable-judo-flip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "128",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
+ },
+ "44f0a339-3be2-4b3a-99f1-3434bc7a4827": {
+  "name": "Bosu Ball Cable Crunch With Side Bends",
+  "style": "gen",
+  "src": "gen/pairs/p-bosu-cable-crunch_leg-over-floor-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "70",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
+ },
+ "eea6f949-03f3-40e3-9a49-e7d2e5c7865c": {
+  "name": "Leg-Over Floor Press",
+  "style": "gen",
+  "src": "gen/pairs/p-bosu-cable-crunch_leg-over-floor-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "104",
+   "T1": "157",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
+ },
+ "3aa25914-05d9-4a94-a987-93d66d148fdc": {
+  "name": "Lying Face Up Plate Neck Resistance",
+  "style": "gen",
+  "src": "gen/pairs/p-neck-plate-lying_one-arm-pronated-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "32",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
+ },
+ "3d7b65cc-a3df-4110-a278-e97cd9435027": {
+  "name": "One Arm Pronated Dumbbell Triceps Extension",
+  "style": "gen",
+  "src": "gen/pairs/p-neck-plate-lying_one-arm-pronated-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "90",
+   "T1": "159",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
+ },
+ "7e9cc82b-759d-4693-a2fa-bc22d6dcd512": {
+  "name": "Box Skip",
+  "style": "gen",
+  "src": "gen/pairs/p-box-skip-join.mp4",
+  "side": "L",
+  "live": [
+   "0",
+   "58",
+   "once",
+   "2.2"
+  ]
+ },
+ "d6d77e5b-dea1-427a-92f0-7aa6519c7463": {
+  "name": "Rack Delivery",
+  "style": "gen",
+  "src": "gen/pairs/p-rack-delivery_jerk-balance.mp4",
+  "side": "L",
+  "live": [
+   "46",
+   "96",
+   "pingpong",
+   "2.6"
+  ],
+  "env": {
+   "EASE": "0.2"
+  }
+ },
+ "e35e4675-d3e9-43b5-9605-f844709fe6c8": {
+  "name": "Power Clean from Blocks",
+  "style": "gen",
+  "src": "gen/pairs/p-power-clean-blocks_snatch-blocks-deep.mp4",
+  "side": "L",
+  "live": [
+   "22",
+   "108",
+   "once",
+   "1.6"
+  ]
+ },
+ "6422acbd-51e0-4785-a775-04aeae329cca": {
+  "name": "Kettlebell Figure 8",
+  "style": "gen",
+  "src": "gen/kb-figure-8-back.mp4",
+  "start": 0,
+  "end": 60,
+  "vf": "null"
  }
 }
