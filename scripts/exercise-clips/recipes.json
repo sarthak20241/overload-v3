@@ -7689,5 +7689,29 @@
    "once",
    "1.2"
   ]
+ },
+ "decedf73-d077-4a24-8685-56dbc6824809": {
+  "name": "Lunge Sprint",
+  "style": "gen",
+  "src": "gen/pairs/p-lunge-sprint_single-cone.mp4",
+  "side": "L",
+  "live": [
+   "46",
+   "107",
+   "cycle",
+   "2.5417"
+  ]
+ },
+ "3daff9cf-8fa1-4a9d-a76b-7f0bac401d6e": {
+  "name": "Single-Cone Sprint Drill",
+  "style": "gen",
+  "src": "gen/pairs/p-lunge-sprint_single-cone.mp4",
+  "side": "R",
+  "live": [
+   "106",
+   "126",
+   "cycle",
+   "0.8333"
+  ]
  }
 }
