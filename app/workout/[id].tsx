@@ -96,7 +96,9 @@ import {
   type RoutineTargets,
 } from '@/lib/routineTargets';
 import { setVolumeKg } from '@/lib/sets';
-import { totalRestSeconds } from '@/lib/restTime';
+import { endRestAt, pairedAfter, totalRestSeconds } from '@/lib/restTime';
+import { effortToSave, guessEffort } from '@/lib/workoutEffort';
+import { EffortPicker } from '@/components/workout/EffortPicker';
 import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
@@ -409,6 +411,8 @@ export default function ActiveWorkoutScreen() {
   // shown in history). Local to the sheet — there is no mid-session session
   // note anymore; the only in-workout note is the per-exercise sticky note.
   const [finishNotes, setFinishNotes] = useState('');
+  // The effort score: our guess when the sheet opens, until the person picks one.
+  const [finishEffort, setFinishEffort] = useState<{ value: number | null; guessed: boolean }>({ value: null, guessed: true });
   const [saveAsRoutine, setSaveAsRoutine] = useState(false);
   const [routineNameInput, setRoutineNameInput] = useState('');
   // Phase B.5 — editable start (backdating) shown in the save sheet. Defaults to
@@ -1182,6 +1186,7 @@ export default function ActiveWorkoutScreen() {
     setFirstSide(cap.firstSide);
     setSideEntering(cap.sideEntering);
     setPendingFirst(cap.pendingFirst);
+    if (cap.effort != null) setFinishEffort({ value: cap.effort, guessed: false });
     if (cap.stopwatchSeconds > 0) {
       swBaseRef.current = cap.stopwatchSeconds;
       swClock.set(cap.stopwatchSeconds);
@@ -1258,12 +1263,13 @@ export default function ActiveWorkoutScreen() {
       inputDistance,
       inputResistance,
       editedForExId: editedForExRef.current,
+      ...(finishEffort.guessed || finishEffort.value == null ? {} : { effort: finishEffort.value }),
     });
     save();
     return swClock.subscribe(save); // each tick of the stopwatch, with no redraw
   }, [setCaptureState, pendingFirst, sideEntering, firstSide, activeUnilateral, swClock,
       inputWeight, inputReps, inputDuration, inputDistance, inputResistance, currentIdx, exercises,
-      units.lift, units.distance]);
+      units.lift, units.distance, finishEffort]);
 
   // Pause/resume per-exercise and rest timers in sync with the workout-level pause.
   // On pause: clear the intervals and remember each elapsed offset.
@@ -1414,6 +1420,12 @@ export default function ActiveWorkoutScreen() {
 
   // Log a set
   // `cardReps`: the reps chosen on the Lock Screen card, which win over the field.
+  /** The workout clock now. From the start time, not elapsedClock: that one stands still while the phone is locked. */
+  const workoutSecondsNow = () => {
+    const { startMs, pausedElapsed } = workout.timerAnchor();
+    return pausedElapsed ?? Math.max(0, Math.round((Date.now() - startMs) / 1000));
+  };
+
   const handleLogSet = (cardReps?: number) => {
     if (!currentEx) return;
     const axes = metricTypeDef(metricTypeOf(currentEx.exercise)).axes;
@@ -1487,9 +1499,7 @@ export default function ActiveWorkoutScreen() {
       leftW = L.weight_kg; leftReps = L.reps; leftRpe = L.rpe;
       rightW = R.weight_kg; rightReps = R.reps; rightRpe = R.rpe;
     }
-    // From the start time, not elapsedClock: that one stands still while the phone is locked.
-    const { startMs, pausedElapsed } = workout.timerAnchor();
-    const loggedAt = pausedElapsed ?? Math.max(0, Math.round((Date.now() - startMs) / 1000));
+    const loggedAt = workoutSecondsNow();
     const newSet: ActiveSet = {
       weight_kg: leftW,
       reps: leftReps,
@@ -1505,6 +1515,7 @@ export default function ActiveWorkoutScreen() {
       weight_kg_right: activeUnilateral ? rightW : null,
       weights_held: activeUnilateral ? 1 : weightsHeld(currentEx.exercise),
       logged_at_seconds: loggedAt,
+      paired_after_seconds: pairedAfter(exercises, currentIdx),
     };
 
     // Find first incomplete set or add new
@@ -1627,6 +1638,12 @@ export default function ActiveWorkoutScreen() {
   const handleSkipRest = () => {
     haptics.tap();
     track('rest_skipped', { rest_elapsed_seconds: restClock.get() });
+    // The short rest between two sides is inside one set, so it does not end the rest before that set.
+    // On the way to another exercise the mark does nothing: that time is never counted (lib/restTime).
+    if (restOverrideTarget == null) {
+      const at = workoutSecondsNow();
+      workout.updateExercises((prev) => endRestAt(prev, at));
+    }
     stopRestTimer();
   };
 
@@ -2345,6 +2362,7 @@ export default function ActiveWorkoutScreen() {
     workout.finishWorkout();
     // The screen reloads in place, so the PR counter does not reset by unmount.
     prCountRef.current = 0;
+    setFinishEffort({ value: null, guessed: true });
     setReloadKey((k) => k + 1);
   }, [stopRestTimer, workout.finishWorkout]);
 
@@ -2389,6 +2407,8 @@ export default function ActiveWorkoutScreen() {
     setFinishStartedAt(new Date(Date.now() - elapsedClock.get() * 1000));
     setFinishName(workout.routineId === 'new' ? suggestWorkoutName() : workout.routineName);
     setFinishNotes('');
+    // A score they picked stays when they go back for one more set.
+    setFinishEffort((was) => (was.guessed ? { value: guessEffort(exercises), guessed: true } : was));
     setSaveAsRoutine(false);
     setRoutineNameInput('');
     setFinishOpenId(n => n + 1);
@@ -2865,6 +2885,7 @@ export default function ActiveWorkoutScreen() {
       // in user_exercise_notes (lib/exerciseNotes), not part of this session's
       // record.
       const workoutNotes = opts?.notes?.trim() || null;
+      const effort = effortToSave(finishEffort.value);
       const allCompleted = exercises.flatMap(e => e.sets.filter(s => s.completed));
       // Warmups are saved as rows but excluded from total_volume_kg, to match the
       // live display + the server recompute (migration 0053). allCompleted stays
@@ -2956,6 +2977,8 @@ export default function ActiveWorkoutScreen() {
         is_guest: isGuestSession,
         from_routine: !!linkedRoutineId,
         has_notes: !!workoutNotes,
+        effort,
+        effort_changed: !finishEffort.guessed,
         warmup: warmupToSave(warmup),
         backdated: startedAtMs != null,
         pr_count: prCountRef.current,
@@ -2976,6 +2999,7 @@ export default function ActiveWorkoutScreen() {
           notes: workoutNotes ?? undefined,
           warmup: warmupToSave(warmup),
           warmup_moves: warmupMovesToSave(warmup),
+          effort,
           workout_sets: allCompleted.map((_, i) => ({ id: `gs-${Date.now()}-${i}` })),
           exercises: exercises
             .filter(keepInSavedWorkout)
@@ -3069,6 +3093,7 @@ export default function ActiveWorkoutScreen() {
         linkedRoutineId,
         warmup: warmupToSave(warmup),
         warmupMoves: warmupMovesToSave(warmup),
+        effort,
         exercises: pendingExercises,
         phase: 'queued',
         serverWorkoutId: null,
@@ -4345,6 +4370,12 @@ export default function ActiveWorkoutScreen() {
                     </View>
                   ))}
                 </View>
+
+                <EffortPicker
+                  value={finishEffort.value}
+                  guessed={finishEffort.guessed}
+                  onChange={(value) => setFinishEffort({ value, guessed: false })}
+                />
 
                 {/* Workout name — pre-filled suggestion, selectTextOnFocus so
                     replacing it is a single tap + type */}

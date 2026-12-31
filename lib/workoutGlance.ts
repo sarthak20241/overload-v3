@@ -9,6 +9,7 @@ import { weightsHeld } from '../supabase/functions/_shared/handWeights.ts';
 import { metricTypeDef, metricTypeOf } from '@/lib/exercises';
 import { formatDuration } from '@/lib/format';
 import { nextSetInputs } from '@/lib/routineTargets';
+import { pairedAfter } from '@/lib/restTime';
 import { nextSupersetStep } from '@/lib/supersets';
 import { distanceNum, liftInput, parseLift, typedNumber, type WeightUnit } from '@/lib/unitPrefs';
 import { knownWeights, type InputUnits } from '@/lib/workoutUnits';
@@ -245,6 +246,7 @@ export function logDueSet(
     weight_kg_right: null,
     weights_held: weightsHeld(ex.exercise),
     logged_at_seconds: opts?.atSeconds ?? null,
+    paired_after_seconds: pairedAfter(s.exercises, s.currentIdx),
   };
   const slot = ex.sets.findIndex((x) => !x.completed);
   const sets = slot === -1 ? [...ex.sets, set] : ex.sets.map((x, i) => (i === slot ? set : x));

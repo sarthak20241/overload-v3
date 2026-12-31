@@ -247,7 +247,10 @@ deno test --allow-all lib/yogaOffer.test.ts lib/namedActivities.test.ts # TODAY 
 deno test --allow-all lib/exerciseClips.test.ts # exercise form clips: bundled 400 px first, R2 720 px for the big view, R2-only clips added after a build, manifest revision in the URL
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/silentVideo.test.ts # a clip never stops the person's music: every video player starts with startSilentLoop (on iPhone expo-video's own start setting takes the sound, also for a muted clip)
-deno test --allow-all --unstable-sloppy-imports lib/restTime.test.ts # the finish sheet's total rest: time between two logged sets minus the set itself (3 s a rep, or its own time), a pause left out; nothing shown when a set has no time
+deno test --allow-all --unstable-sloppy-imports lib/restTime.test.ts # the finish sheet's total rest: time between two logged sets of one exercise (or superset) minus the set itself (3 s a rep, or its own time); a tap on Skip ends that rest; the way to another exercise and a pause are left out; nothing shown when a set has no time
+deno test --allow-all --unstable-sloppy-imports lib/workoutEffort.test.ts # the finish sheet's effort score, 1 to 10 (workouts.effort): filled in from the sets (logged effort first, then each set against last time), the person can change it; shown in History
+deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/routineQueue.test-import-map.json lib/syncQueueEffort.test.ts # the effort score is saved with the workout, and a database without the column still gets the workout
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/workouts_effort.check.ts # workouts.effort on PGlite: 1 to 10 or empty (not in CI)
 deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
 deno test --allow-all supabase/functions/ai-coach/formPicture.test.ts # Drona draws a form point in chat (draw_form_picture, FORM_PICTURE=off stops it): reserve, draw, a second model checks, store; a refused picture is never shown
 # Form questions in chat: card, drawn picture or words only, and never a made-up link. API credit, about $0.04 a

@@ -86,6 +86,8 @@ export interface PendingWorkout {
   warmup?: WarmupKind | null;
   /** The moves done, when only some were (workouts.warmup_moves). */
   warmupMoves?: string[] | null;
+  /** The whole workout's effort, 1 to 10 (workouts.effort). Absent or null = not known. */
+  effort?: number | null;
   exercises: PendingExercise[];
   // --- flush progress / idempotency ---
   phase: PendingPhase;
@@ -224,7 +226,12 @@ async function insertWorkoutOrRecover(
   supabase: SupabaseClient,
   entry: PendingWorkout,
 ): Promise<{ id: string; finished: boolean }> {
-  const insert = (extra: { warmup?: string; warmup_moves?: string[] }) => supabase
+  // Newer columns. The workout matters more than any of them, so one the database does not have yet is left out.
+  const extra: Record<string, unknown> = {};
+  if (entry.effort != null) extra.effort = entry.effort; // 20261231090000
+  if (entry.warmupMoves) extra.warmup_moves = entry.warmupMoves; // 20261220100000
+  if (entry.warmup) extra.warmup = entry.warmup; // 20261219150000
+  const insert = () => supabase
     .from('workouts')
     .insert({
       // user_id omitted — default auth.jwt()->>'sub' fills it server-side.
@@ -238,11 +245,14 @@ async function insertWorkoutOrRecover(
     })
     .select('id')
     .single();
-  const warmup = entry.warmup ? { warmup: entry.warmup } : {};
-  let { data, error } = await insert(entry.warmupMoves ? { ...warmup, warmup_moves: entry.warmupMoves } : warmup);
-  // A database before 20261220100000, then before 20261219150000: the workout matters, the warm-up note does not.
-  if (error && missingColumn(error, ['warmup_moves'])) ({ data, error } = await insert(warmup));
-  if (error && missingColumn(error, ['warmup'])) ({ data, error } = await insert({}));
+  let { data, error } = await insert();
+  // One missing column is named at a time, in any order. warmup_moves is asked before warmup: its name holds the other.
+  for (;;) {
+    const missing = error && ['effort', 'warmup_moves', 'warmup'].find((c) => c in extra && missingColumn(error, [c]));
+    if (!missing) break;
+    delete extra[missing];
+    ({ data, error } = await insert());
+  }
   if (!error && data) return { id: data.id, finished: false };
   // 23505: this workout already landed on a prior attempt — recover its id by
   // client_id rather than inserting a duplicate.

@@ -177,6 +177,10 @@ export interface ActiveSet {
   weights_held?: number | null;
   /** The workout clock when it was logged, for the total rest (lib/restTime). Not saved to the server. */
   logged_at_seconds?: number | null;
+  /** For a set done back to back in a superset: when the partner's set before it was logged (lib/restTime). Not saved to the server. */
+  paired_after_seconds?: number | null;
+  /** The workout clock when Skip ended the rest after this set (lib/restTime). Not saved to the server. */
+  rest_ended_at_seconds?: number | null;
 }
 
 export interface DashboardStats {
