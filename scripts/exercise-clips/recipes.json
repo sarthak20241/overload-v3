@@ -7945,5 +7945,35 @@
   "start": 0,
   "end": 60,
   "vf": "null"
+ },
+ "e3e5d8a5-79c5-4d29-a516-04bd65b8ae15": {
+  "name": "Box Squat with Bands",
+  "style": "gen",
+  "src": "gen/pairs/p-box-squat-bands_incline-push-up-reverse-grip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "122",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "4.5"
+  }
+ },
+ "3029c62f-a6ee-4d24-b6ee-86e4befdd600": {
+  "name": "Incline Push-Up Reverse Grip",
+  "style": "gen",
+  "src": "gen/pairs/p-box-squat-bands_incline-push-up-reverse-grip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "77",
+   "EASE": "0.4",
+   "CYCLES": "3"
+  }
+ },
+ "7db6d6ca-734b-471e-91ca-e10b657ba040": {
+  "name": "Abs Crunches (Machine)",
+  "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
+  "style": "white"
  }
 }
