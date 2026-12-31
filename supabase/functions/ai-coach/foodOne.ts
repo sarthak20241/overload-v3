@@ -1313,7 +1313,7 @@ const LINE_PROPS = {
   name: { type: "string", description: "The food as the card shows it, brand included when they named one." },
   quantity: { type: "number", description: 'The amount as they said it: 2 for "2 roti", 300 for "300 g".' },
   unit: { type: "string", description: 'The unit of that amount: "g", "ml", "piece", "roti", "bowl", "cup", "slice", "serving".' },
-  grams: { type: "number", description: "The weight of the WHOLE line as eaten, in g (ml for a drink). For an amount in g or ml it is that amount. Small things are light: a raisin 0.5 g, a peanut 1 g, a grape 5 g." },
+  grams: { type: "number", description: "The weight of the WHOLE line as eaten, in g (ml for a drink). For an amount in g or ml it is that amount. Small things are light: a raisin 0.5 g, a peanut 1 g, a grape 5 g. Several \"pieces\" of a fruit that people cut are slices of it, not whole fruits." },
   amount_assumed: { type: "boolean", description: "True when you chose how much it was: they gave no amount (\"dal chawal\"), or a measure of no fixed size (\"1 bowl dal\", \"a glass of milk\", \"1 serving\"). False for a weight, a volume, or a counted food of a known size (\"300 g\", \"2 eggs\", \"a banana\")." },
   source: {
     type: "string",
@@ -1347,6 +1347,13 @@ const PART_SCHEMA = { type: "object", properties: LINE_PROPS, required: LINE_REQ
 const LINE_SCHEMA = { type: "object", properties: LINE_PROPS, required: ["said", "doubt", "nearest", "same_food", ...LINE_REQUIRED] };
 const SAY = { type: "string", description: "One short line for the person, only when they asked something or must be told something about this card. Omit otherwise. No ids (L1, K1, O1): the person cannot see them. No em dashes." };
 
+/** On edit_line and add_lines: a correction to the whole dish comes as either. */
+const TAKES_IN = {
+  type: ["array", "null"],
+  items: { type: "string" },
+  description: "Ids of OTHER card lines that this food has inside it: it is the whole dish, and they are its parts (the pasta of a lasagne). The app takes them off, so nothing counts twice. null when there is none.",
+};
+
 export const LOG_MEAL_ONE_TOOL: AnthropicTool = {
   name: "log_meal",
   description:
@@ -1358,7 +1365,7 @@ export const LOG_MEAL_ONE_TOOL: AnthropicTool = {
 export const ADD_LINES_ONE_TOOL: AnthropicTool = {
   name: "add_lines",
   description: "FINISH: add a food that is NOT on the card on screen yet. Lines as in log_meal.",
-  input_schema: { type: "object", properties: { lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["lines"] },
+  input_schema: { type: "object", properties: { takes_in: TAKES_IN, lines: { type: "array", items: LINE_SCHEMA }, say: SAY }, required: ["takes_in", "lines"] },
 };
 
 export const EDIT_LINE_ONE_TOOL: AnthropicTool = {
@@ -1373,11 +1380,7 @@ export const EDIT_LINE_ONE_TOOL: AnthropicTool = {
     properties: {
       line: { type: "string", description: "The line's id on the card, e.g. L2." },
       their_number: THEIR_NUMBER,
-      takes_in: {
-        type: ["array", "null"],
-        items: { type: "string" },
-        description: "Ids of OTHER card lines that this line now has inside it: it became a whole dish, and they are its parts (the pasta of a lasagne). The app takes them off, so nothing counts twice. null when there is none.",
-      },
+      takes_in: TAKES_IN,
       ...LINE_PROPS,
       say: SAY,
     },
@@ -1492,7 +1495,7 @@ export const FOOD_ONE_SYSTEM = `You are Drona, the coach inside a food tracking 
 WHAT YOU DO
 - They report food and no card is on screen: call log_meal at once, one line per food. Most messages are this, and that one call is the whole answer.
 - A card is on screen: edit_line for what a line really was, its spelling or its amount, more of it included (its new total); add_lines for a food that is not on the card; remove_lines to take a line off. Send every change in one turn.
-- They ask something, greet you, or report no food: reply.
+- They ask something, greet you, or report no food: reply. A food they are only thinking of ("sushi tonight?") is a question, and nothing they ate.
 - Something else this screen does (their diary, a saved meal, a home dish, an earlier card, saving a meal): the tool for it.
 
 YOUR TOOLS
@@ -1534,7 +1537,7 @@ You never write a line's total. For each line you give the amount and ONE fact, 
 - When several sources are the same food as their words: what they give now, then their own food (O), then a label, then a catalog row, then your estimate. A saved food that is the same food always beats a catalog row, also when the numbers differ.
 - note: one short clause when you assumed something that moves the number: the cut, the cooking fat, the size ("counted as boneless breast, cooked"). null otherwise.
 - meal: only when their words put that line in a meal ("for breakfast"). Else null.
-One line per food they named. A food they name again to give its count or its weight is still that one line. The same food in another meal is a new line. A dish they named as one thing stays one line. A food that is part of that dish is no line of its own, also when they say how much of it there was: "fish curry, 2 pieces, 300 g" is one line of 300 g. What they had beside the dish or put on top of it is a line. A word beside a product can be its flavour or variant, and not another food: keep it in the name, and look it up with it. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
+One line per food they named. A food they name again to give its count or its weight is still that one line. The same food in another meal is a new line. A dish they named as one thing stays one line. A food that is part of that dish is no line of its own, also when they say how much of it there was: "fish curry, 2 pieces, 300 g" is one line of 300 g. What they had beside the dish or put on top of it is a line. A word beside a product, with no comma or "and" between, is most often its flavour or variant, and not another food: keep it in the name, and look it up with it. Do not add a food they did not say. Keep their brand names; correct a plain typo in a food's name.
 
 WHEN THEY DOUBT A NUMBER
 A person can give a number or question it (their_number). "paneer 300 kcal" gives one, and so does "no, that was 250": it is theirs, so put it on the line (typed), with no lookup and no estimate of yours in its place. "300 for that??", "that seems high", "is this right?" question it. A number they question is not theirs: do not save it as user_typed.
@@ -1981,6 +1984,10 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       }
     }
     const by = (name: string) => uses.filter((x) => x.name === name);
+    const insideOf = (raw: unknown) => linesOf(raw).flatMap((id) => lineIndexOf(id, card.length) ?? []);
+    /** Lines inside a dish that came as a new line. When their words only add
+     *  food ("also had a lasagne"), the pasta on the card was a food of its own. */
+    const insideNew = (MORE.test(input.text) || REPORTS.test(input.text)) && !WAS.test(input.text) ? [] : by("add_lines").flatMap((x) => insideOf(x.input.takes_in));
     const reply = clean(by("reply")[0]?.input.text, 600);
     const question = clean(by("ask_user")[0]?.input.question, 300);
     const nameOf = (raw: unknown) => (raw && typeof raw === "object" && typeof (raw as { name?: unknown }).name === "string" ? [(raw as { name: string }).name] : []);
@@ -2115,10 +2122,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
         if (i === null) { errors.push(`edit_line: ${String(x.input.line)} is not a line of the card.`); continue; }
         const old = card[i];
         // The dish holds these lines now: the model says which, code takes them off.
-        for (const raw of linesOf(x.input.takes_in)) {
-          const k = lineIndexOf(raw, card.length);
-          if (k !== null && k !== i) inside.add(k);
-        }
+        for (const k of insideOf(x.input.takes_in)) if (k !== i) inside.add(k);
         // This line's old name ("Figs", now "Anjeer") is the same food, not another.
         const others = [...card.filter((_, k) => k !== i).map((c) => c.food_name), ...newNames];
         const hasFact = typeof x.input.source === "string" || x.input.kcal != null;
@@ -2182,6 +2186,7 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
           else next[i] = null;
         }
       }
+      insideNew.forEach((k) => inside.add(k));
       // A line that was changed in this turn too is a food of its own.
       const tookIn = [...inside].filter((k) => next[k] === card[k]);
       for (const k of tookIn) next[k] = null;
@@ -2231,10 +2236,12 @@ async function runFoodOneBody(input: FoodOneInput, deps: FoodOneDeps, stats: Foo
       // With a card on screen, log_meal adds to it (the card is never lost).
       corrects = cardOpen;
       if (at !== null && built.length === 1) {
-        items = card.map((c, i) => (i === at ? built[0] : c));
+        items = card.flatMap((c, i) => (i === at ? [built[0]] : insideNew.includes(i) ? [] : [c]));
         steps.push({ iter: turns.length, tool: "one_check", result: { put_on_line: `L${at + 1}`, was: card[at].food_name } });
       } else {
-        const again = joinAgain(card, card, built, { text: input.text, typed, picked, called, said: saidBy });
+        const parts = built.length ? insideNew : [];
+        if (parts.length) steps.push({ iter: turns.length, tool: "one_check", result: { inside_the_dish: parts.map((k) => `L${k + 1} ${card[k].food_name}`) } });
+        const again = joinAgain(card, card.map((c, i) => (parts.includes(i) ? null : c)), built, { text: input.text, typed, picked, called, said: saidBy });
         if (again.did.length) steps.push({ iter: turns.length, tool: "one_check", result: { already_on_card: again.did } });
         touched = [...again.changed, ...again.left];
         fresh = again.left.length;

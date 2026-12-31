@@ -2288,13 +2288,20 @@ Deno.test("a line that became the whole dish takes its parts off the card, in on
     cardItem({ food_name: "Green salad", quantity: 1, serving_label: "bowl", grams: 80, kcal: 20, protein_g: 1, carb_g: 3, fat_g: 0.3 }),
   ];
   const dish = { their_number: "none", name: "Lasagne", said: "lasagne", source: "estimate", quantity: 1, unit: "piece", grams: 250, per: "100g", kcal: 135, protein_g: 8, carb_g: 14, fat_g: 5 };
-  const run = async (turn: Use[]) => {
-    const m = scripted([turn]);
-    const out = await runFoodOne(withCard(card, { text: "it was a lasagne" }), deps(m));
+  const run = async (turn: Use[], text = "it was a lasagne") => {
+    const m = scripted([turn, turn]);
+    const out = await runFoodOne(withCard(card, { text }), deps(m));
     return logged(out).map((l) => l.food_name);
   };
   assertEquals(await run([{ name: "edit_line", input: { line: "L2", takes_in: ["L1"], ...dish } }]), ["Lasagne", "Green salad"]);
   assertEquals(await run([{ name: "edit_line", input: { line: "L2", takes_in: null, ...dish } }]), ["Pasta sheets", "Lasagne", "Green salad"]);
+  // The dish sent as a new line: the same, but not when they only add food.
+  const { their_number: _, ...fact } = dish;
+  const add = [{ name: "add_lines", input: { takes_in: ["L1", "L2"], lines: [est(fact)] } }];
+  assertEquals(await run(add), ["Green salad", "Lasagne"]);
+  assertEquals(await run(add, "it is more of a lasagne style thing, actually"), ["Green salad", "Lasagne"]);
+  assertEquals(await run(add, "also had a lasagne"), ["Pasta sheets", "Mince sauce", "Green salad", "Lasagne"]);
+  assertEquals(await run([{ name: "add_lines", input: { takes_in: null, lines: [est(fact)] } }]), ["Pasta sheets", "Mince sauce", "Green salad", "Lasagne"]);
   // Its own id, an unknown one, or a line changed in the same turn: nothing is lost.
   assertEquals(
     await run([
@@ -2387,6 +2394,8 @@ Deno.test("a serving read ten times too big goes back once, a big portion does n
 });
 
 Deno.test("the texts for what only the model can judge: parts of a dish, a description, small pieces, the usual amount", () => {
+  assertStringIncludes(FOOD_ONE_SYSTEM, "A food they are only thinking of");
+  assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "slices of it, not whole fruits");
   assertStringIncludes(FOOD_ONE_SYSTEM, "A food that is part of that dish is no line of its own");
   assertStringIncludes(FOOD_ONE_SYSTEM, "Words that only describe a food");
   assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "Small things are light");

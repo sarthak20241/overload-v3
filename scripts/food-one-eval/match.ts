@@ -193,6 +193,15 @@ const CASES: Case[] = [
   { id: "part-in-dish-2", kind: "still", text: "mutton curry with 3 pieces of mutton, 250 g", want: { lines: 1, line: [["mutton", 230, 520]] } },
   { id: "beside-the-dish", kind: "still", text: "1 plate chole with 2 bhature and a spoon of butter", want: { lines: 3, line: [["chole|chickpea", 150, 450], ["bhatur", 300, 750], ["butter", 30, 120]] } },
   { id: "became-the-dish", kind: "still", text: "that was a burrito actually", card: [item("Tortilla", 60, 180, "piece"), item("Beans and rice filling", 180, 260), item("Orange juice", 200, 90, "glass")], want: { lines: 2, line: [["burrito", 300, 620], ["orange", 89, 91]] } },
+  { id: "is-a-kind-of-dish", kind: "still", text: "it's kind of a falafel sandwich", card: [item("Pita bread", 60, 165, "piece"), item("Chickpea fritters", 90, 300), item("Orange juice", 200, 90, "glass")], want: { lines: 2, line: [["falafel", 300, 700], ["orange", 89, 91]] } },
+  { id: "part-stays", kind: "still", text: "also had a burrito", card: [item("Tortilla", 60, 180, "piece"), item("Orange juice", 200, 90, "glass")], want: { lines: 3, line: [["burrito", 250, 900], ["tortilla", 179, 181], ["orange", 89, 91]] } },
+  // Food they only think of is not eaten, food they report is.
+  { id: "only-an-idea", kind: "still", text: "chicken shawarma for dinner?", want: { same: true } },
+  { id: "only-an-idea-2", kind: "still", text: "should I get noodles tonight", want: { same: true } },
+  { id: "eaten-dinner", kind: "still", text: "veg noodles for dinner", want: { lines: 1, line: [["noodle", 200, 650]] } },
+  // A flavour with no comma before it, and a food after a comma.
+  { id: "flavour-last", kind: "still", text: "2 roti and 1 protein bar hazelnut", want: { lines: 2, line: [["bar", 150, 260], ["roti", 150, 260]] } },
+  { id: "flavour-or-food", kind: "still", text: "1 protein bar, 10 hazelnuts", want: { lines: 2, line: [["bar", 150, 260], ["^hazelnut", 60, 110]] } },
   // Every food of a long message has its line.
   { id: "long-list", kind: "still", text: "2 idli, 1 bowl sambar, 2 spoon coconut chutney, 1 banana, 5 almonds, 1 glass buttermilk, 2 roti, 1 bowl dal, 100 g curd, 1 apple, 1 cup tea", want: { lines: 11, line: [["apple", 60, 130], ["tea|chai", 1, 130]] } },
   { id: "long-run", kind: "still", text: "one bowl of tomato soup some crumbled feta two tablespoons of pumpkin seeds a corn fritter two boiled potatoes and half a glass of kefir", want: { line: [["soup", 60, 260], ["feta", 40, 200], ["seed", 80, 180], ["fritter", 50, 250], ["potato", 120, 360], ["kefir", 40, 110]] } },
@@ -201,6 +210,8 @@ const CASES: Case[] = [
   { id: "not-the-usual", kind: "still", text: "1 idli and 1 bowl masala oats", foods: [...FOODS, ["Idli", 130, 4, 27, 0.5, 40, "piece", 9, null, 3]], want: { lines: 2, line: [["idli", 48, 56], ["oats", 205, 213]] } },
   { id: "the-usual", kind: "still", text: "idli", foods: [...FOODS, ["Idli", 130, 4, 27, 0.5, 40, "piece", 9, null, 3]], want: { lines: 1, line: [["idli", 150, 160]] } },
   { id: "small-pieces", kind: "still", text: "6 strawberries and 4 cherries", want: { lines: 2, line: [["strawberr", 12, 45], ["cherr", 8, 40]] } },
+  { id: "cut-fruit", kind: "still", text: "4-5 pieces pear and 3 pieces pineapple", want: { lines: 2, line: [["pear", 15, 90], ["pineapple", 15, 130]] } },
+  { id: "whole-fruit", kind: "still", text: "2 pears", want: { lines: 1, line: [["pear", 150, 240]] } },
   // A number from food tables, for a dish with no brand.
   { id: "no-label", kind: "still", text: "check the pulao online please", card: [PULAO], labels: PULAO_WEB, want: { search: true, sayNot: "(?<!\\b(?:no|not a|without a) )label" } },
   // Another kind of food has its own numbers.
