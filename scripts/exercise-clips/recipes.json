@@ -1060,8 +1060,16 @@
  },
  "777e5b40-7749-41b8-9619-79cf612a81bd": {
   "name": "Dumbbell Incline Row",
-  "src": "rawB/men__back__Dumbbell_Incline_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hanging-raises_db-incline-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "41",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "77e0e6af-a7e4-4b66-8907-c531e7263c7a": {
   "name": "Knee/Hip Raise On Parallel Bars",
@@ -1113,8 +1121,16 @@
  },
  "7c5fe91d-0150-4d0f-9572-39a10b32983d": {
   "name": "Seated Incline Curl (Dumbbell)",
-  "src": "rawB/men__biceps__Dumbbell_Incline_Biceps_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-arnold-press_w-incline-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "120",
+   "T1": "172",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "7d142a50-ef49-43af-823c-ce6ba324dd55": {
   "name": "Dips - Triceps Version",
@@ -1485,8 +1501,16 @@
  },
  "a94f661a-b31c-49f1-b5d9-cfd4916deb50": {
   "name": "Arnold Press",
-  "src": "rawB/men__shoulders__Dumbbell_Arnold_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-arnold-press_w-incline-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "94",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "a9964b2a-e405-4e6d-be33-77afd17113ad": {
   "name": "Landmine 180's",
@@ -1562,8 +1586,16 @@
  },
  "b424eb53-7102-49cc-8e88-e17378c26163": {
   "name": "Arnold Dumbbell Press",
-  "src": "rawB/men__shoulders__Dumbbell_Arnold_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-arnold-press_w-incline-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "94",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "b497298b-b597-4434-acfe-cb63d3c30de5": {
   "name": "Flat Bench Cable Flyes",
@@ -1683,8 +1715,16 @@
  },
  "be8be6f8-bb18-4d02-b540-73fab2146551": {
   "name": "Hanging Raises",
-  "src": "rawB/men__abs__Hanging_Leg_Hip_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hanging-raises_db-incline-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "138",
+   "T1": "186",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "bec22a44-ff47-409c-8909-ee386491c4aa": {
   "name": "Cross Body Hammer Curl",
@@ -2419,8 +2459,16 @@
  },
  "58dfa028-6edf-4831-9890-48203a3f734a": {
   "name": "Smith Machine Bench Press",
-  "src": "fetzo/smith_machine_bench_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-bench-press_w-smith-incline-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "113",
+   "EASE": "0.2",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "5c7e3e73-70b6-42a2-b6db-ec706d75dcae": {
   "name": "Shoulder Press - With Bands",
@@ -2434,8 +2482,17 @@
  },
  "60c3897d-a10c-48d0-b735-629f1c5911b9": {
   "name": "Smith Machine Incline Bench Press",
-  "src": "fetzo/smith_machine_incline_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-bench-press_w-smith-incline-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "202",
+   "EASE": "0.2",
+   "CYCLES": "3",
+   "REPSEC": "3.8",
+   "DROP": "105-176"
+  }
  },
  "61041d2c-f356-4b90-abdb-b37860edca44": {
   "name": "Lateral Raise - With Bands",
