@@ -650,8 +650,16 @@
  },
  "3c27bcda-8979-4add-bd9a-2a3858dd9515": {
   "name": "Tricep Dumbbell Kickback",
-  "src": "rawB/men__triceps__Dumbbell_Kickback.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-kickback_w-cable-rear-delt-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "54",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "3d573864-12cb-4036-8403-4318797851c5": {
   "name": "Seated Barbell Military Press",
@@ -1291,8 +1299,16 @@
  },
  "8eac4c2f-2975-4208-b5f0-dd776dddf62b": {
   "name": "Cable Rear Delt Fly",
-  "src": "rawB/men__shoulders__Cable_Crossover_Reverse_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-kickback_w-cable-rear-delt-fly.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "8f7745f9-9617-495f-b710-d79b3a7ed1ff": {
   "name": "Lat Pulldown",
@@ -2566,8 +2582,15 @@
  },
  "843bddaa-742e-4b0f-8d9f-5e35f0aaae45": {
   "name": "Walking Lunge",
-  "src": "fetzo/bodyweight_walking_lunge.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hack-squat_walking-lunge-full.mp4",
+  "side": "R",
+  "live": [
+   "0",
+   "87",
+   "once",
+   "3.7"
+  ]
  },
  "84aa1ca1-7784-4b15-8b61-aa85b1b1bcd6": {
   "name": "Medicine Ball Chest Pass",
@@ -2634,8 +2657,17 @@
  },
  "b80bb4c1-572b-426b-90e7-d99de8027df2": {
   "name": "Single Leg Glute Bridge",
-  "src": "fetzo/single_leg_glute_bridge.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sl-glute-bridge_walking-lunge2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "54",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "b8132fcf-006f-4d76-9e2c-df59be5d7741": {
   "name": "Flexor Incline Dumbbell Curls",
@@ -2697,8 +2729,15 @@
  },
  "dca8908e-629b-4c71-824b-d7421edc2eae": {
   "name": "Bodyweight Walking Lunge",
-  "src": "fetzo/bodyweight_walking_lunge.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hack-squat_walking-lunge-full.mp4",
+  "side": "R",
+  "live": [
+   "0",
+   "87",
+   "once",
+   "3.7"
+  ]
  },
  "de1496b1-7adf-47c4-9b85-8d48d078073e": {
   "name": "Suspended Push-Up",
