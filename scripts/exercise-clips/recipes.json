@@ -205,8 +205,16 @@
  },
  "10a8e349-9c13-44e9-a501-2f27ea9b4e92": {
   "name": "Front Dumbbell Raise",
-  "src": "rawB/men__shoulders__Dumbbell_Front_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-concentration-curl_w-front-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "124",
+   "T1": "170",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "10c71a37-1f1c-4530-86d1-64ba6d893ec0": {
   "name": "Bicep Curl",
@@ -388,8 +396,16 @@
  },
  "1eb30b7e-e19e-4438-b398-592fd0ff6277": {
   "name": "Spell Caster",
-  "src": "rawB/men__abs__Spell_Caster.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-crunch-cross-body_spell-caster-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "100",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "1f1a13d6-2412-4abf-a2b6-ddf71fe8cbf3": {
   "name": "Dumbbell Bench Press",
@@ -432,8 +448,16 @@
  },
  "218fc87f-eefc-4888-90e9-8f6489f09b15": {
   "name": "Cross-Body Crunch",
-  "src": "rawB/men__abs__Air_Twisting_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-crunch-cross-body-x2_rope-straight-arm.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "94",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "22a3585d-40c9-48bd-9f05-cb08e61adc34": {
   "name": "Ab Crunch",
@@ -571,8 +595,16 @@
  },
  "2d808ac4-7542-41e8-a463-ecb7b8cec981": {
   "name": "Concentration Curls",
-  "src": "rawB/men__biceps__Dumbbell_Concentration_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-concentration-curl_w-front-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "117",
+   "T1": "174",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "2dadc691-1bcb-46bb-935d-1aa677c87ca7": {
   "name": "Decline Dumbbell Bench Press",
@@ -816,8 +848,17 @@
  },
  "3d573864-12cb-4036-8403-4318797851c5": {
   "name": "Seated Barbell Military Press",
-  "src": "rawB/men__shoulders__Military_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-bb-press_w-band-lateral-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "44",
+   "T1": "128",
+   "EASE": "0.6",
+   "CYCLES": "3",
+   "REPSEC": "3.8",
+   "EVEN": "1"
+  }
  },
  "3f3a1dc2-7440-4b22-acda-f6b7e942618d": {
   "name": "V-Bar Pullup",
@@ -874,8 +915,16 @@
  },
  "41512ae0-78b6-43aa-a645-cf8042fc9f4b": {
   "name": "Standing Cable Lift",
-  "src": "rawB/men__abs__Cable_Standing_Lift.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-row-reverse-grip_cable-lift-low-high.mp4",
+  "side": "R",
+  "env": {
+   "T0": "48",
+   "T1": "162",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "42fbbd4a-c7da-4978-9f65-b534ebcb1ee5": {
   "name": "Hyperextensions (Back Extensions)",
@@ -1610,8 +1659,16 @@
  },
  "92625604-b4a9-4cec-a604-0d2c1f233d49": {
   "name": "Front Raise",
-  "src": "rawB/men__shoulders__Dumbbell_Front_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-concentration-curl_w-front-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "124",
+   "T1": "170",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "92a08785-d318-4283-b921-4c616930ab3e": {
   "name": "Triceps Overhead Extension with Rope",
@@ -1826,8 +1883,16 @@
  },
  "aa00cadf-5564-4624-a13c-4a3f256a816f": {
   "name": "Dumbbell Alternate Bicep Curl",
-  "src": "rawB/men__biceps__Dumbbell_Alternate_Biceps_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-alternate-curl_w-vbar-pushdown.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "94",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "abae7af6-f72d-4b16-bba5-e6a23c430520": {
   "name": "Band Assisted Pull-Up",
@@ -2113,8 +2178,16 @@
  },
  "c381cc7b-ba9b-4253-b98f-e8d4d914ab30": {
   "name": "Reverse Grip Bent-Over Rows",
-  "src": "rawB/men__back__Barbell_Underhand_Bent-over_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-row-reverse-grip_cable-lift-low-high.mp4",
+  "side": "L",
+  "env": {
+   "T0": "32",
+   "T1": "100",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "c3931261-76c4-4b4a-87c9-5ec825424ce7": {
   "name": "Chin-Up",
@@ -2441,8 +2514,16 @@
  },
  "e6c3540e-3483-4deb-9bf0-2ced0d5a45cb": {
   "name": "Front Two-Dumbbell Raise",
-  "src": "rawB/men__shoulders__Dumbbell_Front_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-concentration-curl_w-front-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "124",
+   "T1": "170",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "e7691a76-98c8-498d-babd-672c4c269ce5": {
   "name": "Decline Dumbbell Flyes",
@@ -2507,8 +2588,16 @@
  },
  "eba235eb-fcec-4104-b51a-bfda0cfadd0e": {
   "name": "Elbow to Knee",
-  "src": "rawB/men__abs__Air_Twisting_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-crunch-cross-body-x2_rope-straight-arm.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "94",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "eccb71ee-d3b4-4a95-8cb8-0db3da853cd4": {
   "name": "Otis-Up",
@@ -2662,8 +2751,17 @@
  },
  "fc685cfa-b56b-44b7-b829-a9e6c5360717": {
   "name": "Barbell Shoulder Press",
-  "src": "rawB/men__shoulders__Military_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-bb-press_w-band-lateral-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "44",
+   "T1": "128",
+   "EASE": "0.6",
+   "CYCLES": "3",
+   "REPSEC": "3.8",
+   "EVEN": "1"
+  }
  },
  "fd3f24e7-9bc8-4cd4-aecd-ec50942e7a6f": {
   "name": "Dips - Chest Version",
@@ -2969,8 +3067,16 @@
  },
  "61041d2c-f356-4b90-abdb-b37860edca44": {
   "name": "Lateral Raise - With Bands",
-  "src": "fetzo/band_lateral_raise.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-bb-press_w-band-lateral-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "148",
+   "T1": "182",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "622b729b-1942-4510-9676-8f269757865c": {
   "name": "One-Arm Kettlebell Row",
@@ -3209,8 +3315,16 @@
  },
  "ccd368f9-8243-4300-8523-4f1249145b6c": {
   "name": "Triceps Pushdown - V-Bar Attachment",
-  "src": "fetzo/tricep_pushdown_bar.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-alternate-curl_w-vbar-pushdown.mp4",
+  "side": "R",
+  "env": {
+   "T0": "3",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "d4d61eb3-e771-461e-854a-aefab5b24c13": {
   "name": "Backward Medicine Ball Throw",
