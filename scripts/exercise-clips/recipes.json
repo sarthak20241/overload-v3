@@ -3995,8 +3995,17 @@
  },
  "eda81240-d948-4fc8-8448-607db59f5f6e": {
   "name": "Standing Dumbbell Reverse Curl",
-  "src": "fetzo/reverse_dumbbell_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-butterfly_w-db-reverse-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "ee2671dc-48f8-4ce6-83a0-ebfe8060efb2": {
   "name": "Snatch",
@@ -4856,10 +4865,16 @@
  },
  "608ba28e-c8bb-5510-a692-ff9028a52c5c": {
   "name": "Side Lunge",
-  "src": "stretch/Plyo_Side_Lunge_Stretch.mp4",
-  "style": "white",
+  "style": "gen",
+  "src": "gen/pairs/p-w-side-lunge_w-overhead-reach.mp4",
+  "side": "L",
   "env": {
-   "CUT": "396"
+   "T0": "24",
+   "T1": "152",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
   }
  },
  "03d48b38-80fe-5814-b107-53e35b68c7d4": {
@@ -4911,10 +4926,16 @@
  },
  "1b7ce4ac-f544-50be-b176-e5677656cb75": {
   "name": "Camel Pose",
-  "src": "stretch/Ceiling_Look_Stretch.mp4",
-  "style": "white",
+  "style": "gen",
+  "src": "gen/pairs/p-w-camel-pose_w-wide-leg-fold.mp4",
+  "side": "L",
   "env": {
-   "PING": "94"
+   "T0": "24",
+   "T1": "168",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
   }
  },
  "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
@@ -5203,23 +5224,59 @@
  },
  "9a7e12d2-ffb9-5ea8-acf8-b101135cc170": {
   "name": "Chest Opener",
-  "src": "stretch/Dynamic_Chest_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-chest-opener_w-overhead-reach.mp4",
+  "side": "L",
+  "env": {
+   "T0": "60",
+   "T1": "122",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "ad51a0e1-1b0d-5cb0-b6e4-a466c684ffb4": {
   "name": "Overhead Reach",
-  "src": "stretch/Dynamic_Back_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-side-lunge_w-overhead-reach.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "91",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "3b584b5b-6c00-5553-8564-025732b5e924": {
   "name": "Side Bend",
-  "src": "stretch/Standing_Side_Bend_bent_arm.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-side-bend_w-toe-touch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "104",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "b2aa4244-637d-501c-9eee-683fa4313b0d": {
   "name": "Toe Touch",
-  "src": "stretch/Front_Toe_Touch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-side-bend_w-toe-touch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "168",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.8"
+  }
  },
  "eb5a272b-9037-541f-a231-cc8cf87dbecc": {
   "name": "Torso Twist",
@@ -5228,23 +5285,59 @@
  },
  "2be75b44-c03c-5287-a68f-14418cf1472f": {
   "name": "Butterfly Pose",
-  "src": "stretch/Butterfly_Yoga_Pose.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-butterfly_w-db-reverse-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "82",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "ddd6aa6b-7254-5b22-8b46-5060abbbf912": {
   "name": "Wide-Leg Seated Fold",
-  "src": "stretch/Seated_Wide_Angle_Pose_Sequence.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-camel-pose_w-wide-leg-fold.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "168",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
  },
  "45ea86a2-17ca-5a62-93b4-1574623b7307": {
   "name": "Knee to Chest",
-  "src": "stretch/Single_Leg_Stretch_bent_knee.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-knee-to-chest_w-up-dog.mp4",
+  "side": "L",
+  "env": {
+   "T0": "22",
+   "T1": "150",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
  },
  "f00181f7-9291-5066-ba47-9a7352cadf40": {
   "name": "Upward-Facing Dog",
-  "src": "stretch/Reverse_Dip.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-knee-to-chest_w-up-dog.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "128",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.4"
+  }
  },
  "6e7286d9-9a61-5b90-be27-28643a59473a": {
   "name": "Hip Hinge",
