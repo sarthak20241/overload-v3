@@ -398,8 +398,16 @@
  },
  "1c1e1c78-fffe-4af6-a6d9-f0f2e7d1f325": {
   "name": "Lying Supine Dumbbell Curl",
-  "src": "rawB/men__biceps__Lying_Supine_Dumbbell_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-supine-db-curl_w-behind-back-wrist.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "60",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "1c91f1f5-b489-4960-b531-e17d40e9074d": {
   "name": "Treadmill Run",
@@ -659,8 +667,16 @@
  },
  "2e035ff3-538b-409d-b4d1-21de9187187f": {
   "name": "Spider Curl",
-  "src": "rawB/men__biceps__Barbell_Prone_Incline_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-spider-curl_w-prone-db-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "2e1f896f-848b-4c62-9168-8cbfcc9eaa0c": {
   "name": "Machine Bicep Curl",
@@ -1188,8 +1204,16 @@
  },
  "5ae894b8-e2e1-4f5d-86be-75619fe1f674": {
   "name": "Speed Band Overhead Triceps",
-  "src": "rawB/men__triceps__Band_Overhead_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-anti-gravity-press_w-band-overhead-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "5c8b61f1-cbe7-476c-aa5b-6e6ec489e89b": {
   "name": "Crunches",
@@ -1384,13 +1408,29 @@
  },
  "73559e28-bd59-4c54-987d-a4afaa0259e6": {
   "name": "Standing Dumbbell Calf Raise",
-  "src": "rawB/men__calves__Dumbbell_Standing_Calf_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_db-calf-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "44",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "7532cb3f-a3e4-4fdf-88e4-8e089152eda1": {
   "name": "Anti-Gravity Press",
-  "src": "rawB/men__shoulders__EZ_Barbell_Anti_Gravity_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-anti-gravity-press_w-band-overhead-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "54",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "758d92e1-da46-4029-b4d7-798d65f5a19e": {
   "name": "Smith Machine Leg Press",
@@ -1488,8 +1528,16 @@
  },
  "79905633-56fd-482f-ab07-7bc3e6ba87c1": {
   "name": "Barbell Curls Lying Against An Incline",
-  "src": "rawB/men__biceps__Barbell_Prone_Incline_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-spider-curl_w-prone-db-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "7be02520-a5aa-4427-a0f9-d78f09dcf884": {
   "name": "Hanging Leg Raise",
@@ -1951,8 +1999,16 @@
  },
  "a0dd7bf6-6ad3-4fe0-8401-425cef336ed2": {
   "name": "Straight-Arm Pulldown",
-  "src": "rawB/men__back__Cable_Straight_Arm_Pulldown.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_sapd-k.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "60",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "a0de7307-e189-481c-8894-0663d0611ba1": {
   "name": "Weighted Sissy Squat",
@@ -2468,8 +2524,16 @@
  },
  "c75eede8-cbcd-43ab-86b9-d40cb3f41cd6": {
   "name": "Dumbbell Prone Incline Curl",
-  "src": "rawB/men__biceps__Dumbbell_Prone_Incline_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-spider-curl_w-prone-db-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "c7dd6d7b-c578-41c5-81b4-e300513396a1": {
   "end": 8.0,
@@ -3192,8 +3256,16 @@
  },
  "2b4b6eed-eb04-4b46-b106-f6e635b5a863": {
   "name": "Dumbbell Step Ups",
-  "src": "fetzo/step_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-step-up_db-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "78",
+   "T1": "206",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "5.6"
+  }
  },
  "2e4ce554-5dcb-449d-b4af-e1e85bc69f18": {
   "name": "Cable Reverse Crunch",
@@ -3247,8 +3319,16 @@
  },
  "3f5e7a52-b60f-4905-a981-4f98e08b5e47": {
   "name": "Barbell Rear Delt Row",
-  "src": "fetzo/barbell_rear_delt_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-bb-rear-delt-row_w-behind-back-wrist.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "78",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "407819f9-3068-44a0-8fec-5d3fe58ef1c5": {
   "name": "Dumbbell Seated One-Leg Calf Raise",
@@ -3595,8 +3675,16 @@
  },
  "ad433ef8-47b5-428b-b7bb-3e0a1bf69f18": {
   "name": "Rope Straight-Arm Pulldown",
-  "src": "fetzo/straight_arm_pulldown.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-rsa-m_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "5",
+   "T1": "56",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "add08210-2263-446d-a90b-543a4562ee23": {
   "name": "Clean and Jerk",
@@ -3736,8 +3824,16 @@
  },
  "e80e68a5-21e5-49db-94b4-3bd6a4dbb7c0": {
   "name": "Kneeling Single-Arm High Pulley Row",
-  "src": "fetzo/kneeling_single_arm_high_cable_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_row-kneel-j.mp4",
+  "side": "R",
+  "env": {
+   "T0": "36",
+   "T1": "124",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "e853ec97-757b-4135-8c0f-c3e773217e98": {
   "name": "Smith Single-Leg Split Squat",
