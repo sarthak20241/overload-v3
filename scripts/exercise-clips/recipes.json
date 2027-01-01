@@ -37,8 +37,16 @@
  },
  "04bf00cb-ba84-484d-9dd4-c77ea32728dd": {
   "name": "Inverted Row",
-  "src": "rawB/men__back__Inverted_Row_Between_Chairs.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-side-bridge_inverted-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "106",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "0603e387-513f-4fdc-9744-b2a2ea145459": {
   "name": "Flat Bench Lying Leg Raise",
@@ -490,8 +498,16 @@
  },
  "2e1f896f-848b-4c62-9168-8cbfcc9eaa0c": {
   "name": "Machine Bicep Curl",
-  "src": "rawB/men__biceps__Lever_Preacher_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-machine-preacher-curl_w-reverse-machine-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "104",
+   "T1": "156",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "2ebf4a6c-064d-4ae8-89e2-173b348b0346": {
   "name": "Inverted Row with Straps",
@@ -776,8 +792,16 @@
  },
  "51aaf830-2d01-428a-a21a-27f9e694266f": {
   "name": "Reverse Machine Flyes",
-  "src": "rawB/men__shoulders__Lever_Seated_Reverse_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-machine-preacher-curl_w-reverse-machine-fly.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "50",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "539a6f75-0868-4929-acc6-cb387166fada": {
   "end": 5.0,
@@ -1117,8 +1141,16 @@
  },
  "80920202-69b8-48fe-8ff5-dc870b19caa8": {
   "name": "Reverse Crunch",
-  "src": "rawB/girl__mix__Reverse_Crunch_(female).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-decline-crunch_reverse-crunch.mp4",
+  "side": "R",
+  "env": {
+   "T0": "106",
+   "T1": "184",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "82184c35-2086-4d5e-855e-3d5730d8f482": {
   "name": "Lying Cambered Barbell Row",
@@ -1230,8 +1262,16 @@
  },
  "8d6b8903-5f9e-4dfe-aebe-732559b20213": {
   "name": "Machine Preacher Curls",
-  "src": "rawB/men__biceps__Lever_Preacher_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-machine-preacher-curl_w-reverse-machine-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "104",
+   "T1": "156",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "8eac4c2f-2975-4208-b5f0-dd776dddf62b": {
   "name": "Cable Rear Delt Fly",
@@ -1488,8 +1528,17 @@
  },
  "b26810c0-bfd0-4c0c-a3ad-94fb4c4eceb9": {
   "name": "Stiff-Legged Dumbbell Deadlift",
-  "src": "rawB/men__back__Dumbbell_Stiff_Leg_Deadlift.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sldl-db_sl-glute-bridge.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "112",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "b2b1012d-a160-471a-b697-1e0c220ed3e8": {
   "end": 15.5,
@@ -1862,8 +1911,16 @@
  },
  "e1204ea5-8b18-4bd9-99b7-1b28e1bd0f92": {
   "name": "Side Bridge",
-  "src": "rawB/men__abs__Side_Bridge_-_Side_Plank.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-side-bridge_inverted-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "82",
+   "EASE": "0.45",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "e2e5a340-5928-4232-9c3e-ce532af4fcc3": {
   "name": "Front Barbell Squat",
@@ -1903,8 +1960,16 @@
  },
  "e4f2473b-d80e-4895-8f4e-e6049c6d15a8": {
   "name": "Preacher Curl",
-  "src": "rawB/men__biceps__Lever_Preacher_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-machine-preacher-curl_w-reverse-machine-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "104",
+   "T1": "156",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "e5218ba1-ba50-45a4-ab64-a1d1e00a5fca": {
   "name": "Narrow Stance Leg Press",
@@ -2030,8 +2095,16 @@
  },
  "f2b4ca4d-1fe7-4e2f-aeda-35f7b878e2aa": {
   "name": "Decline Crunch",
-  "src": "rawB/men__abs__Crunch_(on_bench).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-decline-crunch_reverse-crunch.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "48",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "f2bfcd4b-f503-4976-bda1-96adfcd4ffe5": {
   "name": "Decline Barbell Bench Press",
