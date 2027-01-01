@@ -1651,8 +1651,16 @@
  },
  "8cd1a8ff-2a95-4230-9996-92c9b9db371a": {
   "name": "Seated Side Lateral Raise",
-  "src": "rawB/men__shoulders__Dumbbell_Seated_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-lateral-raise_w-two-arm-db-preacher.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "8d6b8903-5f9e-4dfe-aebe-732559b20213": {
   "name": "Machine Preacher Curls",
@@ -2244,8 +2252,16 @@
  },
  "bc4aceca-07e9-4d5a-85af-3f7213e952cf": {
   "name": "Two-Arm Dumbbell Preacher Curl",
-  "src": "rawB/men__biceps__Dumbbell_Seated_Preacher_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-lateral-raise_w-two-arm-db-preacher.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "73",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "be08567f-748b-4fec-ab6f-64d6350249d3": {
   "name": "Push-Ups - Close Triceps Position",
@@ -2444,8 +2460,16 @@
  },
  "cbb4c654-6831-4216-8416-79dab28a4563": {
   "name": "Seated Leg Tucks",
-  "src": "rawB/girl__mix__Jack_knife_Floor.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-tuck-seated-x2_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "132",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "cc75d944-1ea6-4a57-91df-b8a81a7d3ae5": {
   "name": "Hammer Curls",
@@ -2759,8 +2783,16 @@
  },
  "eccb71ee-d3b4-4a95-8cb8-0db3da853cd4": {
   "name": "Otis-Up",
-  "src": "rawB/men__abs__Otis-ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-tuck-seated_otis-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "140",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "ed73d36d-0e85-45fb-9f93-e62b2e4518fb": {
   "name": "Pushups",
@@ -2904,8 +2936,16 @@
  },
  "fbcd7bbe-63d1-41da-b81e-efb8b520758f": {
   "name": "Front Cable Raise",
-  "src": "rawB/men__shoulders__Cable_Front_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-front-cable-raise_w-reverse-barbell-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "22",
+   "T1": "126",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "fc685cfa-b56b-44b7-b829-a9e6c5360717": {
   "name": "Barbell Shoulder Press",
@@ -3077,8 +3117,16 @@
  },
  "240e17a9-d757-4e81-a564-20aee4a5fe4e": {
   "name": "Upright Cable Row",
-  "src": "fetzo/cable_upright_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_upright-row-cable-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "102",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2aef3bae-79ff-4158-a321-5a6292af37e0": {
   "name": "Bench Press - With Bands",
@@ -3092,8 +3140,16 @@
  },
  "2e4ce554-5dcb-449d-b4af-e1e85bc69f18": {
   "name": "Cable Reverse Crunch",
-  "src": "fetzo/cable_reverse_crunch.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-crunch-reverse-cable_rope-climb.mp4",
+  "side": "L",
+  "env": {
+   "T0": "84",
+   "T1": "164",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2e9c1c0d-90b1-4404-bd08-a41e8d2eb09f": {
   "name": "Power Clean",
@@ -3102,8 +3158,17 @@
  },
  "344e8c32-81ae-4598-a912-a608d713eeba": {
   "name": "Rope Climb",
-  "src": "fetzo/rope_climb.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_rope-climb-j.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "353cd1b5-cc34-44bc-9afb-d065dfea7f2f": {
   "name": "Incline Inner Biceps Curl",
@@ -3199,8 +3264,16 @@
  },
  "58b3eed3-ab2a-4c63-9f25-bf217493c91f": {
   "name": "Seated Dumbbell Palms-Up Wrist Curl",
-  "src": "fetzo/seated_dumbbell_wrist_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-bb-wrist-curl_w-seated-db-wrist-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "102",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "58dfa028-6edf-4831-9890-48203a3f734a": {
   "name": "Smith Machine Bench Press",
@@ -3346,8 +3419,16 @@
  },
  "841d3e65-feae-4066-b164-e57f29ea0b28": {
   "name": "Reverse Barbell Curl",
-  "src": "fetzo/reverse_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-front-cable-raise_w-reverse-barbell-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "110",
+   "T1": "198",
+   "EASE": "0.55",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "843bddaa-742e-4b0f-8d9f-5e35f0aaae45": {
   "name": "Walking Lunge",
@@ -3603,8 +3684,16 @@
  },
  "f36bced7-4fae-4dae-aff2-51187adf3f56": {
   "name": "Seated Palm-Up Barbell Wrist Curl",
-  "src": "fetzo/seated_barbell_wrist_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-bb-wrist-curl_w-seated-db-wrist-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "102",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "f54cff8c-a6a4-4f4c-8764-b31b67af07ab": {
   "name": "Freehand Jump Squat",
