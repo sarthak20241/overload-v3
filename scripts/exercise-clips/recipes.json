@@ -1297,8 +1297,18 @@
  },
  "5a4430b1-03eb-4634-a35a-e6e5b7fea6a4": {
   "name": "calf raises on leg press",
-  "src": "rawB/men__calves__Sled_45_Degree_Calf_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-calf-press_w-narrow-lp.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "ANCHOR": "R",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "5ae894b8-e2e1-4f5d-86be-75619fe1f674": {
   "name": "Speed Band Overhead Triceps",
@@ -2329,8 +2339,18 @@
  },
  "b2043084-baad-48d9-b597-deff35833225": {
   "name": "Calf Press",
-  "src": "rawB/men__calves__Sled_45_Degree_Calf_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-calf-press_w-narrow-lp.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "ANCHOR": "R",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "b26810c0-bfd0-4c0c-a3ad-94fb4c4eceb9": {
   "name": "Stiff-Legged Dumbbell Deadlift",
@@ -2990,8 +3010,17 @@
  },
  "e5218ba1-ba50-45a4-ab64-a1d1e00a5fca": {
   "name": "Narrow Stance Leg Press",
-  "src": "rawB/men__hips__Close_Feet_Leg_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-calf-press_w-narrow-lp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "166",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.4"
+  }
  },
  "e5a0b4de-6ed2-4551-a1b0-bf7f9225b866": {
   "name": "Dumbbell Lunges",
@@ -3199,8 +3228,18 @@
  },
  "efcc4903-4559-4195-ad96-02e133905aff": {
   "name": "Calf Press On The Leg Press Machine",
-  "src": "rawB/men__calves__Sled_45_Degree_Calf_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-calf-press_w-narrow-lp.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "ANCHOR": "R",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "f2b4ca4d-1fe7-4e2f-aeda-35f7b878e2aa": {
   "name": "Decline Crunch",
@@ -4583,8 +4622,16 @@
  },
  "fc63b6f5-b389-49ca-bbc6-7254d6b3b6f2": {
   "name": "Rowing Machine",
-  "src": "fetzo/rowing_machine.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-rowing-machine_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.3"
+  }
  },
  "fd4edf8e-a41b-4f0c-ada1-b4d24f32d8b4": {
   "name": "Seated Dumbbell Palms-Down Wrist Curl",
