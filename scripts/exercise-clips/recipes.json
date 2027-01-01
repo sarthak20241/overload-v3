@@ -402,8 +402,18 @@
  },
  "1b38b0a6-cdfd-4f93-b4e8-0c103ea5b569": {
   "name": "Outdoor Run",
-  "src": "rawB/men__cardio__Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-jump-rope_outdoor-run.mp4",
+  "side": "R",
+  "live": [
+   "40",
+   "81",
+   "cycle",
+   "0.8542"
+  ],
+  "env": {
+   "REPS": "2"
+  }
  },
  "1c1e1c78-fffe-4af6-a6d9-f0f2e7d1f325": {
   "name": "Lying Supine Dumbbell Curl",
@@ -767,8 +777,18 @@
  },
  "3039430d-943f-49f9-99ac-f60f29ff04e2": {
   "name": "Jump Rope",
-  "src": "rawB/men__cardio__Jump_Rope.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-jump-rope_outdoor-run.mp4",
+  "side": "L",
+  "live": [
+   "129",
+   "146",
+   "cycle",
+   "0.7083"
+  ],
+  "env": {
+   "REPS": "3"
+  }
  },
  "30477821-b0df-4b02-ab9d-815512c0a291": {
   "name": "Calf Raise",
@@ -1077,8 +1097,18 @@
  },
  "4afbaa22-4861-4024-b404-4bddc37d8edb": {
   "name": "Trail Running/Walking",
-  "src": "rawB/men__cardio__Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-jump-rope_outdoor-run.mp4",
+  "side": "R",
+  "live": [
+   "40",
+   "81",
+   "cycle",
+   "0.8542"
+  ],
+  "env": {
+   "REPS": "2"
+  }
  },
  "4c68b39d-fbc5-492b-841a-3be255f55c91": {
   "name": "Dumbbell Shrug",
@@ -1326,8 +1356,18 @@
  },
  "64af7318-140f-4faa-974d-2e6e359ea972": {
   "name": "Rope Jumping",
-  "src": "rawB/men__cardio__Jump_Rope.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-jump-rope_outdoor-run.mp4",
+  "side": "L",
+  "live": [
+   "129",
+   "146",
+   "cycle",
+   "0.7083"
+  ],
+  "env": {
+   "REPS": "3"
+  }
  },
  "66282e18-4b09-4a75-8f16-20644d94a536": {
   "name": "EZ-Bar Curl",
@@ -1380,8 +1420,15 @@
  },
  "694dbe77-05c5-4823-ad99-7f66919e285d": {
   "name": "Elliptical",
-  "src": "rawB/men__cardio__Elliptical.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-elliptical-fill_none.mp4",
+  "side": "L",
+  "live": [
+   "199",
+   "233",
+   "cycle",
+   "1.4167"
+  ]
  },
  "6a894c92-d439-409e-b47b-13249e256cd4": {
   "end": 27.5,
@@ -1679,8 +1726,16 @@
  },
  "84154b7a-9a46-4ac0-87ed-32840b28560a": {
   "name": "Plie Dumbbell Squat",
-  "src": "rawB/men__hips__Dumbbell_Bar_Grip_Sumo_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-good-morning-bb_plie-db-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "22",
+   "T1": "158",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "84dd1fd5-ac62-49c6-a9ee-080d681deb2e": {
   "name": "EZ-Bar Skullcrusher",
@@ -2587,8 +2642,16 @@
  },
  "c6bf527b-8ba1-4971-9b15-1f85635794cd": {
   "name": "Leg Lift",
-  "src": "rawB/men__abs__Lying_Floor_Leg_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-rear-lunge_leg-lift-rear.mp4",
+  "side": "R",
+  "env": {
+   "T0": "92",
+   "T1": "162",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "c75eede8-cbcd-43ab-86b9-d40cb3f41cd6": {
   "name": "Dumbbell Prone Incline Curl",
@@ -3109,8 +3172,17 @@
  },
  "f74ff50a-6a1f-45f1-8a09-12b7bdda6cc4": {
   "name": "Palms-Down Wrist Curl Over A Bench",
-  "src": "rawB/men__forearms__Barbell_Reverse_Wrist_Curl_(over-grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-front-plate-raise_w-palms-down-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "54",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "fa32c84a-df87-4343-bcdd-9c0ee60ea5f5": {
   "name": "Standing Calf Raises",
@@ -3281,13 +3353,31 @@
  },
  "109f8445-7764-4c8d-8f1b-008841661521": {
   "name": "Front Plate Raise",
-  "src": "fetzo/front_raise_plate.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-front-plate-raise_w-palms-down-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "16",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "11302a55-aa2a-4f68-b1e8-4c963c2a92c9": {
   "name": "Push Press",
-  "src": "fetzo/push_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-palms-down_w-push-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "122",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "12d75936-757d-46d8-aa85-e56b9f9880f6": {
   "name": "Alternating Floor Press",
@@ -3416,8 +3506,16 @@
  },
  "3a3e5aa2-b5c6-4601-871e-e3d8f4d27772": {
   "name": "Good Morning",
-  "src": "fetzo/good_morning.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-good-morning-bb_plie-db-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "32",
+   "T1": "190",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "3f5e7a52-b60f-4905-a981-4f98e08b5e47": {
   "name": "Barbell Rear Delt Row",
@@ -3875,8 +3973,17 @@
  },
  "c9a3413d-fce5-4082-8258-6d0ea64f314e": {
   "name": "One-Arm Kettlebell Push Press",
-  "src": "fetzo/single_arm_kettlebell_push_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-kb-arnold_w-kb-push-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "86",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "ca83cfce-1531-4f01-91d3-4aa546dc7dcb": {
   "name": "Decline Push-Up",
@@ -4052,8 +4159,16 @@
  },
  "fa95270e-2318-49e5-9c4f-86d14edd2160": {
   "name": "Dumbbell Rear Lunge",
-  "src": "fetzo/lunge_reverse.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-rear-lunge_leg-lift-rear.mp4",
+  "side": "L",
+  "env": {
+   "T0": "30",
+   "T1": "176",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "fae551f8-154f-40f8-890c-ada696ab486a": {
   "name": "Barbell Step Ups",
@@ -4067,8 +4182,17 @@
  },
  "fd4edf8e-a41b-4f0c-ada1-b4d24f32d8b4": {
   "name": "Seated Dumbbell Palms-Down Wrist Curl",
-  "src": "fetzo/seated_dumbbell_reverse_wrist_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-palms-down_w-push-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "32",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "2.6"
+  }
  },
  "ff6b3825-9977-444f-9519-0bf4484485b6": {
   "name": "Mountain Climbers",
