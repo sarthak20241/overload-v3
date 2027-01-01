@@ -1282,8 +1282,18 @@
  },
  "59da9106-9cc4-4318-b280-59118e2c74da": {
   "name": "Burpee",
-  "src": "rawB/girl__cardio__Burpee.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_burpee.mp4",
+  "side": "R",
+  "live": [
+   "17",
+   "202",
+   "pingpong",
+   "5.2"
+  ],
+  "env": {
+   "EASE": "0.7"
+  }
  },
  "5a4430b1-03eb-4634-a35a-e6e5b7fea6a4": {
   "name": "calf raises on leg press",
@@ -3732,8 +3742,15 @@
  },
  "4731fed0-1a0f-4d0a-ba3f-0f7f5b5c299b": {
   "name": "Box Jump (Multiple Response)",
-  "src": "fetzo/box_jump.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_box-jump.mp4",
+  "side": "R",
+  "live": [
+   "10",
+   "150",
+   "once",
+   "2.6"
+  ]
  },
  "498faabd-6b2c-47d3-ad6b-80e5cfb5b1dc": {
   "name": "Stiff-Legged Barbell Deadlift",
