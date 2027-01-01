@@ -675,8 +675,17 @@
  },
  "343f4fe9-5f73-4086-83f2-6485cbc891ff": {
   "name": "Dumbbell Squat",
-  "src": "rawB/men__hips__Dumbbell_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sl-calf-raise_db-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "111",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "37724d97-5880-47aa-b90f-5881db3ec48b": {
   "name": "Incline Chest Press (Machine)",
@@ -1346,8 +1355,17 @@
  },
  "86ab4777-1b79-4c6c-af82-763131c1a829": {
   "name": "Single Leg Standing Calf Raise",
-  "src": "rawB/men__calves__Dumbbell_Single_Leg_Calf_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sl-calf-raise_db-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "106",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.4"
+  }
  },
  "86b74ed1-65d0-4725-9169-a80f7a4cb74d": {
   "end": 33.0,
@@ -2207,8 +2225,17 @@
  },
  "e7691a76-98c8-498d-babd-672c4c269ce5": {
   "name": "Decline Dumbbell Flyes",
-  "src": "rawB/men__chest__Dumbbell_Decline_Fly_(45_degree).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-decline-press_w-decline-db-fly.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "186",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "e7e56ab2-e73b-472f-9c77-75860f985d43": {
   "name": "Thigh Adductor",
@@ -2503,8 +2530,17 @@
  },
  "073cb3ba-d386-495b-a9b8-42a843d3396e": {
   "name": "Smith Machine Decline Press",
-  "src": "fetzo/smith_machine_decline_bench_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-decline-press_w-decline-db-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "122",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "0d407631-b1ac-4e78-8465-029cf815f980": {
   "name": "Band Good Morning",
@@ -2778,8 +2814,17 @@
  },
  "97caad74-8ef5-484f-9f08-d4512be31986": {
   "name": "Decline Smith Press",
-  "src": "fetzo/smith_machine_decline_bench_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-decline-press_w-decline-db-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "122",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "9824b675-dd45-4bb4-b885-e63d1d910908": {
   "name": "Band Pull Apart",
