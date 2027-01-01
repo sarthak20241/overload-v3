@@ -40,8 +40,16 @@
  },
  "0439349b-4739-4d03-ad43-573c8aa6de6c": {
   "name": "Ball Leg Curl",
-  "src": "rawB/girl__mix__Leg_Curl_(on_stability_ball).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ball-hip-bridge_ball-leg-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "128",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.6"
+  }
  },
  "04942d5c-e74c-4cfc-a07f-343873e52779": {
   "name": "One-Arm Side Laterals",
@@ -158,8 +166,17 @@
  },
  "0b6d54ef-c644-41d2-8fcd-0753b9964b30": {
   "name": "Drag Curl",
-  "src": "rawB/men__biceps__Barbell_Drag_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-drag-lo_w-drag-hi.mp4",
+  "side": "R",
+  "env": {
+   "T0": "112",
+   "T1": "142",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.4"
+  }
  },
  "0c5e66d2-38db-46db-8c9f-f2f2d2c8ae29": {
   "name": "Calf Raises - With Bands",
@@ -1061,8 +1078,16 @@
  },
  "46003846-959f-45c3-a79b-30e1613b49ba": {
   "name": "Smith Machine Calf Raise",
-  "src": "rawB/men__calves__Smith_Calf_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_smith-calf-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "82",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
+  }
  },
  "47888b28-2fb1-47bb-9966-1e8f31891b3f": {
   "name": "Barbell Shrug",
@@ -1423,8 +1448,16 @@
  },
  "67388761-f29e-455a-b440-46210ee37518": {
   "name": "Physioball Hip Bridge",
-  "src": "rawB/girl__mix__Lying_Hip_Lift_(on_stability_ball).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ball-hip-bridge_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "130",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "694dbe77-05c5-4823-ad99-7f66919e285d": {
   "name": "Elliptical",
@@ -3876,14 +3909,15 @@
  "841d3e65-feae-4066-b164-e57f29ea0b28": {
   "name": "Reverse Barbell Curl",
   "style": "gen",
-  "src": "gen/pairs/p-w-front-cable-raise_w-reverse-barbell-curl.mp4",
-  "side": "R",
+  "src": "gen/pairs/p-w-rev-bb-side_w-pl-bench.mp4",
+  "side": "L",
   "env": {
-   "T0": "110",
-   "T1": "198",
-   "EASE": "0.55",
+   "T0": "132",
+   "T1": "190",
+   "EASE": "0.35",
    "CYCLES": "3",
-   "REPSEC": "3.8"
+   "EVEN": "1",
+   "REPSEC": "3.2"
   }
  },
  "843bddaa-742e-4b0f-8d9f-5e35f0aaae45": {
@@ -3981,8 +4015,17 @@
  },
  "ad071c0e-0ef1-4afe-ad8e-ecde4757ac6f": {
   "name": "Bench Press - Powerlifting",
-  "src": "fetzo/bench_press_barbell.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rev-bb-side_w-pl-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.4"
+  }
  },
  "ad433ef8-47b5-428b-b7bb-3e0a1bf69f18": {
   "name": "Rope Straight-Arm Pulldown",
@@ -4161,8 +4204,16 @@
  },
  "de7711a8-bc81-4090-b39b-fe3e7871bb9d": {
   "name": "Single-Leg Leg Extension",
-  "src": "fetzo/single_leg_extension.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-ext-single_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "124",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "de9558ac-c8fd-48ca-9323-92a68e653098": {
   "name": "Mountain Climber",
@@ -4196,13 +4247,29 @@
  },
  "e9c66029-0447-4762-8a81-85158dc37ae0": {
   "name": "Wrist Roller",
-  "src": "fetzo/wrist_roller.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-wrist-roller_w-plyo.mp4",
+  "side": "L",
+  "env": {
+   "T0": "92",
+   "T1": "184",
+   "EASE": "0.2",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "eb300943-72ab-4a6e-8bde-3e611ffcc221": {
   "name": "Plyo Push-up",
-  "src": "fetzo/plyometric_push_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-wrist-roller_w-plyo.mp4",
+  "side": "R",
+  "live": [
+   "7",
+   "82",
+   "cycle",
+   "3.1"
+  ]
  },
  "eda81240-d948-4fc8-8448-607db59f5f6e": {
   "name": "Standing Dumbbell Reverse Curl",
@@ -4244,8 +4311,16 @@
  },
  "f2e3274f-475e-4d6e-82c4-910a2d180287": {
   "name": "Pull Through",
-  "src": "fetzo/cable_pull_through.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-pull-through_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "150",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "f36bced7-4fae-4dae-aff2-51187adf3f56": {
   "name": "Seated Palm-Up Barbell Wrist Curl",
@@ -4262,8 +4337,15 @@
  },
  "f54cff8c-a6a4-4f4c-8764-b31b67af07ab": {
   "name": "Freehand Jump Squat",
-  "src": "fetzo/bodyweight_jump_squat.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-leg-ext-single_jump-squat.mp4",
+  "side": "R",
+  "live": [
+   "26",
+   "58",
+   "cycle",
+   "1.3333"
+  ]
  },
  "f6abfcca-1b74-4609-9628-6a2611705128": {
   "name": "Romanian dealift",
