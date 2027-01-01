@@ -50,8 +50,16 @@
  },
  "0603e387-513f-4fdc-9744-b2a2ea145459": {
   "name": "Flat Bench Lying Leg Raise",
-  "src": "rawB/men__abs__Bench_Leg_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-bench-leg-raise_pulldown-one-arm.mp4",
+  "side": "L",
+  "env": {
+   "T0": "34",
+   "T1": "168",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "0613970f-de9d-47fd-9488-d7bd02d30cec": {
   "name": "Machine Bench Press",
@@ -237,8 +245,16 @@
  },
  "14893217-3334-46c1-90fe-2c41bd24a073": {
   "name": "Incline Dumbbell Flyes",
-  "src": "rawB/men__chest__Dumbbell_Incline_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-press-neutral_w-incline-db-fly-side.mp4",
+  "side": "R",
+  "env": {
+   "T0": "1",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "1496c024-950c-4c97-bd68-5ebb6d147ea4": {
   "name": "Seated Dumbbell Curl",
@@ -1099,8 +1115,16 @@
  },
  "61ef6922-7b9d-4413-bc2b-0302b599a723": {
   "name": "Hammer Grip Incline DB Bench Press",
-  "src": "rawB/men__shoulders__Dumbbell_Incline_Hammer_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-press-neutral_w-incline-db-fly-side.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "623aeda3-73fd-4302-99d4-f158d1745119": {
   "name": "Cross Over - With Bands",
@@ -1132,8 +1156,16 @@
  },
  "6667f3b5-777b-4cbc-82c2-47f07ae26fea": {
   "name": "Incline Dumbbell Bench With Palms Facing In",
-  "src": "rawB/men__shoulders__Dumbbell_Incline_Hammer_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-incline-db-press-neutral_w-incline-db-fly-side.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "67134592-0624-495a-8c71-baae2e99dcbd": {
   "name": "Lying T-Bar Row",
@@ -1292,8 +1324,16 @@
  },
  "79903c72-aad8-4b62-abe6-652b61928b22": {
   "name": "One Arm Lat Pulldown",
-  "src": "rawB/men__back__Cable_One_Arm_Lateral_Pulldown.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-bench-leg-raise_pulldown-one-arm.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "106",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "79905633-56fd-482f-ab07-7bc3e6ba87c1": {
   "name": "Barbell Curls Lying Against An Incline",
@@ -1656,8 +1696,16 @@
  },
  "9e6ed028-4149-4721-84e6-dd534a785982": {
   "name": "Lying Dumbbell Tricep Extension",
-  "src": "rawB/men__triceps__Dumbbell_Lying_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-lying-db-ext_w-cross-hammer-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "22",
+   "T1": "128",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "9ed2a36a-dafa-41da-95e0-0f265736ee84": {
   "name": "Hack Squat",
@@ -2004,8 +2052,16 @@
  },
  "bec22a44-ff47-409c-8909-ee386491c4aa": {
   "name": "Cross Body Hammer Curl",
-  "src": "rawB/men__biceps__Dumbbell_Cross_Body_Hammer_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-lying-db-ext_w-cross-hammer-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "174",
+   "T1": "211",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "c12b7b70-d239-4571-858b-a74143d5fc09": {
   "name": "Butt Lift (Bridge)",
