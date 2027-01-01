@@ -131,8 +131,17 @@
  },
  "0d6f1f8b-c6b2-4d70-991b-62b969eb7449": {
   "name": "Chair Squat",
-  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "155",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "0e6a6a88-feba-424b-956f-23f78f412814": {
   "name": "Treadmill Walk",
@@ -676,8 +685,16 @@
  },
  "3332112a-1427-4c4c-8e24-1acf3d21af32": {
   "name": "Dumbbell Tricep Extension -Pronated Grip",
-  "src": "rawB/men__triceps__Dumbbell_Pronate-grip_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-ext-pronated_w-ez-bar-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "131",
+   "T1": "184",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "335699ab-0295-4617-bf98-27295fe287b0": {
   "name": "Hammer Curl",
@@ -1097,8 +1114,16 @@
  },
  "66282e18-4b09-4a75-8f16-20644d94a536": {
   "name": "EZ-Bar Curl",
-  "src": "rawB/men__biceps__EZ_Barbell_Biceps_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-ext-pronated_w-ez-bar-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "124",
+   "T1": "182",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "663e00d2-09d4-4154-aa60-d90d5234a0ef": {
   "name": "Donkey Calf Raises",
@@ -1552,8 +1577,17 @@
  },
  "96e494e6-a7eb-4ccf-b6dd-a56d78c83d80": {
   "name": "Close-Grip Barbell Bench Press",
-  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_cgbp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "33",
+   "T1": "79",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "970ba1f3-b97d-4152-91b0-8a27edf7c24d": {
   "end": 9.5,
@@ -1885,8 +1919,17 @@
  },
  "bac89cbb-3b81-4979-8fe8-339b50f36479": {
   "name": "Close Grip Bench Press",
-  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_cgbp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "33",
+   "T1": "79",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "bae62350-694f-45bf-a5dd-328628e0a349": {
   "name": "Pull-up",
@@ -2156,8 +2199,17 @@
  },
  "d647b00a-3404-4299-84e1-20cb2a172869": {
   "name": "Smith Machine Squat",
-  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "155",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "d7da2950-d227-483a-9d18-7c3c34059b5e": {
   "name": "T-Bar Row",
@@ -2303,8 +2355,17 @@
  },
  "e5f0a06f-b487-4266-9514-c088160af151": {
   "name": "Close-grip Bench Press",
-  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_cgbp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "33",
+   "T1": "79",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "e6c3540e-3483-4deb-9bf0-2ced0d5a45cb": {
   "name": "Front Two-Dumbbell Raise",
@@ -2347,8 +2408,17 @@
  },
  "eae8eccb-d236-4dd9-92b9-ff800209d997": {
   "name": "Smith Machine Squats",
-  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "155",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "eb052537-4ba6-4f21-9599-3b2bd028b23d": {
   "end": 25.0,
