@@ -163,8 +163,16 @@
  },
  "0c5e66d2-38db-46db-8c9f-f2f2d2c8ae29": {
   "name": "Calf Raises - With Bands",
-  "src": "rawB/men__calves__Band_Standing_Calf_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-calf-raise_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "40",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
+  }
  },
  "0d6f1f8b-c6b2-4d70-991b-62b969eb7449": {
   "name": "Chair Squat",
@@ -2546,8 +2554,16 @@
  },
  "c1564f1f-faff-406a-a617-8a85dffbc0ff": {
   "name": "Hip Extension with Bands",
-  "src": "rawB/men__hips__Band_Standing_Hip_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-good-morning_band-hip-extension.mp4",
+  "side": "R",
+  "env": {
+   "T0": "38",
+   "T1": "104",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "c324f0d2-f415-4c65-b65d-79388f013e27": {
   "name": "Triceps Pushdown - Rope Attachment",
@@ -3154,8 +3170,17 @@
  },
  "f3917a0d-a940-4d72-8a53-b3d615f00654": {
   "name": "Machine Triceps Extension",
-  "src": "rawB/men__triceps__Lever_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-2arm-kickback_w-machine-triceps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "100",
+   "T1": "182",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "f3b41db9-2c28-4bd3-bab6-15cefc9fddbb": {
   "name": "Battling Ropes",
@@ -3200,8 +3225,18 @@
  },
  "fb960b41-1b2b-4da3-a632-4e5b708e4c02": {
   "name": "Seated Bent-Over Two-Arm Dumbbell Triceps Extension",
-  "src": "rawB/men__triceps__Dumbbell_Seated_Kickback.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-seated-2arm-kickback_w-machine-triceps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "76",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "ANCHOR": "L",
+   "EVEN": "1",
+   "REPSEC": "2.8"
+  }
  },
  "fbcd7bbe-63d1-41da-b81e-efb8b520758f": {
   "name": "Front Cable Raise",
@@ -3266,8 +3301,16 @@
  },
  "be3aca16-bc1c-4d5e-85cf-165a56c6aec3": {
   "name": "Romanian Deadlift",
-  "src": "gen/romanian-deadlift.mp4",
-  "style": "gen"
+  "style": "gen",
+  "src": "gen/pairs/p-none_romanian-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "276",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "d67cf7ae-2303-4c68-9823-b7b12cd2cdef": {
   "name": "Outdoor Walk",
@@ -3348,8 +3391,16 @@
  },
  "0d407631-b1ac-4e78-8465-029cf815f980": {
   "name": "Band Good Morning",
-  "src": "fetzo/band_good_morning.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-good-morning_band-hip-extension.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "184",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "109f8445-7764-4c8d-8f1b-008841661521": {
   "name": "Front Plate Raise",
@@ -3537,8 +3588,18 @@
  },
  "40f95191-a6e0-454a-9c58-cd50643bf56e": {
   "name": "Cable Wrist Curl",
-  "src": "fetzo/cable_wrist_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-band-int-rot_w-cable-wrist-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "100",
+   "T1": "152",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "ANCHOR": "L",
+   "EVEN": "1",
+   "REPSEC": "2.8"
+  }
  },
  "41a22249-3ccb-4419-851c-c72babdfa86b": {
   "name": "One Arm Dumbbell Preacher Curl",
@@ -3709,8 +3770,16 @@
  },
  "6bf6bc68-bcea-47fa-9013-3b9773cbc5d5": {
   "name": "Sumo Deadlift",
-  "src": "fetzo/deadlift_sumo.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sumo-deadlift_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "156",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "75e531ac-ab2f-407d-a10b-bfb93cf81200": {
   "name": "Sled Push",
@@ -3773,8 +3842,17 @@
  },
  "7e5faf64-f73c-44ad-ae71-07818d5c715a": {
   "name": "Kettlebell Arnold Press",
-  "src": "fetzo/kettlebell_arnold_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-kb-arnold_w-kb-thruster.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "75",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "2.8"
+  }
  },
  "7fa18427-af16-466d-a376-d7227e1644b2": {
   "name": "Farmer's Walk",
@@ -3880,8 +3958,16 @@
  },
  "a4c926a2-e33c-4db7-b54a-d502f689ba73": {
   "name": "Squats - With Bands",
-  "src": "fetzo/band_squat.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-calf-raise_band-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "44",
+   "T1": "184",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "a505adc1-d7e0-4954-97a8-f31108a63a91": {
   "name": "Kettlebell Turkish Get-Up (Lunge style)",
@@ -3963,13 +4049,31 @@
  },
  "bc6e65b9-5d15-47d5-8d36-6d432241fa35": {
   "name": "Internal Rotation with Band",
-  "src": "fetzo/band_internal_shoulder_rotation.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-band-int-rot_w-cable-wrist-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "102",
+   "T1": "146",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "c94f73d8-36d9-4eb3-bf12-4f8d9c402531": {
   "name": "External Rotation with Band",
-  "src": "fetzo/band_external_shoulder_rotation.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-drag-top_w-band-ext-rot.mp4",
+  "side": "R",
+  "env": {
+   "T0": "64",
+   "T1": "102",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "c9a3413d-fce5-4082-8258-6d0ea64f314e": {
   "name": "One-Arm Kettlebell Push Press",
@@ -4121,8 +4225,17 @@
  },
  "f0af6155-7094-4d68-9944-92fddc5150d2": {
   "name": "Kettlebell Thruster",
-  "src": "fetzo/kettlebell_thruster.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-kb-arnold_w-kb-thruster.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "102",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "f2375be4-056d-4d2e-9d41-f578ed180f8b": {
   "name": "Narrow Stance Hack Squats",
@@ -4154,8 +4267,16 @@
  },
  "f6abfcca-1b74-4609-9628-6a2611705128": {
   "name": "Romanian dealift",
-  "src": "fetzo/romanian_deadlift_barbell.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_romanian-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "276",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "fa95270e-2318-49e5-9c4f-86d14edd2160": {
   "name": "Dumbbell Rear Lunge",
