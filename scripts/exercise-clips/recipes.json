@@ -388,8 +388,16 @@
  },
  "17196344-a837-461f-b4e0-8afdcad29828": {
   "name": "Barbell Lunge",
-  "src": "rawB/men__hips__Barbell_Lunge.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-bb-lunge2_reverse-hyper.mp4",
+  "side": "L",
+  "env": {
+   "T0": "46",
+   "T1": "148",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "5.0"
+  }
  },
  "19a18df4-4990-460e-b25f-5dd5b36832cf": {
   "end": 27.93,
@@ -1548,8 +1556,16 @@
  },
  "758d92e1-da46-4029-b4d7-798d65f5a19e": {
   "name": "Smith Machine Leg Press",
-  "src": "rawB/men__hips__Smith_Leg_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-leg-press_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "152",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "76ab07dc-1f39-4aa7-9727-58f4f9ce85d5": {
   "name": "Bodyweight Squat",
@@ -3400,8 +3416,15 @@
  },
  "06d4ebc6-13a1-49f2-b5d5-165051c37b5a": {
   "name": "Medicine Ball Scoop Throw",
-  "src": "fetzo/medicine_ball_scoop_throw.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-chest-pass2_w-scoop2.mp4",
+  "side": "R",
+  "live": [
+   "6",
+   "164",
+   "cycle",
+   "6.5"
+  ]
  },
  "07086356-3c20-4a42-93a4-9ba1b576e614": {
   "name": "Decline Oblique Crunch",
@@ -3839,20 +3862,29 @@
  },
  "7b15c45a-c8a1-4a25-895d-a2407172c05b": {
   "name": "Seated Band Hamstring Curl",
-  "src": "fetzo/seated_band_leg_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_band-leg-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "280",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "7c5a17ef-e051-4b0f-8912-a42e8bd119b2": {
   "name": "Reverse Cable Curl",
   "style": "gen",
-  "src": "gen/pairs/p-w-reverse-cable-curl_w-onearm-cable-curl.mp4",
+  "src": "gen/pairs/p-w-rev-cable-side_w-rev-db-side.mp4",
   "side": "L",
   "env": {
-   "T0": "18",
-   "T1": "62",
+   "T0": "108",
+   "T1": "154",
    "EASE": "0.35",
    "CYCLES": "3",
-   "REPSEC": "3.6"
+   "EVEN": "1",
+   "REPSEC": "3.2"
   }
  },
  "7c83d52f-4132-4d9c-8427-6f75358621b5": {
@@ -3934,8 +3966,15 @@
  },
  "84aa1ca1-7784-4b15-8b61-aa85b1b1bcd6": {
   "name": "Medicine Ball Chest Pass",
-  "src": "fetzo/medicine_ball_chest_pass.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-chest-pass2_w-scoop2.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "157",
+   "cycle",
+   "6.2"
+  ]
  },
  "8e45e446-9af2-43c9-96cf-47e638546981": {
   "name": "Smith Machine Bent Over Row",
@@ -4274,11 +4313,11 @@
  "eda81240-d948-4fc8-8448-607db59f5f6e": {
   "name": "Standing Dumbbell Reverse Curl",
   "style": "gen",
-  "src": "gen/pairs/p-w-butterfly_w-db-reverse-curl.mp4",
+  "src": "gen/pairs/p-w-rev-cable-side_w-rev-db-side.mp4",
   "side": "R",
   "env": {
-   "T0": "18",
-   "T1": "62",
+   "T0": "108",
+   "T1": "164",
    "EASE": "0.35",
    "CYCLES": "3",
    "EVEN": "1",
@@ -5607,8 +5646,17 @@
  },
  "eb5a272b-9037-541f-a231-cc8cf87dbecc": {
   "name": "Torso Twist",
-  "src": "stretch/Middle_Back_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-torso-twist_w-wrist-circles.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "2be75b44-c03c-5287-a68f-14418cf1472f": {
   "name": "Butterfly Pose",
