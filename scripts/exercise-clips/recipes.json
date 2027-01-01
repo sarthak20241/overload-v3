@@ -1179,8 +1179,17 @@
  },
  "5066d39c-459a-4e33-a4f7-b0e171e82c54": {
   "name": "Reverse Hyperextension",
-  "src": "rawB/men__back__Lever_Reverse_Hyperextension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-sissy_w-revhyper-j.mp4",
+  "side": "R",
+  "env": {
+   "T0": "1",
+   "T1": "126",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.2"
+  }
  },
  "51aaf830-2d01-428a-a21a-27f9e694266f": {
   "name": "Reverse Machine Flyes",
@@ -2179,8 +2188,17 @@
  },
  "a0de7307-e189-481c-8894-0663d0611ba1": {
   "name": "Weighted Sissy Squat",
-  "src": "rawB/men__hips__Weighted_Sissy_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-sissy_w-revhyper.mp4",
+  "side": "L",
+  "env": {
+   "T0": "34",
+   "T1": "196",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.6"
+  }
  },
  "a3206b48-effe-46e0-96e8-48e7cd3d7082": {
   "name": "Wide-Grip Lat Pulldown",
@@ -3507,8 +3525,16 @@
  },
  "07086356-3c20-4a42-93a4-9ba1b576e614": {
   "name": "Decline Oblique Crunch",
-  "src": "fetzo/decline_oblique_crunch.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-decline-oblique_w-decline-oblique.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "41",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.5"
+  }
  },
  "073cb3ba-d386-495b-a9b8-42a843d3396e": {
   "name": "Smith Machine Decline Press",
