@@ -1,10 +1,15 @@
 {
  "00b5c2c0-cfef-4bae-be3a-5da738700f5a": {
   "name": "Smith Machine Overhead Shoulder Press",
-  "src": "rawB/men__shoulders__Smith_Seated_Shoulder_Press.mp4",
-  "style": "white",
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-shoulder-press_w-onearm-underhand-pushdown.mp4",
+  "side": "L",
   "env": {
-   "PING": "98"
+   "T0": "50",
+   "T1": "97",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
   }
  },
  "00f34ced-fa96-4f34-b83e-73040ac7cf15": {
@@ -22,8 +27,16 @@
  },
  "031499ea-68c8-432c-bf19-ec392bb55cd7": {
   "name": "Cable One Arm Tricep Extension",
-  "src": "rawB/men__triceps__Cable_Standing_One_Arm_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-smith-shoulder-press_w-onearm-underhand-pushdown.mp4",
+  "side": "R",
+  "env": {
+   "T0": "160",
+   "T1": "200",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "0439349b-4739-4d03-ad43-573c8aa6de6c": {
   "name": "Ball Leg Curl",
@@ -124,8 +137,16 @@
  },
  "0ada8ee7-311f-462d-b06d-59d01a6a0dc2": {
   "name": "Close-Grip Dumbbell Press",
-  "src": "rawB/men__triceps__Dumbbell_Close_Grip_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-band-back-fly_w-close-grip-db-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "70",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "0b6d54ef-c644-41d2-8fcd-0753b9964b30": {
   "name": "Drag Curl",
@@ -1617,8 +1638,16 @@
  },
  "8b2ff4d4-1bbc-4f77-94bb-e9bba8f9db8f": {
   "name": "Front Squat (Clean Grip)",
-  "src": "rawB/men__hips__Barbell_Front_Chest_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-front-squat_db-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "170",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "8cd1a8ff-2a95-4230-9996-92c9b9db371a": {
   "name": "Seated Side Lateral Raise",
@@ -1808,8 +1837,16 @@
  },
  "9be3249b-79fb-44bf-a99c-4f81dd5082c1": {
   "name": "Seated One-arm Cable Pulley Rows",
-  "src": "rawB/men__back__Cable_One_Arm_Twisting_Seated_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-shrug-leverage-x2_row-cable-one-arm-g.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "142",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "9c115b9a-764c-4991-aec0-fe5e6279f418": {
   "name": "Pull-ups",
@@ -1853,8 +1890,16 @@
  },
  "9f831693-8084-4ab2-abc1-fb50d84753e0": {
   "name": "Standing One-Arm Cable Curl",
-  "src": "rawB/men__biceps__Cable_One_Arm_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-reverse-cable-curl_w-onearm-cable-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "64",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "a0dd7bf6-6ad3-4fe0-8401-425cef336ed2": {
   "name": "Straight-Arm Pulldown",
@@ -1894,8 +1939,16 @@
  },
  "a5a9c667-1363-4eff-acb3-be2707787611": {
   "name": "Standing Rope Crunch",
-  "src": "rawB/men__abs__Cable_Standing_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-crunch-rope-standing-x2_landmine-180-x2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "92",
+   "T1": "216",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "a644b906-b8f5-4561-8829-6c4a90146e59": {
   "name": "Band Hip Adductions",
@@ -1935,8 +1988,16 @@
  },
  "a9964b2a-e405-4e6d-be33-77afd17113ad": {
   "name": "Landmine 180's",
-  "src": "rawB/men__abs__Landmine_180.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-crunch-rope-standing-x2_landmine-180-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "50",
+   "T1": "176",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "aa00cadf-5564-4624-a13c-4a3f256a816f": {
   "name": "Dumbbell Alternate Bicep Curl",
@@ -2049,8 +2110,16 @@
  },
  "b5a9586c-c528-4d2e-8a88-f1e00bf49092": {
   "name": "Wide-Grip Rear Pull-Up",
-  "src": "rawB/men__back__Pull-up_(wide_back_grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-pullup-rear-wide-x2_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "122",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "b5d374fc-ab22-4c5d-aea8-08832082141c": {
   "name": "Squat",
@@ -2095,8 +2164,16 @@
  },
  "b79712dd-178c-4ba3-aaad-9c5780182ed4": {
   "name": "Exercise Ball Crunch",
-  "src": "rawB/men__abs__Sit-up_On_Exercise_Ball.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_crunch-ball-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "112",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "b800c31e-2787-4b15-8917-81524abbca00": {
   "name": "Tricep Pushdown",
@@ -2377,8 +2454,16 @@
  },
  "d455b9ba-91d5-41a9-8f6e-fdc21b39150d": {
   "name": "Back Flyes - With Bands",
-  "src": "rawB/men__shoulders__Band_Bent-over_Rear_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-band-back-fly_w-close-grip-db-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "d573def7-5af2-456b-8e1d-96b73fc2d0ab": {
   "name": "Dumbbell Flyes",
@@ -2490,8 +2575,16 @@
  },
  "e2e5a340-5928-4232-9c3e-ce532af4fcc3": {
   "name": "Front Barbell Squat",
-  "src": "rawB/men__hips__Barbell_Front_Chest_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-front-squat_db-calf-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "170",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "e2ece4d3-f399-4cad-9129-41dedc1b6436": {
   "name": "Barbell Row",
@@ -3207,8 +3300,16 @@
  },
  "7c5a17ef-e051-4b0f-8912-a42e8bd119b2": {
   "name": "Reverse Cable Curl",
-  "src": "fetzo/reverse_cable_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-reverse-cable-curl_w-onearm-cable-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "7c83d52f-4132-4d9c-8427-6f75358621b5": {
   "name": "Zottman Curl",
