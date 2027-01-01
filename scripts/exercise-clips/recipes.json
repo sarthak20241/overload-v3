@@ -215,8 +215,16 @@
  },
  "1425f3d6-5372-439f-b82f-56d4b91fe174": {
   "name": "Cable Rope Overhead Triceps Extension",
-  "src": "rawB/men__triceps__Cable_Overhead_Triceps_Extension_(rope_attachment).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rope-overhead-ext_w-rear-delt-head-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "90",
+   "T1": "132",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "14893217-3334-46c1-90fe-2c41bd24a073": {
   "name": "Incline Dumbbell Flyes",
@@ -365,8 +373,16 @@
  },
  "20d95d5e-d3d0-4ded-98b1-c96367d3b3bc": {
   "name": "Dumbbell Side Bend",
-  "src": "rawB/men__abs__Dumbbell_Side_Bend.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-side-bend_pulldown-underhand.mp4",
+  "side": "L",
+  "env": {
+   "T0": "147",
+   "T1": "194",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2132e354-62e4-4a33-84c4-57039bafaba1": {
   "name": "Crunch - Legs On Exercise Ball",
@@ -702,8 +718,16 @@
  },
  "380c2315-a75d-45a0-b2f4-7fecd637a7fb": {
   "name": "Standing Cable Wood Chop",
-  "src": "rawB/men__abs__Cable_Twist_(up-down).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-pull-up_wood-chop-high-low.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "106",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "38be72f5-dfe2-43c7-b4cf-9e139424ea0c": {
   "name": "Bodyweight Mid Row",
@@ -1486,8 +1510,16 @@
  },
  "92a08785-d318-4283-b921-4c616930ab3e": {
   "name": "Triceps Overhead Extension with Rope",
-  "src": "rawB/men__triceps__Cable_Overhead_Triceps_Extension_(rope_attachment).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rope-overhead-ext_w-rear-delt-head-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "90",
+   "T1": "132",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "96207db4-ffb3-4097-b1b0-0049a29f5061": {
   "name": "Standing Dumbbell Upright Row",
@@ -1677,8 +1709,16 @@
  },
  "abae7af6-f72d-4b16-bba5-e6a23c430520": {
   "name": "Band Assisted Pull-Up",
-  "src": "rawB/men__back__Band_Assisted_Pull-up.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-pull-up_wood-chop-high-low.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "51",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "af880abd-161a-403a-8cc7-4161f73bf5ed": {
   "name": "Dips",
@@ -1695,8 +1735,16 @@
  },
  "b179a0f4-f7d7-4949-b7c7-88f1bab06bc0": {
   "name": "Bent Over Dumbbell Rear Delt Raise With Head On Bench",
-  "src": "rawB/men__shoulders__Dumbbell_Incline_Rear_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rope-overhead-ext_w-rear-delt-head-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "64",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "b2043084-baad-48d9-b597-deff35833225": {
   "name": "Calf Press",
@@ -2029,8 +2077,16 @@
  },
  "ca9bf020-938b-42d3-b988-897dc31f15f9": {
   "name": "Underhand Cable Pulldowns",
-  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(reverse-grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-side-bend_pulldown-underhand.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "cbb4c654-6831-4216-8416-79dab28a4563": {
   "name": "Seated Leg Tucks",
