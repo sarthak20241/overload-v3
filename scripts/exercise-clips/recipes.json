@@ -463,8 +463,18 @@
  },
  "1c91f1f5-b489-4960-b531-e17d40e9074d": {
   "name": "Treadmill Run",
-  "src": "rawB/men__cardio__Treadmill_Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-donkey_w-tread.mp4",
+  "side": "R",
+  "live": [
+   "109",
+   "140",
+   "cycle",
+   "0.64583"
+  ],
+  "env": {
+   "REPS": "4"
+  }
  },
  "1d353552-b079-44d9-b770-bfca17c6abf4": {
   "name": "Dumbbell Row",
@@ -585,8 +595,18 @@
  },
  "2533803d-c895-4a85-9c84-903b0b5b61a8": {
   "name": "Treadmill Jog",
-  "src": "rawB/men__cardio__Treadmill_Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-donkey_w-tread.mp4",
+  "side": "R",
+  "live": [
+   "109",
+   "140",
+   "cycle",
+   "0.64583"
+  ],
+  "env": {
+   "REPS": "4"
+  }
  },
  "262bec35-cf45-4ce9-9a51-4beff86472cc": {
   "name": "Barbell Full Squat",
@@ -5846,8 +5866,15 @@
  },
  "5ae3b31a-950b-5783-a7ec-e17b8063775c": {
   "name": "Wrist Circles",
-  "src": "stretch/Wrist_Circles.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-wrist-circles_w-wrist-circles.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "60",
+   "cycle",
+   "2.25"
+  ]
  },
  "9a7e12d2-ffb9-5ea8-acf8-b101135cc170": {
   "name": "Chest Opener",
