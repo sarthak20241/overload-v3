@@ -3703,8 +3703,17 @@
  },
  "4e1edd7a-4918-4168-bb0e-b4fa949a602c": {
   "name": "One-Arm Kettlebell Snatch",
-  "src": "fetzo/single_arm_kettlebell_snatch.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-back-throw2_w-kb-snatch3.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "4ebe2db0-ec26-47cc-b80b-e742882a8b52": {
   "name": "Bent-Arm Dumbbell Pullover",
@@ -3857,8 +3866,16 @@
  },
  "7936ccc1-9249-4e64-90ca-8e37d7323e45": {
   "name": "Standing Leg Curl",
-  "src": "fetzo/standing_leg_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-standing-leg-curl_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "124",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.0"
+  }
  },
  "7b15c45a-c8a1-4a25-895d-a2407172c05b": {
   "name": "Seated Band Hamstring Curl",
@@ -3935,8 +3952,16 @@
  },
  "83ff6bed-ef79-4a28-a541-f5e25737857e": {
   "name": "Smith Machine Stiff-Legged Deadlift",
-  "src": "fetzo/smith_machine_stiff_leg_deadlift.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_smith-sldl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "206",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "841d3e65-feae-4066-b164-e57f29ea0b28": {
   "name": "Reverse Barbell Curl",
@@ -4044,8 +4069,17 @@
  },
  "a505adc1-d7e0-4954-97a8-f31108a63a91": {
   "name": "Kettlebell Turkish Get-Up (Lunge style)",
-  "src": "fetzo/kettlebell_turkish_get_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-getup_w-getup.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "217",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "7.8"
+  }
  },
  "a6502751-6604-42ef-b560-3134aa238f00": {
   "name": "One-Arm Kettlebell Clean",
@@ -4081,8 +4115,17 @@
  },
  "add08210-2263-446d-a90b-543a4562ee23": {
   "name": "Clean and Jerk",
-  "src": "fetzo/clean_and_jerk.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-clean-jerk_w-clean-jerk.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "214",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5.6"
+  }
  },
  "b80bb4c1-572b-426b-90e7-d99de8027df2": {
   "name": "Single Leg Glute Bridge",
@@ -4113,8 +4156,17 @@
  },
  "b90b2ad4-763b-4a7b-9e21-277289dd565f": {
   "name": "Around The Worlds",
-  "src": "fetzo/dumbbell_around_the_world.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-atw_w-atw.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.6"
+  }
  },
  "b97ff20d-b610-4cf1-bd83-b02d98f90e3c": {
   "name": "Rack Pulls",
@@ -4212,8 +4264,15 @@
  },
  "d4d61eb3-e771-461e-854a-aefab5b24c13": {
   "name": "Backward Medicine Ball Throw",
-  "src": "fetzo/medicine_ball_backward_throw.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-bthrow_w-bthrow.mp4",
+  "side": "L",
+  "live": [
+   "12",
+   "198",
+   "cycle",
+   "6.6"
+  ]
  },
  "dca8908e-629b-4c71-824b-d7421edc2eae": {
   "name": "Bodyweight Walking Lunge",
@@ -4345,8 +4404,17 @@
  },
  "f2375be4-056d-4d2e-9d41-f578ed180f8b": {
   "name": "Narrow Stance Hack Squats",
-  "src": "fetzo/hack_squat.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_hack-squat-n.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "412",
+   "EASE": "0.8",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.4"
+  }
  },
  "f2e3274f-475e-4d6e-82c4-910a2d180287": {
   "name": "Pull Through",
@@ -5580,8 +5648,15 @@
  },
  "f0d1812c-80ad-5f03-8100-3599dc030994": {
   "name": "Knee Circles",
-  "src": "stretch/Circles_Knee_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-knee_w-knee.mp4",
+  "side": "L",
+  "live": [
+   "8",
+   "91",
+   "cycle",
+   "3.4"
+  ]
  },
  "5ae3b31a-950b-5783-a7ec-e17b8063775c": {
   "name": "Wrist Circles",
