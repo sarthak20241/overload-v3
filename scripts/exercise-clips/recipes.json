@@ -1312,8 +1312,17 @@
  },
  "623aeda3-73fd-4302-99d4-f158d1745119": {
   "name": "Cross Over - With Bands",
-  "src": "rawB/men__chest__Band_High_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-band-crossover_w-flat-cable-fly.mp4",
+  "side": "L",
+  "env": {
+   "T0": "84",
+   "T1": "154",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "64af7318-140f-4faa-974d-2e6e359ea972": {
   "name": "Rope Jumping",
@@ -2259,8 +2268,17 @@
  },
  "b497298b-b597-4434-acfe-cb63d3c30de5": {
   "name": "Flat Bench Cable Flyes",
-  "src": "rawB/men__chest__Cable_Lying_Fly_Flat_Bench_Cable_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-band-crossover_w-flat-cable-fly.mp4",
+  "side": "R",
+  "env": {
+   "T0": "96",
+   "T1": "172",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "b5a9586c-c528-4d2e-8a88-f1e00bf49092": {
   "name": "Wide-Grip Rear Pull-Up",
@@ -2459,8 +2477,17 @@
  },
  "c133eb99-9878-46b2-a538-57cd4ea06936": {
   "name": "Push Up to Side Plank",
-  "src": "rawB/girl__mix__Rotate_Push_up_(female).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-pushup-sideplank_w-kneel-rotation.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "116",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
  },
  "c1564f1f-faff-406a-a617-8a85dffbc0ff": {
   "name": "Hip Extension with Bands",
@@ -3264,8 +3291,17 @@
  },
  "12d75936-757d-46d8-aa85-e56b9f9880f6": {
   "name": "Alternating Floor Press",
-  "src": "fetzo/dumbbell_floor_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-around-worlds_w-alt-floor-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "30",
+   "T1": "106",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "177e178e-58bc-4f9f-aa84-a901bce8f861": {
   "name": "Standing Military Press",
@@ -3282,8 +3318,17 @@
  },
  "183b1c43-d1df-4203-9233-ae9173c75a33": {
   "name": "Svend Press",
-  "src": "fetzo/svend_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-svend-press_w-suspended-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "126",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "240e17a9-d757-4e81-a564-20aee4a5fe4e": {
   "name": "Upright Cable Row",
@@ -3891,8 +3936,17 @@
  },
  "de1496b1-7adf-47c4-9b85-8d48d078073e": {
   "name": "Suspended Push-Up",
-  "src": "fetzo/suspension_push_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-svend-press_w-suspended-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "86",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "de7711a8-bc81-4090-b39b-fe3e7871bb9d": {
   "name": "Single-Leg Leg Extension",
@@ -4810,8 +4864,17 @@
  },
  "03d48b38-80fe-5814-b107-53e35b68c7d4": {
   "name": "Kneeling Back Rotation",
-  "src": "stretch/Kneeling_Back_Rotation_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-pushup-sideplank_w-kneel-rotation.mp4",
+  "side": "R",
+  "env": {
+   "T0": "34",
+   "T1": "112",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "58261afd-41f9-5792-984c-40f7bc05163e": {
   "name": "Leg Circles",
@@ -4820,15 +4883,30 @@
  },
  "8103fa4f-3638-57f1-8728-2f94751c663b": {
   "name": "Standing Knee Hug",
-  "src": "stretch/Knee_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-side-lunge_w-knee-hug.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "166",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
  },
  "25f4684a-48a8-5012-9ed5-8e144273f606": {
   "name": "Boat Pose",
-  "src": "stretch/Boat_Stretch.mp4",
-  "style": "white",
+  "style": "gen",
+  "src": "gen/pairs/p-w-boat-pose_w-puppy-pose.mp4",
+  "side": "L",
   "env": {
-   "PING": "98"
+   "T0": "8",
+   "T1": "124",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.4"
   }
  },
  "1b7ce4ac-f544-50be-b176-e5677656cb75": {
@@ -4841,21 +4919,45 @@
  },
  "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
   "name": "Puppy Pose",
-  "src": "stretch/Kneeling_Lat_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-boat-pose_w-puppy-pose.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "132",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
  },
  "2e1de975-626a-5341-b9d0-aa19d1871fe1": {
   "name": "Seated Forward Fold",
-  "src": "stretch/Spine_Stretch_Forward.mp4",
-  "style": "white",
+  "style": "gen",
+  "src": "gen/pairs/p-w-forward-fold_w-supine-twist.mp4",
+  "side": "L",
   "env": {
-   "PING": "95"
+   "T0": "18",
+   "T1": "150",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.8"
   }
  },
  "c88669e1-a0a1-56b1-9360-2f218cdfab3e": {
   "name": "Supine Twist",
-  "src": "stretch/Bent_Knee_Lying_Twist.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-forward-fold_w-supine-twist.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "160",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5"
+  }
  },
  "f6f86c55-734a-52dd-b487-4417ceb51d30": {
   "name": "Low Lunge",
