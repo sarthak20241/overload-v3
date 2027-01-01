@@ -238,8 +238,16 @@
  },
  "14a3b469-bf96-42c4-841f-4e7c77e19b09": {
   "name": "Dumbbell Fly",
-  "src": "rawB/men__chest__Dumbbell_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-fly_w-db-press-neutral.mp4",
+  "side": "L",
+  "env": {
+   "T0": "149",
+   "T1": "205",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "14de9c66-7300-4772-aacd-c68fe9490dc4": {
   "name": "Leg Curl",
@@ -777,8 +785,16 @@
  },
  "3f724e2e-09f1-4290-9d52-0bd341f60bc6": {
   "name": "Dumbbell Bench Press with Neutral Grip",
-  "src": "rawB/men__chest__Dumbbell_Lying_Hammer_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-fly_w-db-press-neutral.mp4",
+  "side": "R",
+  "env": {
+   "T0": "149",
+   "T1": "204",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "408a6d72-d2e5-4b87-bcac-766fc442deaa": {
   "name": "Deadlift",
@@ -858,8 +874,16 @@
  },
  "49d43d63-7ff4-4fb1-82a3-96ec079be42f": {
   "name": "Leverage High Row",
-  "src": "rawB/men__back__Lever_High_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-tbar-row-handle_lever-high-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "98",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "49e82e59-c8f6-4ce5-9dde-d0f8097e80c9": {
   "name": "Butterfly",
@@ -2105,8 +2129,16 @@
  },
  "d573def7-5af2-456b-8e1d-96b73fc2d0ab": {
   "name": "Dumbbell Flyes",
-  "src": "rawB/men__chest__Dumbbell_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-fly_w-db-press-neutral.mp4",
+  "side": "L",
+  "env": {
+   "T0": "149",
+   "T1": "205",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "d58363a6-bea9-49c3-954c-0392e25b0b6c": {
   "name": "Cable Fly",
@@ -2823,8 +2855,16 @@
  },
  "7d5d1cb5-7ddf-4aaf-819e-fd891f09efb4": {
   "name": "T-Bar Row with Handle",
-  "src": "fetzo/t_bar_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-tbar-row-handle_lever-high-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "74",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "7e5faf64-f73c-44ad-ae71-07818d5c715a": {
   "name": "Kettlebell Arnold Press",
