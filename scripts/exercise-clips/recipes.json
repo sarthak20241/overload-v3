@@ -136,8 +136,15 @@
  },
  "0e6a6a88-feba-424b-956f-23f78f412814": {
   "name": "Treadmill Walk",
-  "src": "rawB/men__cardio__Treadmill_Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-treadmill-walk_stationary-bike.mp4",
+  "side": "L",
+  "live": [
+   "165",
+   "202",
+   "cycle",
+   "1.3"
+  ]
  },
  "0e8bb6e2-6688-459e-a535-ccc6c138a246": {
   "name": "Lying Leg Curls",
@@ -265,8 +272,16 @@
  },
  "1a297b8a-b371-487c-85ae-4a3e40b2ebb3": {
   "name": "Parallel Bar Dip",
-  "src": "rawB/men__chest__Triceps_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-triceps-dip_w-bench-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "134",
+   "T1": "180",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "1aab1c55-0863-4fff-9db3-d1fd1dc7d883": {
   "name": "Incline Hammer Curls",
@@ -311,8 +326,16 @@
  },
  "1db56ac2-35e5-4057-b110-9670dac703e3": {
   "name": "Hyperextension",
-  "src": "rawB/men__back__45_Degree_Hyperextension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hyperextension-45_inverted-row-straps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "1eb30b7e-e19e-4438-b398-592fd0ff6277": {
   "name": "Spell Caster",
@@ -511,8 +534,16 @@
  },
  "2ebf4a6c-064d-4ae8-89e2-173b348b0346": {
   "name": "Inverted Row with Straps",
-  "src": "rawB/men__back__Inverted_Row_With_Straps.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hyperextension-45_inverted-row-straps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "46",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2f47d4f0-1082-4964-87e0-65fb1bb0e38d": {
   "name": "Sit-Up",
@@ -571,8 +602,16 @@
  },
  "30d3f947-af45-4b45-a4ca-50aabbc84976": {
   "name": "Bench Dips",
-  "src": "rawB/men__triceps__Bench_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-triceps-dip_w-bench-dip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "134",
+   "T1": "180",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "30d6838b-869c-48ec-a5c7-a41a9f9af0e2": {
   "name": "Full Range-Of-Motion Lat Pulldown",
@@ -635,8 +674,16 @@
  },
  "38be72f5-dfe2-43c7-b4cf-9e139424ea0c": {
   "name": "Bodyweight Mid Row",
-  "src": "rawB/men__back__Inverted_Row_With_Straps.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hyperextension-45_inverted-row-straps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "46",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "39ba76eb-b8b4-41c1-ad9d-f8f106a94e0d": {
   "end": 13.2,
@@ -710,8 +757,16 @@
  },
  "42fbbd4a-c7da-4978-9f65-b534ebcb1ee5": {
   "name": "Hyperextensions (Back Extensions)",
-  "src": "rawB/men__back__45_Degree_Hyperextension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hyperextension-45_inverted-row-straps.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "435e0bb4-f111-4e0f-b017-494b7c995f3a": {
   "name": "High Cable Curls",
@@ -846,8 +901,16 @@
  },
  "576a0f65-abfd-4385-b8ab-73963334170e": {
   "name": "Suspended Row",
-  "src": "rawB/men__back__Inverted_Row_With_Straps.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-hyperextension-45_inverted-row-straps.mp4",
+  "side": "R",
+  "env": {
+   "T0": "46",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "591b0a57-4a0f-44b8-949b-d1458a6f9428": {
   "name": "Dip Machine",
@@ -912,8 +975,16 @@
  },
  "60ca985a-c82d-4e4d-98d2-1287d2548510": {
   "name": "Ab Crunch Machine",
-  "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ab-crunch-machine_pallof-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "61",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "619aae7b-f71e-4818-8304-f5fbc2fa45ba": {
   "name": "abs crunches",
@@ -1039,8 +1110,17 @@
  },
  "76ab07dc-1f39-4aa7-9727-58f4f9ce85d5": {
   "name": "Bodyweight Squat",
-  "src": "rawB/men__hips__Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-lunge_bw-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "92",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.4"
+  }
  },
  "76f207b5-3f08-41df-8dd4-1627e33ab75c": {
   "name": "Cable Rope Rear-Delt Rows",
@@ -1142,8 +1222,16 @@
  },
  "7d142a50-ef49-43af-823c-ce6ba324dd55": {
   "name": "Dips - Triceps Version",
-  "src": "rawB/men__chest__Triceps_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-triceps-dip_w-bench-dip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "134",
+   "T1": "180",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "7fa3c0c6-36bd-4ab5-a5cc-cb6eff91b0f2": {
   "name": "Standing Palms-Up Barbell Behind The Back Wrist Curl",
@@ -1325,8 +1413,15 @@
  },
  "9121d2bb-5dc9-4ff6-82fe-919dd93cc223": {
   "name": "Cycling",
-  "src": "rawB/men__cardio__Stationary_Bike.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-treadmill-walk_stationary-bike.mp4",
+  "side": "R",
+  "live": [
+   "74",
+   "100",
+   "cycle",
+   "1.0"
+  ]
  },
  "920af9d9-094e-46fd-8646-6813e95b4b32": {
   "name": "Bench Press",
@@ -1800,8 +1895,15 @@
  },
  "c3bf17c2-1212-47c1-8d20-ba7e11c028e5": {
   "name": "Incline Treadmill Walk",
-  "src": "rawB/men__cardio__Treadmill_Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-treadmill-walk_stationary-bike.mp4",
+  "side": "L",
+  "live": [
+   "165",
+   "202",
+   "cycle",
+   "1.3"
+  ]
  },
  "c558e51f-e187-4840-ac3f-5747ef7dee55": {
   "name": "3/4 Sit-Up",
@@ -2011,8 +2113,15 @@
  },
  "e4854e82-3299-4106-a343-40fc63d9b621": {
   "name": "Stationary Bike",
-  "src": "rawB/men__cardio__Stationary_Bike.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-treadmill-walk_stationary-bike.mp4",
+  "side": "R",
+  "live": [
+   "74",
+   "100",
+   "cycle",
+   "1.0"
+  ]
  },
  "e4f2473b-d80e-4895-8f4e-e6049c6d15a8": {
   "name": "Preacher Curl",
@@ -2034,8 +2143,17 @@
  },
  "e5a0b4de-6ed2-4551-a1b0-bf7f9225b866": {
   "name": "Dumbbell Lunges",
-  "src": "rawB/men__hips__Dumbbell_Lunge.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-lunge_bw-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "160",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.6"
+  }
  },
  "e5f0a06f-b487-4266-9514-c088160af151": {
   "name": "Close-grip Bench Press",
@@ -2465,8 +2583,16 @@
  },
  "52dc1180-4513-42b0-9c69-ac0c3137421a": {
   "name": "Pallof Press",
-  "src": "fetzo/pallof_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ab-crunch-machine_pallof-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "86",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "58b3eed3-ab2a-4c63-9f25-bf217493c91f": {
   "name": "Seated Dumbbell Palms-Up Wrist Curl",
@@ -8849,8 +8975,16 @@
  },
  "7db6d6ca-734b-471e-91ca-e10b657ba040": {
   "name": "Abs Crunches (Machine)",
-  "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ab-crunch-machine_pallof-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "61",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "93713a3f-fff5-4de4-b382-3829ece23a31": {
   "name": "One-Arm Flat Bench Dumbbell Flye",
