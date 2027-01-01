@@ -266,8 +266,17 @@
  },
  "1496c024-950c-4c97-bd68-5ebb6d147ea4": {
   "name": "Seated Dumbbell Curl",
-  "src": "rawB/men__biceps__Dumbbell_Alternate_Seated_Biceps_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-bench-wrist-curl_w-seated-db-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "204",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8",
+   "DROP": "75-132"
+  }
  },
  "14a3b469-bf96-42c4-841f-4e7c77e19b09": {
   "name": "Dumbbell Fly",
@@ -1057,8 +1066,16 @@
  },
  "545b8ff5-f105-4d12-96ce-25cec1f161e3": {
   "name": "Weighted Sit-Ups - With Bands",
-  "src": "rawB/men__abs__Band_Decline_Sit-ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-situp-band-decline-x2_tbar-row-lying-x2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "18",
+   "T1": "110",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.4"
+  }
  },
  "54b32528-072f-434a-ae5f-0f03cb17b657": {
   "name": "Cable Lying Triceps Extension",
@@ -1234,8 +1251,16 @@
  },
  "67134592-0624-495a-8c71-baae2e99dcbd": {
   "name": "Lying T-Bar Row",
-  "src": "rawB/men__back__Lever_Reverse_T-Bar_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-situp-band-decline-x2_tbar-row-lying-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "12",
+   "T1": "96",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "67388761-f29e-455a-b440-46210ee37518": {
   "name": "Physioball Hip Bridge",
@@ -1477,8 +1502,16 @@
  },
  "82184c35-2086-4d5e-855e-3d5730d8f482": {
   "name": "Lying Cambered Barbell Row",
-  "src": "rawB/men__back__Cambered_Bar_Lying_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-row-lying-cambered-x2_upright-row-db.mp4",
+  "side": "L",
+  "env": {
+   "T0": "58",
+   "T1": "168",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "834ff2ec-6372-48ff-9add-c2260fc7a880": {
   "end": 5.0,
@@ -1685,8 +1718,16 @@
  },
  "96207db4-ffb3-4097-b1b0-0049a29f5061": {
   "name": "Standing Dumbbell Upright Row",
-  "src": "rawB/men__shoulders__Dumbbell_Upright_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-row-lying-cambered_upright-row-db-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "116",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "96e494e6-a7eb-4ccf-b6dd-a56d78c83d80": {
   "name": "Close-Grip Barbell Bench Press",
@@ -1715,13 +1756,29 @@
  },
  "9812873e-f1aa-459f-bca6-6960501e5085": {
   "name": "Palms-Up Dumbbell Wrist Curl Over A Bench",
-  "src": "rawB/men__forearms__Dumbbell_Over_Bench_Wrist_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-bench-wrist-curl_w-seated-db-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "50",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
+  }
  },
  "987f29dd-f3a0-4738-8f2f-90743cd77211": {
   "name": "Leverage Shrug",
-  "src": "rawB/men__trapezius__Lever_Shrug.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-shrug-leverage-x2_row-cable-one-arm-x2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "90",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "9a8d9139-6180-4c1a-85c9-4df5e7fe66c5": {
   "name": "Dumbbell Curl",
@@ -2011,8 +2068,16 @@
  },
  "b67a14a8-3348-456e-84aa-f5ad523f15e3": {
   "name": "Standing Low-Pulley Deltoid Raise",
-  "src": "rawB/men__shoulders__Cable_One_Arm_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-cable-lateral-raise_w-dumbbell-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "20",
+   "T1": "66",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "b74df493-c759-412b-86b0-32ca05cbbc9a": {
   "name": "Seated Calf Raise",
@@ -2982,13 +3047,29 @@
  },
  "41a22249-3ccb-4419-851c-c72babdfa86b": {
   "name": "One Arm Dumbbell Preacher Curl",
-  "src": "fetzo/single_arm_dumbbell_preacher_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-onearm-db-preacher_w-band-shoulder-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "17",
+   "T1": "76",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "466a12ee-fade-494a-afcb-a33237cb1040": {
   "name": "Dumbbell Scaption",
-  "src": "fetzo/dumbbell_scaption.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-scaption_w-cable-preacher-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "3",
+   "T1": "38",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "4731fed0-1a0f-4d0a-ba3f-0f7f5b5c299b": {
   "name": "Box Jump (Multiple Response)",
@@ -3043,8 +3124,16 @@
  },
  "5c7e3e73-70b6-42a2-b6db-ec706d75dcae": {
   "name": "Shoulder Press - With Bands",
-  "src": "fetzo/band_shoulder_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-onearm-db-preacher_w-band-shoulder-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "80",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "5fc96aef-57cb-47ff-b128-152d903ee42d": {
   "name": "Jackknife Sit-Up",
@@ -3095,8 +3184,16 @@
  },
  "78979da3-93b7-4faf-ac0f-3628098e1756": {
   "name": "Cable Preacher Curl",
-  "src": "fetzo/cable_preacher_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-scaption_w-cable-preacher-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "3",
+   "T1": "60",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "7936ccc1-9249-4e64-90ca-8e37d7323e45": {
   "name": "Standing Leg Curl",
