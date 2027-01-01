@@ -175,8 +175,16 @@
  },
  "0fa5a325-f0fb-4681-a4aa-c258cd0f50b6": {
   "name": "Close-Grip Front Lat Pulldown",
-  "src": "rawB/men__back__Cable_Close_Grip_Front_Lat_Pulldown.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sit-up-full_pulldown-close-grip.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "82",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.0"
+  }
  },
  "10a8e349-9c13-44e9-a501-2f27ea9b4e92": {
   "name": "Front Dumbbell Raise",
@@ -511,8 +519,16 @@
  },
  "2dadc691-1bcb-46bb-935d-1aa677c87ca7": {
   "name": "Decline Dumbbell Bench Press",
-  "src": "rawB/men__chest__Decline_Dumbbell_Bench_Press_(45_degree).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-decline-bb-press_w-decline-db-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "141",
+   "EASE": "0.2",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2e035ff3-538b-409d-b4d1-21de9187187f": {
   "name": "Spider Curl",
@@ -547,8 +563,16 @@
  },
  "2f47d4f0-1082-4964-87e0-65fb1bb0e38d": {
   "name": "Sit-Up",
-  "src": "rawB/men__abs__Sit-ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sit-up-full_pulldown-close-grip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "86",
+   "T1": "204",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.0"
+  }
  },
  "2f6560ce-0e6f-4465-81c7-c448f419e369": {
   "end": 22.95,
@@ -1821,8 +1845,16 @@
  },
  "be08567f-748b-4fec-ab6f-64d6350249d3": {
   "name": "Push-Ups - Close Triceps Position",
-  "src": "rawB/men__triceps__Close_Grip_Push-ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-close-push-up_w-band-pull-apart.mp4",
+  "side": "L",
+  "env": {
+   "T0": "138",
+   "T1": "182",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "be8be6f8-bb18-4d02-b540-73fab2146551": {
   "name": "Hanging Raises",
@@ -1907,8 +1939,16 @@
  },
  "c558e51f-e187-4840-ac3f-5747ef7dee55": {
   "name": "3/4 Sit-Up",
-  "src": "rawB/men__abs__Sit-ups.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-sit-up-full_pulldown-close-grip.mp4",
+  "side": "L",
+  "env": {
+   "T0": "86",
+   "T1": "204",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.0"
+  }
  },
  "c631c197-9e39-4acd-b9e9-ecf45867fb47": {
   "name": "Rope Crunch",
@@ -2282,8 +2322,16 @@
  },
  "f2bfcd4b-f503-4976-bda1-96adfcd4ffe5": {
   "name": "Decline Barbell Bench Press",
-  "src": "rawB/men__chest__Barbell_Decline_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-decline-bb-press_w-decline-db-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "137",
+   "EASE": "0.2",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "f3435423-edf2-4511-8d8a-b4b8b5e9ca16": {
   "name": "Leg Extensions",
@@ -2735,8 +2783,16 @@
  },
  "9824b675-dd45-4bb4-b885-e63d1d910908": {
   "name": "Band Pull Apart",
-  "src": "fetzo/band_pull_apart.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-close-push-up_w-band-pull-apart.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "52",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "9fdc3471-53f4-493b-9dc8-2061f5ffbd8a": {
   "name": "Overhead Press",
