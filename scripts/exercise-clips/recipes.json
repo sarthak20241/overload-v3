@@ -2203,8 +2203,16 @@
  },
  "a644b906-b8f5-4561-8829-6c4a90146e59": {
   "name": "Band Hip Adductions",
-  "src": "rawB/men__hips__Band_Hip_Adduction.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_band-adduction.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "136",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.0"
+  }
  },
  "a6910fd1-ab36-4b6d-b041-7a8aa72f33bc": {
   "name": "Jumping Jacks",
@@ -3411,8 +3419,16 @@
  },
  "02bde865-5896-4c50-b125-7976aa6c45b1": {
   "name": "Kettlebell One-Legged Deadlift",
-  "src": "fetzo/single_leg_kettlebell_deadlift.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_kb-one-leg-dl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "186",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.8"
+  }
  },
  "06d4ebc6-13a1-49f2-b5d5-165051c37b5a": {
   "name": "Medicine Ball Scoop Throw",
@@ -3639,8 +3655,16 @@
  },
  "407819f9-3068-44a0-8fec-5d3fe58ef1c5": {
   "name": "Dumbbell Seated One-Leg Calf Raise",
-  "src": "fetzo/seated_single_leg_dumbbell_calf_raise.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-seated-calf-1l_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "160",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "40f95191-a6e0-454a-9c58-cd50643bf56e": {
   "name": "Cable Wrist Curl",
@@ -4340,8 +4364,16 @@
  },
  "e853ec97-757b-4135-8c0f-c3e773217e98": {
   "name": "Smith Single-Leg Split Squat",
-  "src": "fetzo/smith_machine_bulgarian_split_squat.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_smith-split-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "124",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.2"
+  }
  },
  "e9c66029-0447-4762-8a81-85158dc37ae0": {
   "name": "Wrist Roller",
@@ -4482,8 +4514,16 @@
  },
  "fae551f8-154f-40f8-890c-ada696ab486a": {
   "name": "Barbell Step Ups",
-  "src": "fetzo/barbell_step_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-bb-step-up_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "44",
+   "T1": "172",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.6"
+  }
  },
  "fc63b6f5-b389-49ca-bbc6-7254d6b3b6f2": {
   "name": "Rowing Machine",
