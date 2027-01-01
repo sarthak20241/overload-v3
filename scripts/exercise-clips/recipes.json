@@ -463,8 +463,18 @@
  },
  "1c91f1f5-b489-4960-b531-e17d40e9074d": {
   "name": "Treadmill Run",
-  "src": "rawB/men__cardio__Treadmill_Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-donkey_w-tread.mp4",
+  "side": "R",
+  "live": [
+   "109",
+   "140",
+   "cycle",
+   "0.64583"
+  ],
+  "env": {
+   "REPS": "4"
+  }
  },
  "1d353552-b079-44d9-b770-bfca17c6abf4": {
   "name": "Dumbbell Row",
@@ -585,8 +595,18 @@
  },
  "2533803d-c895-4a85-9c84-903b0b5b61a8": {
   "name": "Treadmill Jog",
-  "src": "rawB/men__cardio__Treadmill_Running.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-donkey_w-tread.mp4",
+  "side": "R",
+  "live": [
+   "109",
+   "140",
+   "cycle",
+   "0.64583"
+  ],
+  "env": {
+   "REPS": "4"
+  }
  },
  "262bec35-cf45-4ce9-9a51-4beff86472cc": {
   "name": "Barbell Full Squat",
@@ -1179,8 +1199,17 @@
  },
  "5066d39c-459a-4e33-a4f7-b0e171e82c54": {
   "name": "Reverse Hyperextension",
-  "src": "rawB/men__back__Lever_Reverse_Hyperextension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-sissy_w-revhyper-j.mp4",
+  "side": "R",
+  "env": {
+   "T0": "1",
+   "T1": "126",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.2"
+  }
  },
  "51aaf830-2d01-428a-a21a-27f9e694266f": {
   "name": "Reverse Machine Flyes",
@@ -1445,8 +1474,17 @@
  },
  "663e00d2-09d4-4154-aa60-d90d5234a0ef": {
   "name": "Donkey Calf Raises",
-  "src": "rawB/men__calves__Donkey_Calf_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-donkey_w-tread.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "110",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3"
+  }
  },
  "6667f3b5-777b-4cbc-82c2-47f07ae26fea": {
   "name": "Incline Dumbbell Bench With Palms Facing In",
@@ -2179,8 +2217,17 @@
  },
  "a0de7307-e189-481c-8894-0663d0611ba1": {
   "name": "Weighted Sissy Squat",
-  "src": "rawB/men__hips__Weighted_Sissy_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-sissy_w-revhyper.mp4",
+  "side": "L",
+  "env": {
+   "T0": "34",
+   "T1": "196",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.6"
+  }
  },
  "a3206b48-effe-46e0-96e8-48e7cd3d7082": {
   "name": "Wide-Grip Lat Pulldown",
@@ -3507,8 +3554,16 @@
  },
  "07086356-3c20-4a42-93a4-9ba1b576e614": {
   "name": "Decline Oblique Crunch",
-  "src": "fetzo/decline_oblique_crunch.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-decline-oblique_w-decline-oblique.mp4",
+  "side": "R",
+  "env": {
+   "T0": "0",
+   "T1": "41",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "REPSEC": "3.5"
+  }
  },
  "073cb3ba-d386-495b-a9b8-42a843d3396e": {
   "name": "Smith Machine Decline Press",
@@ -4512,8 +4567,16 @@
  },
  "ee2671dc-48f8-4ce6-83a0-ebfe8060efb2": {
   "name": "Snatch",
-  "src": "fetzo/snatch.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-snatch_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "147",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "5.6"
+  }
  },
  "f0af6155-7094-4d68-9944-92fddc5150d2": {
   "name": "Kettlebell Thruster",
@@ -5803,8 +5866,15 @@
  },
  "5ae3b31a-950b-5783-a7ec-e17b8063775c": {
   "name": "Wrist Circles",
-  "src": "stretch/Wrist_Circles.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-wrist-circles_w-wrist-circles.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "60",
+   "cycle",
+   "2.25"
+  ]
  },
  "9a7e12d2-ffb9-5ea8-acf8-b101135cc170": {
   "name": "Chest Opener",
