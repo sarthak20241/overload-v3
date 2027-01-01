@@ -131,8 +131,17 @@
  },
  "0d6f1f8b-c6b2-4d70-991b-62b969eb7449": {
   "name": "Chair Squat",
-  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "155",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "0e6a6a88-feba-424b-956f-23f78f412814": {
   "name": "Treadmill Walk",
@@ -215,8 +224,16 @@
  },
  "1425f3d6-5372-439f-b82f-56d4b91fe174": {
   "name": "Cable Rope Overhead Triceps Extension",
-  "src": "rawB/men__triceps__Cable_Overhead_Triceps_Extension_(rope_attachment).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rope-overhead-ext_w-rear-delt-head-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "90",
+   "T1": "132",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "14893217-3334-46c1-90fe-2c41bd24a073": {
   "name": "Incline Dumbbell Flyes",
@@ -230,8 +247,16 @@
  },
  "14a3b469-bf96-42c4-841f-4e7c77e19b09": {
   "name": "Dumbbell Fly",
-  "src": "rawB/men__chest__Dumbbell_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-fly_w-db-press-neutral.mp4",
+  "side": "L",
+  "env": {
+   "T0": "149",
+   "T1": "205",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "14de9c66-7300-4772-aacd-c68fe9490dc4": {
   "name": "Leg Curl",
@@ -365,8 +390,16 @@
  },
  "20d95d5e-d3d0-4ded-98b1-c96367d3b3bc": {
   "name": "Dumbbell Side Bend",
-  "src": "rawB/men__abs__Dumbbell_Side_Bend.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-side-bend_pulldown-underhand.mp4",
+  "side": "L",
+  "env": {
+   "T0": "147",
+   "T1": "194",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2132e354-62e4-4a33-84c4-57039bafaba1": {
   "name": "Crunch - Legs On Exercise Ball",
@@ -652,8 +685,16 @@
  },
  "3332112a-1427-4c4c-8e24-1acf3d21af32": {
   "name": "Dumbbell Tricep Extension -Pronated Grip",
-  "src": "rawB/men__triceps__Dumbbell_Pronate-grip_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-ext-pronated_w-ez-bar-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "131",
+   "T1": "184",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "335699ab-0295-4617-bf98-27295fe287b0": {
   "name": "Hammer Curl",
@@ -702,8 +743,16 @@
  },
  "380c2315-a75d-45a0-b2f4-7fecd637a7fb": {
   "name": "Standing Cable Wood Chop",
-  "src": "rawB/men__abs__Cable_Twist_(up-down).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-pull-up_wood-chop-high-low.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "106",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "38be72f5-dfe2-43c7-b4cf-9e139424ea0c": {
   "name": "Bodyweight Mid Row",
@@ -753,8 +802,16 @@
  },
  "3f724e2e-09f1-4290-9d52-0bd341f60bc6": {
   "name": "Dumbbell Bench Press with Neutral Grip",
-  "src": "rawB/men__chest__Dumbbell_Lying_Hammer_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-fly_w-db-press-neutral.mp4",
+  "side": "R",
+  "env": {
+   "T0": "149",
+   "T1": "204",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "408a6d72-d2e5-4b87-bcac-766fc442deaa": {
   "name": "Deadlift",
@@ -834,8 +891,16 @@
  },
  "49d43d63-7ff4-4fb1-82a3-96ec079be42f": {
   "name": "Leverage High Row",
-  "src": "rawB/men__back__Lever_High_Row.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-tbar-row-handle_lever-high-row.mp4",
+  "side": "R",
+  "env": {
+   "T0": "18",
+   "T1": "98",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "49e82e59-c8f6-4ce5-9dde-d0f8097e80c9": {
   "name": "Butterfly",
@@ -1049,8 +1114,16 @@
  },
  "66282e18-4b09-4a75-8f16-20644d94a536": {
   "name": "EZ-Bar Curl",
-  "src": "rawB/men__biceps__EZ_Barbell_Biceps_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-ext-pronated_w-ez-bar-curl.mp4",
+  "side": "R",
+  "env": {
+   "T0": "124",
+   "T1": "182",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "663e00d2-09d4-4154-aa60-d90d5234a0ef": {
   "name": "Donkey Calf Raises",
@@ -1486,8 +1559,16 @@
  },
  "92a08785-d318-4283-b921-4c616930ab3e": {
   "name": "Triceps Overhead Extension with Rope",
-  "src": "rawB/men__triceps__Cable_Overhead_Triceps_Extension_(rope_attachment).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rope-overhead-ext_w-rear-delt-head-bench.mp4",
+  "side": "L",
+  "env": {
+   "T0": "90",
+   "T1": "132",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "96207db4-ffb3-4097-b1b0-0049a29f5061": {
   "name": "Standing Dumbbell Upright Row",
@@ -1496,8 +1577,17 @@
  },
  "96e494e6-a7eb-4ccf-b6dd-a56d78c83d80": {
   "name": "Close-Grip Barbell Bench Press",
-  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_cgbp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "33",
+   "T1": "79",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "970ba1f3-b97d-4152-91b0-8a27edf7c24d": {
   "end": 9.5,
@@ -1677,8 +1767,16 @@
  },
  "abae7af6-f72d-4b16-bba5-e6a23c430520": {
   "name": "Band Assisted Pull-Up",
-  "src": "rawB/men__back__Band_Assisted_Pull-up.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-band-pull-up_wood-chop-high-low.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "51",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "af880abd-161a-403a-8cc7-4161f73bf5ed": {
   "name": "Dips",
@@ -1695,8 +1793,16 @@
  },
  "b179a0f4-f7d7-4949-b7c7-88f1bab06bc0": {
   "name": "Bent Over Dumbbell Rear Delt Raise With Head On Bench",
-  "src": "rawB/men__shoulders__Dumbbell_Incline_Rear_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-rope-overhead-ext_w-rear-delt-head-bench.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "64",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "b2043084-baad-48d9-b597-deff35833225": {
   "name": "Calf Press",
@@ -1813,8 +1919,17 @@
  },
  "bac89cbb-3b81-4979-8fe8-339b50f36479": {
   "name": "Close Grip Bench Press",
-  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_cgbp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "33",
+   "T1": "79",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "bae62350-694f-45bf-a5dd-328628e0a349": {
   "name": "Pull-up",
@@ -2029,8 +2144,16 @@
  },
  "ca9bf020-938b-42d3-b988-897dc31f15f9": {
   "name": "Underhand Cable Pulldowns",
-  "src": "rawB/men__back__Cable_Bar_Lateral_Pulldown_(reverse-grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-side-bend_pulldown-underhand.mp4",
+  "side": "R",
+  "env": {
+   "T0": "16",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "cbb4c654-6831-4216-8416-79dab28a4563": {
   "name": "Seated Leg Tucks",
@@ -2049,8 +2172,16 @@
  },
  "d573def7-5af2-456b-8e1d-96b73fc2d0ab": {
   "name": "Dumbbell Flyes",
-  "src": "rawB/men__chest__Dumbbell_Fly.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-db-fly_w-db-press-neutral.mp4",
+  "side": "L",
+  "env": {
+   "T0": "149",
+   "T1": "205",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "d58363a6-bea9-49c3-954c-0392e25b0b6c": {
   "name": "Cable Fly",
@@ -2068,8 +2199,17 @@
  },
  "d647b00a-3404-4299-84e1-20cb2a172869": {
   "name": "Smith Machine Squat",
-  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "155",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "d7da2950-d227-483a-9d18-7c3c34059b5e": {
   "name": "T-Bar Row",
@@ -2215,8 +2355,17 @@
  },
  "e5f0a06f-b487-4266-9514-c088160af151": {
   "name": "Close-grip Bench Press",
-  "src": "rawB/men__triceps__Barbell_Close_Grip_Bench_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_cgbp.mp4",
+  "side": "R",
+  "env": {
+   "T0": "33",
+   "T1": "79",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "e6c3540e-3483-4deb-9bf0-2ced0d5a45cb": {
   "name": "Front Two-Dumbbell Raise",
@@ -2259,8 +2408,17 @@
  },
  "eae8eccb-d236-4dd9-92b9-ff800209d997": {
   "name": "Smith Machine Squats",
-  "src": "rawB/men__hips__Smith_Chair_Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-smith-squat_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "155",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
+  }
  },
  "eb052537-4ba6-4f21-9599-3b2bd028b23d": {
   "end": 25.0,
@@ -2767,8 +2925,16 @@
  },
  "7d5d1cb5-7ddf-4aaf-819e-fd891f09efb4": {
   "name": "T-Bar Row with Handle",
-  "src": "fetzo/t_bar_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-tbar-row-handle_lever-high-row.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "74",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "7e5faf64-f73c-44ad-ae71-07818d5c715a": {
   "name": "Kettlebell Arnold Press",
