@@ -912,8 +912,16 @@
  },
  "60ca985a-c82d-4e4d-98d2-1287d2548510": {
   "name": "Ab Crunch Machine",
-  "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ab-crunch-machine_pallof-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "61",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "619aae7b-f71e-4818-8304-f5fbc2fa45ba": {
   "name": "abs crunches",
@@ -1039,8 +1047,17 @@
  },
  "76ab07dc-1f39-4aa7-9727-58f4f9ce85d5": {
   "name": "Bodyweight Squat",
-  "src": "rawB/men__hips__Squat.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-lunge_bw-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "92",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.4"
+  }
  },
  "76f207b5-3f08-41df-8dd4-1627e33ab75c": {
   "name": "Cable Rope Rear-Delt Rows",
@@ -2034,8 +2051,17 @@
  },
  "e5a0b4de-6ed2-4551-a1b0-bf7f9225b866": {
   "name": "Dumbbell Lunges",
-  "src": "rawB/men__hips__Dumbbell_Lunge.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-lunge_bw-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "160",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4.6"
+  }
  },
  "e5f0a06f-b487-4266-9514-c088160af151": {
   "name": "Close-grip Bench Press",
@@ -2465,8 +2491,16 @@
  },
  "52dc1180-4513-42b0-9c69-ac0c3137421a": {
   "name": "Pallof Press",
-  "src": "fetzo/pallof_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ab-crunch-machine_pallof-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "86",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "58b3eed3-ab2a-4c63-9f25-bf217493c91f": {
   "name": "Seated Dumbbell Palms-Up Wrist Curl",
@@ -8849,8 +8883,16 @@
  },
  "7db6d6ca-734b-471e-91ca-e10b657ba040": {
   "name": "Abs Crunches (Machine)",
-  "src": "rawB/men__abs__Lever_Seated_Crunch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ab-crunch-machine_pallof-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "61",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "93713a3f-fff5-4de4-b382-3829ece23a31": {
   "name": "One-Arm Flat Bench Dumbbell Flye",
