@@ -336,8 +336,17 @@
  },
  "14e3a7a7-8409-462f-8ebb-ccae60c9ff9e": {
   "name": "Clean and Press",
-  "src": "rawB/men__hips__Barbell_Clean_And_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-farmers-walk_w-clean-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "10",
+   "T1": "166",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "5.0"
+  }
  },
  "14efdb5b-934e-44a6-a04b-5ed333817cb8": {
   "name": "Push-Up Wide",
@@ -596,8 +605,16 @@
  },
  "2bd8568f-00e2-4285-85af-a25f9e3769e6": {
   "name": "Thigh Abductor",
-  "src": "rawB/men__hips__Lever_Seated_Hip_Abduction.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-thigh-abductor_thigh-adductor.mp4",
+  "side": "L",
+  "env": {
+   "T0": "44",
+   "T1": "124",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "2cf2577e-9f96-4845-9f73-20f61dc33e1d": {
   "name": "Leg Press",
@@ -1580,8 +1597,17 @@
  },
  "7fa3c0c6-36bd-4ab5-a5cc-cb6eff91b0f2": {
   "name": "Standing Palms-Up Barbell Behind The Back Wrist Curl",
-  "src": "rawB/men__forearms__Barbell_Standing_Back_Wrist_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-behind-back-side2_w-drag-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "176",
+   "T1": "202",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
+  }
  },
  "7fd7b77d-90b4-4cec-8bdb-6d72c9963cb7": {
   "name": "Side Lateral Raise",
@@ -2061,8 +2087,15 @@
  },
  "a6910fd1-ab36-4b6d-b041-7a8aa72f33bc": {
   "name": "Jumping Jacks",
-  "src": "rawB/men__cardio__Jumping_Jack.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-mountain-climber_jumping-jacks.mp4",
+  "side": "R",
+  "live": [
+   "94",
+   "118",
+   "cycle",
+   "1.0"
+  ]
  },
  "a6e5520d-a83f-4139-9918-63d621144864": {
   "name": "Cable Row",
@@ -2200,8 +2233,16 @@
  },
  "b39127ba-4052-4fdd-baff-c9d683922222": {
   "name": "Iron Cross",
-  "src": "rawB/men__shoulders__Dumbbell_Iron_Cross.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-iron-cross_w-band-bench-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "2",
+   "T1": "62",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "b424eb53-7102-49cc-8e88-e17378c26163": {
   "name": "Arnold Dumbbell Press",
@@ -2836,8 +2877,16 @@
  },
  "e7e56ab2-e73b-472f-9c77-75860f985d43": {
   "name": "Thigh Adductor",
-  "src": "rawB/men__hips__Lever_Seated_Hip_Adduction.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-thigh-abductor_thigh-adductor.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "e9627841-2f93-4870-8100-d13840afe6ac": {
   "end": 8.0,
@@ -3251,8 +3300,16 @@
  },
  "2aef3bae-79ff-4158-a321-5a6292af37e0": {
   "name": "Bench Press - With Bands",
-  "src": "fetzo/band_bench_press.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-iron-cross_w-band-bench-press.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "2b4b6eed-eb04-4b46-b106-f6e635b5a863": {
   "name": "Dumbbell Step Ups",
@@ -3373,8 +3430,16 @@
  },
  "498faabd-6b2c-47d3-ad6b-80e5cfb5b1dc": {
   "name": "Stiff-Legged Barbell Deadlift",
-  "src": "fetzo/stiff_leg_deadlift.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-db-rear-lunge_stiff-leg-deadlift.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "158",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4.6"
+  }
  },
  "4e1edd7a-4918-4168-bb0e-b4fa949a602c": {
   "name": "One-Arm Kettlebell Snatch",
@@ -3383,8 +3448,16 @@
  },
  "4ebe2db0-ec26-47cc-b80b-e742882a8b52": {
   "name": "Bent-Arm Dumbbell Pullover",
-  "src": "fetzo/dumbbell_pullover.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-pullover_w-drag-curl.mp4",
+  "side": "L",
+  "env": {
+   "T0": "54",
+   "T1": "136",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "52dc1180-4513-42b0-9c69-ac0c3137421a": {
   "name": "Pallof Press",
@@ -3562,8 +3635,17 @@
  },
  "7fa18427-af16-466d-a376-d7227e1644b2": {
   "name": "Farmer's Walk",
-  "src": "fetzo/farmers_walk.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-farmers-walk_w-clean-press.mp4",
+  "side": "L",
+  "env": {
+   "T0": "12",
+   "T1": "96",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "2.6"
+  }
  },
  "83ff6bed-ef79-4a28-a541-f5e25737857e": {
   "name": "Smith Machine Stiff-Legged Deadlift",
@@ -3819,8 +3901,15 @@
  },
  "de9558ac-c8fd-48ca-9323-92a68e653098": {
   "name": "Mountain Climber",
-  "src": "fetzo/mountain_climbers.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-mountain-climber_jumping-jacks.mp4",
+  "side": "L",
+  "live": [
+   "92",
+   "138",
+   "cycle",
+   "1.9167"
+  ]
  },
  "e80e68a5-21e5-49db-94b4-3bd6a4dbb7c0": {
   "name": "Kneeling Single-Arm High Pulley Row",
@@ -3920,8 +4009,15 @@
  },
  "ff6b3825-9977-444f-9519-0bf4484485b6": {
   "name": "Mountain Climbers",
-  "src": "fetzo/mountain_climbers.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-mountain-climber_jumping-jacks.mp4",
+  "side": "L",
+  "live": [
+   "92",
+   "138",
+   "cycle",
+   "1.9167"
+  ]
  },
  "b62c6bbd-9e66-4d0d-8a51-06905ec312b5": {
   "name": "Flutter Kicks",
