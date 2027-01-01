@@ -45,8 +45,16 @@
  },
  "04942d5c-e74c-4cfc-a07f-343873e52779": {
   "name": "One-Arm Side Laterals",
-  "src": "rawB/men__shoulders__Dumbbell_One_Arm_Lateral_Raise.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-upright-row_w-onearm-side-lateral.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "80",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "04bf00cb-ba84-484d-9dd4-c77ea32728dd": {
   "name": "Inverted Row",
@@ -971,8 +979,16 @@
  },
  "435e0bb4-f111-4e0f-b017-494b7c995f3a": {
   "name": "High Cable Curls",
-  "src": "rawB/men__biceps__Cable_Standing_Inner_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-high-cable-curl_w-dip-machine.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "68",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "448e02c8-7145-4a7b-a054-deb8511c345e": {
   "end": 15.3,
@@ -1100,8 +1116,16 @@
  },
  "54b32528-072f-434a-ae5f-0f03cb17b657": {
   "name": "Cable Lying Triceps Extension",
-  "src": "rawB/men__triceps__Cable_Lying_Triceps_Extension.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-alternating-db-press_w-cable-lying-ext.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "36",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "54e8ba5c-eeb1-49e5-a288-b434613c2295": {
   "name": "Incline Bench Press",
@@ -1131,8 +1155,16 @@
  },
  "591b0a57-4a0f-44b8-949b-d1458a6f9428": {
   "name": "Dip Machine",
-  "src": "rawB/men__triceps__Lever_Seated_Dips.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-high-cable-curl_w-dip-machine.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "5978d5c5-c2f7-4adf-a01b-f0feaed4509e": {
   "end": 26.5,
@@ -1187,8 +1219,16 @@
  },
  "5f0e0ed2-7504-4a14-b17c-dfbbcf40fc22": {
   "name": "Overhead Cable Curl",
-  "src": "rawB/men__biceps__Cable_Standing_Inner_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-high-cable-curl_w-dip-machine.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "68",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "60ca985a-c82d-4e4d-98d2-1287d2548510": {
   "name": "Ab Crunch Machine",
@@ -2090,8 +2130,17 @@
  },
  "b2eb0453-3598-4ffb-a2de-30fbc98a129c": {
   "name": "Upright Barbell Row",
-  "src": "rawB/men__shoulders__Barbell_Upright_Row_(wide-grip).mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-upright-row_w-onearm-side-lateral.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "166",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8",
+   "DROP": "44-109"
+  }
  },
  "b39127ba-4052-4fdd-baff-c9d683922222": {
   "name": "Iron Cross",
@@ -2738,8 +2787,16 @@
  },
  "ea454f7d-ea3d-4598-85fa-fbe9e4d18419": {
   "name": "Standing Alternating Dumbbell Press",
-  "src": "rawB/men__shoulders__Dumbbell_Alternate_Shoulder_Press.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-alternating-db-press_w-cable-lying-ext.mp4",
+  "side": "L",
+  "env": {
+   "T0": "36",
+   "T1": "96",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.6"
+  }
  },
  "eae8eccb-d236-4dd9-92b9-ff800209d997": {
   "name": "Smith Machine Squats",
@@ -3303,8 +3360,16 @@
  },
  "5fc96aef-57cb-47ff-b128-152d903ee42d": {
   "name": "Jackknife Sit-Up",
-  "src": "fetzo/jackknife_sit_up.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-jackknife-sit-up_row-kb-one-arm.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "112",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "60c3897d-a10c-48d0-b735-629f1c5911b9": {
   "name": "Smith Machine Incline Bench Press",
@@ -3335,8 +3400,16 @@
  },
  "622b729b-1942-4510-9676-8f269757865c": {
   "name": "One-Arm Kettlebell Row",
-  "src": "fetzo/single_arm_kettlebell_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_row-kb-one-arm-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "86",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "6bf6bc68-bcea-47fa-9013-3b9773cbc5d5": {
   "name": "Sumo Deadlift",
@@ -3449,8 +3522,16 @@
  },
  "8e45e446-9af2-43c9-96cf-47e638546981": {
   "name": "Smith Machine Bent Over Row",
-  "src": "fetzo/smith_machine_bent_over_row.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-row-smith-bent-x2_none.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "98",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.8"
+  }
  },
  "97caad74-8ef5-484f-9f08-d4512be31986": {
   "name": "Decline Smith Press",
@@ -3556,8 +3637,16 @@
  },
  "b97ff20d-b610-4cf1-bd83-b02d98f90e3c": {
   "name": "Rack Pulls",
-  "src": "fetzo/rack_pull.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-none_rack-pull-x2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "112",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "4"
+  }
  },
  "bc6e65b9-5d15-47d5-8d36-6d432241fa35": {
   "name": "Internal Rotation with Band",
@@ -3589,8 +3678,16 @@
  },
  "cadce0b6-085c-417d-b94d-642bd6f9fc45": {
   "name": "Overhead Slam",
-  "src": "fetzo/medicine_ball_overhead_slam.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-ball-slam_row-kneel-high-1arm.mp4",
+  "side": "L",
+  "env": {
+   "T0": "26",
+   "T1": "180",
+   "EASE": "0.3",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "ccd368f9-8243-4300-8523-4f1249145b6c": {
   "name": "Triceps Pushdown - V-Bar Attachment",
