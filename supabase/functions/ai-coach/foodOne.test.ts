@@ -1108,7 +1108,7 @@ Deno.test("their own foods may take longer than the catalog hints before the cal
   const ctx = await buildContext(input({ text: "protein shake" }), {
     model: "m", callModel: () => Promise.reject(new Error("unused")),
     ownFoods: () => slow([own("Protein shake")], 60),
-    searchText: () => slow([row()], 60),
+    searchText: () => slow([row()], 100),
   }, 20, 200);
   assertEquals(ctx.ownShown, 1);
   assertEquals(ctx.hintRows, 0);
@@ -2238,4 +2238,166 @@ Deno.test("a doubted food sent as a second line takes its line's place, known by
   assertEquals([out.stats.calls, out.stats.warnings], [2, []]);
   assertEquals(logged(out).map((l) => [l.grams, l.kcal]), [[130, 460.2]]);
   assertEquals(logged(out).length, 1);
+});
+
+// ── The cases that were still wrong on 2026-12-31 ────────────────────────────
+
+const doubtedLine = cardItem({ food_name: "Veg pulao", quantity: 200, serving_label: "g", grams: 200, kcal: 420, protein_g: 8, carb_g: 60, fat_g: 16, source: "estimate", origin: "guess", copied_from: "memory" });
+const onDoubted = (text: string) => {
+  const inp = withCard([doubtedLine], { text, mode: "auto" });
+  return { ...inp, card: inp.card!.map((c) => ({ ...c, source: "estimate" as const, origin: "guess" as const, copied_from: "memory" as const })) };
+};
+
+Deno.test("a question about the meal is answered in one call: the model says that no number is doubted, and code does not read it from a word", async () => {
+  const web = { findLabel: () => Promise.resolve(null) };
+  const answers = async (text: string, their_number?: string) => {
+    const say = [{ name: "reply", input: { ...(their_number ? { their_number } : {}), text: "Yes, that fits." } }];
+    const m = scripted([say, say]);
+    assertEquals((await runFoodOne(onDoubted(text), deps(m, web))).kind, "reply");
+    return m.calls();
+  };
+  assertEquals(await answers("is it the right meal after a run?", "none"), 1);
+  assertEquals(await answers("is that too much for one evening?", "none"), 1);
+  // A doubt about the number still goes back once, whatever words it has.
+  assertEquals(await answers("420, no way", "questions"), 2);
+  // An answer that does not say it: the words decide, as before.
+  assertEquals(await answers("is it the right meal after a run?"), 2);
+});
+
+Deno.test("a number they give, written by the model as its own estimate, is theirs", async () => {
+  const edit = (their_number: string, over: Record<string, unknown> = {}) => [{ name: "edit_line", input: { line: "L1", their_number, takes_in: null, source: "estimate", per: "100g", kcal: 151, protein_g: 4, carb_g: 22, fat_g: 5, ...over } }];
+  const line = async (text: string, turn: Use[]) => logged(await runFoodOne(onDoubted(text), deps(scripted([turn, turn]))))[0];
+  const given = await line("no, that was 300 kcal", edit("gives"));
+  assertEquals([given.kcal, given.origin, given.source, given.confidence], [300, "user_typed", "manual", "high"]);
+  // With no unit, and with their protein beside it.
+  assertEquals((await line("it came to 300", edit("gives"))).origin, "user_typed");
+  const both = await line("the box says 300 kcal and 8.2 g protein", edit("gives"));
+  assertEquals([both.kcal, both.protein_g], [300, 8.2]);
+  // Questioned, or another number than theirs: still our guess.
+  assertEquals((await line("300 kcal? is it not less?", edit("questions"))).origin, "guess");
+  assertEquals((await line("no, that was 250 kcal", edit("gives"))).origin, "guess");
+  // "300 g" is a weight, and "150 per 100 g" is no total.
+  assertEquals((await line("it was 300 g", edit("gives"))).origin, "guess");
+  assertEquals((await line("it is 300 kcal per 100 g", edit("gives"))).origin, "guess");
+});
+
+Deno.test("a line that became the whole dish takes its parts off the card, in one call", async () => {
+  const card = [
+    cardItem({ food_name: "Pasta sheets", quantity: 100, serving_label: "g", grams: 100, kcal: 150, protein_g: 5, carb_g: 30, fat_g: 1 }),
+    cardItem({ food_name: "Mince sauce", quantity: 150, serving_label: "g", grams: 150, kcal: 200, protein_g: 14, carb_g: 8, fat_g: 12 }),
+    cardItem({ food_name: "Green salad", quantity: 1, serving_label: "bowl", grams: 80, kcal: 20, protein_g: 1, carb_g: 3, fat_g: 0.3 }),
+  ];
+  const dish = { their_number: "none", name: "Lasagne", said: "lasagne", source: "estimate", quantity: 1, unit: "piece", grams: 250, per: "100g", kcal: 135, protein_g: 8, carb_g: 14, fat_g: 5 };
+  const run = async (turn: Use[], text = "it was a lasagne") => {
+    const m = scripted([turn, turn]);
+    const out = await runFoodOne(withCard(card, { text }), deps(m));
+    return logged(out).map((l) => l.food_name);
+  };
+  assertEquals(await run([{ name: "edit_line", input: { line: "L2", takes_in: ["L1"], ...dish } }]), ["Lasagne", "Green salad"]);
+  assertEquals(await run([{ name: "edit_line", input: { line: "L2", takes_in: null, ...dish } }]), ["Pasta sheets", "Lasagne", "Green salad"]);
+  // The dish sent as a new line: the same, but not when they only add food.
+  const { their_number: _, ...fact } = dish;
+  const add = [{ name: "add_lines", input: { takes_in: ["L1", "L2"], lines: [est(fact)] } }];
+  assertEquals(await run(add), ["Green salad", "Lasagne"]);
+  assertEquals(await run(add, "it is more of a lasagne style thing, actually"), ["Green salad", "Lasagne"]);
+  assertEquals(await run(add, "also had a lasagne"), ["Pasta sheets", "Mince sauce", "Green salad", "Lasagne"]);
+  assertEquals(await run([{ name: "add_lines", input: { takes_in: null, lines: [est(fact)] } }]), ["Pasta sheets", "Mince sauce", "Green salad", "Lasagne"]);
+  // Its own id, an unknown one, or a line changed in the same turn: nothing is lost.
+  assertEquals(
+    await run([
+      { name: "edit_line", input: { line: "L2", takes_in: ["L2", "L9", "L1"], ...dish } },
+      { name: "edit_line", input: { line: "L1", their_number: "none", takes_in: null, quantity: 50, unit: "g" } },
+    ]),
+    ["Pasta sheets", "Lasagne", "Green salad"],
+  );
+});
+
+Deno.test("a lost food is asked about when the search came late, past the eighth food, in a run with no comma, and on an open card", async () => {
+  const known = (p: string) => Promise.resolve([row({ food_id: `f-${p}`, name: p })]);
+  const slow = (p: string) => new Promise<CandidateFood[]>((ok) => setTimeout(() => ok([row({ food_id: `f-${p}`, name: p })]), 25));
+  const line = (name: string) => est({ name, said: name });
+  const run = async (inp: FoodOneInput, lines: Use, searchText: FoodOneDeps["searchText"], wait = 0) => {
+    const m = scripted([[lines], [lines]]);
+    const callModel = async (b: Record<string, unknown>) => { await new Promise((ok) => setTimeout(ok, wait)); return m.callModel(b); };
+    return (await runFoodOne(inp, deps(m, { callModel, searchText, hintMs: 5 }))).stats;
+  };
+  // The hints missed the wait, and the answer came later than they did.
+  const late = await run(input({ text: "pancake, salmon, spinach" }), { name: "log_meal", input: { lines: [line("Pancake")] } }, slow, 60);
+  assertEquals([late.hints_late, late.warnings.length], [3, 1]);
+  assertStringIncludes(late.warnings[0], 'No line for "salmon", "spinach"');
+  const nine = ["apple", "bread", "cheese", "dates", "eggs", "figs", "grapes", "honey", "idli", "jam"];
+  const many = await run(input({ text: nine.join(", ") }), { name: "log_meal", input: { lines: nine.slice(0, 8).map(line) } }, known, 5);
+  assertStringIncludes(many.warnings[0], 'No line for "idli", "jam"');
+  const whole = await run(input({ text: nine.join(", ") }), { name: "log_meal", input: { lines: nine.map(line) } }, known, 5);
+  assertEquals([whole.calls, whole.warnings], [1, []]);
+  assertEquals(cutMessage("creamy tomato soup 3 tablespoons sour cream two corn fritters one glass of kefir"), ["creamy tomato soup", "sour cream", "corn fritters", "kefir"]);
+  // On a card: food they add is counted, a correction is not.
+  const more = await run(withCard([cardItem()], { text: "also had a banana, kiwi and guava" }), { name: "add_lines", input: { lines: [line("Banana"), line("Kiwi")] } }, known, 5);
+  assertStringIncludes(more.warnings[0], 'No line for "guava"');
+  const fix = await run(withCard([cardItem()], { text: "the roti was a paratha, with ghee" }), { name: "edit_line", input: { line: "L1", name: "Paratha with ghee", source: "estimate", per: "piece", piece_grams: 60, quantity: 2, unit: "piece", kcal: 180, protein_g: 4, carb_g: 26, fat_g: 7 } }, known, 5);
+  assertEquals([fix.calls, fix.warnings], [1, []]);
+});
+
+Deno.test("the catalog hints get the time that their own foods take anyway", async () => {
+  const after = <T>(ms: number, v: T) => new Promise<T>((ok) => setTimeout(() => ok(v), ms));
+  const ctx = await buildContext(input({ text: "guava" }), deps(scripted([]), { ownFoods: () => after(40, []), searchText: () => after(20, [row()]) }), 5, 200);
+  assertEquals([ctx.hintRows, ctx.hintsLate], [1, 0]);
+});
+
+Deno.test("an edit that changes nothing is not told as a change: the model sees that first", async () => {
+  const same = [{ name: "edit_line", input: { line: "L1", their_number: "questions", takes_in: null, quantity: 2, unit: "roti", say: "The card now uses your own entry." } }];
+  const m = scripted([same, [{ name: "reply", input: { their_number: "questions", text: "It stays at 240: two roti of 120 each." } }]]);
+  const out = await runFoodOne(withCard([cardItem()], { text: "check the roti" }), deps(m));
+  assertStringIncludes(JSON.stringify(m.bodies[1].messages), "Nothing on it changed, so do not say that it did");
+  assertEquals(logged(out)[0].kcal, 240);
+  if (out.kind === "log") assertEquals(out.result.parsed?.drona_line, "It stays at 240: two roti of 120 each.");
+  // A real change, and an edit with no words, stay one call.
+  const real = scripted([[{ name: "edit_line", input: { line: "L1", their_number: "none", takes_in: null, quantity: 3, unit: "roti", say: "Three now." } }]]);
+  assertEquals(logged(await runFoodOne(withCard([cardItem()]), deps(real)))[0].kcal, 360);
+  const quiet = scripted([[{ name: "edit_line", input: { line: "L1", their_number: "none", takes_in: null, quantity: 2, unit: "roti" } }]]);
+  await runFoodOne(withCard([cardItem()]), deps(quiet));
+  assertEquals([real.calls(), quiet.calls()], [1, 1]);
+});
+
+Deno.test("a number from food tables is not called a label, a brand's is", async () => {
+  const label = (brand: string | null): LabelFound => ({ name: "Lentil soup", brand, base_unit: "g", per_100: { kcal: 60, protein_g: 4, carb_g: 9, fat_g: 1, fiber_g: null }, serving: null, piece: null, verified: true });
+  const seen = async (found: string | null, asked: string | null) => {
+    const m = scripted([
+      [{ name: "lookup_food", input: { name: "lentil soup", brand: asked, web: true } }],
+      [{ name: "log_meal", input: { lines: [est({ name: "Lentil soup", source: "label", ref: "W1", quantity: 200, grams: 200 })] } }],
+    ]);
+    assertEquals(logged(await runFoodOne(input({ text: "200 g lentil soup, check online" }), deps(m, { findLabel: () => Promise.resolve(label(found)) })))[0].kcal, 120);
+    return JSON.stringify(m.bodies[1].messages);
+  };
+  assertStringIncludes(await seen(null, null), "never call it a label to them");
+  assertFalse((await seen("Soupco", null)).includes("web_average"));
+  assertFalse((await seen(null, "Soupco")).includes("web_average"));
+});
+
+Deno.test("lines sent as broken JSON text are read in the same call", async () => {
+  const good = JSON.stringify([est({ note: "ripe" })]);
+  for (const text of [good.replace(/\}\]$/, ',"}]'), good.replace(/\}\]$/, ",}]"), good.replace('"ref":null', '"ref":None')]) {
+    assert((() => { try { JSON.parse(text); return false; } catch { return true; } })(), text);
+    const m = scripted([[{ name: "log_meal", input: { lines: text } }]]);
+    assertEquals(logged(await runFoodOne(input(), deps(m)))[0].kcal, 204);
+  }
+});
+
+Deno.test("a serving read ten times too big goes back once, a big portion does not", async () => {
+  const bar = row({ food_id: "f-b", name: "Nut bar", kcal: 500, protein_g: 10, carb_g: 50, fat_g: 28.9, servings: [{ label: "1 serving (27.6 g)", grams: 27.6, is_default: true }] });
+  const run = async (grams: number) => {
+    const turn = [{ name: "log_meal", input: { lines: [est({ name: "Nut bar", quantity: 0.5, unit: "serving", grams, source: "catalog", ref: "C1", kcal: null })] } }];
+    return (await runFoodOne(input({ text: "half a nut bar" }), deps(scripted([turn, turn]), { searchText: () => Promise.resolve([bar]) }))).stats.warnings;
+  };
+  assertStringIncludes((await run(138))[0], "1 serving (27.6 g) = 27.6 g. Was the decimal point lost?");
+  assertEquals(await run(60), []);
+});
+
+Deno.test("the texts for what only the model can judge: parts of a dish, a description, small pieces, the usual amount", () => {
+  assertStringIncludes(FOOD_ONE_SYSTEM, "A food they are only thinking of");
+  assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "slices of it, not whole fruits");
+  assertStringIncludes(FOOD_ONE_SYSTEM, "A food that is part of that dish is no line of its own");
+  assertStringIncludes(FOOD_ONE_SYSTEM, "Words that only describe a food");
+  assertStringIncludes(JSON.stringify(LOG_MEAL_ONE_TOOL), "Small things are light");
+  assertMatch(ownFoodLine("O1", { ...own("Roti").recall, unit: { label: "roti", grams: 40 }, usual: { quantity: 2, unit: "roti", grams: 80 } } as OwnFood["recall"]), /1 roti = 40 g; only if they give no amount: 2 roti = 80 g/);
 });

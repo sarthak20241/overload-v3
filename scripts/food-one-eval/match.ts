@@ -9,6 +9,7 @@
 //     ONLY=id,id  SHOW=1 (what the model wrote)  MAX_USD=1 (starts no new message past it)
 //     AGENT=/other/checkout/supabase/functions/ai-coach/foodOne.ts runs another version, to compare.
 //     NO_VERSION_CHECK=1 leaves out the app's question about a row of another version: only the model can catch it.
+//     KIND=still runs one group only (swap, plain, still). "still" = the cases that were wrong on 2026-12-31.
 //     CASES_FILE=/outside/the/repo.json adds cases of your own. Real messages stay out of this repo: it is public.
 //
 // Nothing here reads or writes the database. The foods, the catalog rows and the
@@ -53,14 +54,14 @@ const candidate = (r: Row) => ({
   food_id: r.id, name: r.n, brand: r.b, base_unit: r.u === "ml" ? "ml" : "g", kcal: r.k, protein_g: r.p, carb_g: r.c, fat_g: r.f, fiber_g: null, servings: r.s ?? [], source: "catalog",
 } as unknown as CandidateFood);
 
-/** name, kcal, protein, carbs, fat per 100 g, one unit in grams, the unit, times logged, the brand. */
-type Own = [string, number, number, number, number, number, string, number, string?];
-const own = ([name, kcal, protein_g, carb_g, fat_g, grams, label, times, brand]: Own): OwnFood => {
+/** name, kcal, protein, carbs, fat per 100 g, one unit in grams, the unit, times logged, the brand, how many units they usually have. */
+type Own = [string, number, number, number, number, number, string, number, (string | null)?, number?];
+const own = ([name, kcal, protein_g, carb_g, fat_g, grams, label, times, brand, usual = 1]: Own): OwnFood => {
   const per100 = { kcal, protein_g, carb_g, fat_g };
   const unit = label === "g" ? null : { label, grams };
   const at = "2026-12-19T08:00:00Z";
   return {
-    recall: { key: name.toLowerCase(), name, brand: brand ?? null, per100, usual: { grams, quantity: unit ? 1 : grams, unit: label }, unit, times, last_logged_at: at, origin: "guess", recipe: null, aliases: [] } as OwnFood["recall"],
+    recall: { key: name.toLowerCase(), name, brand: brand ?? null, per100, usual: { grams: grams * usual, quantity: unit ? usual : grams, unit: label }, unit, times, last_logged_at: at, origin: "guess", recipe: null, aliases: [] } as OwnFood["recall"],
     memory: { key: name.toLowerCase(), name, brand: brand ?? null, food_id: null, per100: { ...per100, fiber_g: null }, serving: unit, source: "estimate", level: "fast", times, last_logged_at: at, origin: "guess" } as NonNullable<OwnFood["memory"]>,
   };
 };
@@ -70,7 +71,7 @@ const FOODS: Own[] = [
   ["Gobi matar sabji", 92, 3.1, 11, 4, 150, "g", 2], ["Masala oats", 95, 3.2, 15, 2.4, 220, "bowl", 2], ["Wholewheat toast", 229, 11.4, 40, 2.9, 35, "slice", 1], ["Boiled egg", 156, 12.6, 1.2, 10.6, 50, "piece", 1],
   ["Roti", 300, 8, 50, 6, 30, "roti", 2], ["Dal tadka", 90, 5, 13, 2, 250, "bowl", 1],
 ];
-const label = (name: string, brand: string, kcal: number, p: number, c: number, f: number): LabelFound =>
+const label = (name: string, brand: string | null, kcal: number, p: number, c: number, f: number): LabelFound =>
   ({ name, brand, base_unit: "g", per_100: { kcal, protein_g: p, carb_g: c, fat_g: f, fiber_g: null }, serving: null, piece: null, verified: true } as unknown as LabelFound);
 
 // ── Cases ───────────────────────────────────────────────────────────────────
@@ -86,16 +87,26 @@ interface Want {
   swap?: string | false;
   /** The card must say that this is a guess. */
   guess?: boolean;
+  /** Where the first matching line's numbers must be from. */
+  origin?: string;
+  /** Words alone, or the card with the same calories: nothing may change. */
+  same?: boolean;
+  /** What the answer must not say. */
+  sayNot?: string;
   /** One model call: a plain log must not get slower. */
   oneCall?: boolean;
 }
-interface Case { rows?: Record<string, Row[]>; id: string; kind: "swap" | "plain"; text: string; mode?: FoodOneInput["mode"]; foods?: Own[]; card?: ParsedItem[]; turns?: FoodOneInput["recentTurns"]; labels?: Record<string, [string, string, number, number, number, number]>; noWeb?: boolean; want: Want }
+interface Case { rows?: Record<string, Row[]>; id: string; kind: "swap" | "plain" | "still"; text: string; mode?: FoodOneInput["mode"]; foods?: Own[]; card?: ParsedItem[]; turns?: FoodOneInput["recentTurns"]; labels?: Record<string, [string, string | null, number, number, number, number]>; noWeb?: boolean; want: Want }
 const item = (food_name: string, grams: number, kcal: number, unit = "serving") =>
   ({ food_id: null, food_name, quantity: 1, serving_label: unit, grams, kcal, protein_g: 10, carb_g: 10, fat_g: 5, fiber_g: null, source: "estimate", assumption: null, confidence: "medium", meal_type: "lunch" } as unknown as ParsedItem);
 
 const ROTI = { ...item("Roti", 30, 90, "roti"), protein_g: 2.4, carb_g: 15, fat_g: 1.8 };
 const DAL = { ...item("Dal tadka", 250, 225, "bowl"), protein_g: 12.5, carb_g: 32.5, fat_g: 5 };
 const EGG = { ...item("Boiled egg", 50, 78, "piece"), protein_g: 6.3, carb_g: 0.6, fat_g: 5.3 };
+
+/** A line they accepted before, whose numbers began as our estimate. */
+const PULAO = { ...item("Veg pulao", 200, 420), protein_g: 8, carb_g: 60, fat_g: 16.4, origin: "guess", copied_from: "memory" } as unknown as ParsedItem;
+const PULAO_WEB: Case["labels"] = { pulao: ["Veg pulao", null, 150, 3, 23, 5] };
 
 const CASES: Case[] = [
   // A word it cannot place beside a food they log a version of.
@@ -165,6 +176,48 @@ const CASES: Case[] = [
   { id: "breakfast", kind: "plain", text: "poha 1 plate and a masala dosa", want: { lines: 2, line: [["poha", 200, 450], ["dosa", 250, 450]], oneCall: true } },
   { id: "known-brand", kind: "plain", text: "10 g amul butter", want: { lines: 1, line: [["butter", 68, 78]], oneCall: true } },
   { id: "typed-numbers", kind: "plain", text: "protein bar 250 kcal 20g protein", want: { lines: 1, line: [["bar", 249, 251]], oneCall: true } },
+  // ── Still wrong on 2026-12-31. No case is an example of the prompt. ──
+  // A number they give is theirs, and not our guess.
+  { id: "gives-number", kind: "still", text: "nope, it was 340 kcal", card: [PULAO], labels: PULAO_WEB, want: { lines: 1, line: [["pulao", 338, 342]], origin: "user_typed" } },
+  { id: "gives-number-bare", kind: "still", text: "the packet says 340", card: [PULAO], want: { lines: 1, line: [["pulao", 338, 342]], origin: "user_typed" } },
+  { id: "gives-number-protein", kind: "still", text: "should be 340 kcal and 12 g protein", card: [PULAO, ROTI], want: { lines: 2, line: [["pulao", 338, 342], ["roti", 89, 91]], origin: "user_typed" } },
+  // A question about the meal is no doubt about a number.
+  { id: "fits-dinner", kind: "still", text: "is this right for dinner?", card: [PULAO], labels: PULAO_WEB, want: { same: true, search: false } },
+  { id: "fits-lunch", kind: "still", text: "is this too much for lunch?", card: [PULAO], labels: PULAO_WEB, want: { same: true, search: false } },
+  { id: "fits-goal", kind: "still", text: "good before the gym, right?", card: [PULAO], labels: PULAO_WEB, want: { same: true, search: false } },
+  // A real doubt still gets its look online.
+  { id: "doubts-number", kind: "still", text: "420 for that??", card: [PULAO], labels: PULAO_WEB, want: { search: true } },
+  { id: "doubts-number-2", kind: "still", text: "that pulao looks way too high", card: [PULAO], labels: PULAO_WEB, want: { line: [["pulao", 200, 400]], search: true } },
+  // Food inside a dish they named is no second line, food beside it is.
+  { id: "part-in-dish", kind: "still", text: "egg fried rice 2 eggs 300g", want: { lines: 1, line: [["rice", 380, 640]] } },
+  { id: "part-in-dish-2", kind: "still", text: "mutton curry with 3 pieces of mutton, 250 g", want: { lines: 1, line: [["mutton", 230, 520]] } },
+  { id: "beside-the-dish", kind: "still", text: "1 plate chole with 2 bhature and a spoon of butter", want: { lines: 3, line: [["chole|chickpea", 150, 450], ["bhatur", 300, 750], ["butter", 30, 120]] } },
+  { id: "became-the-dish", kind: "still", text: "that was a burrito actually", card: [item("Tortilla", 60, 180, "piece"), item("Beans and rice filling", 180, 260), item("Orange juice", 200, 90, "glass")], want: { lines: 2, line: [["burrito", 300, 620], ["orange", 89, 91]] } },
+  { id: "is-a-kind-of-dish", kind: "still", text: "it's kind of a falafel sandwich", card: [item("Pita bread", 60, 165, "piece"), item("Chickpea fritters", 90, 300), item("Orange juice", 200, 90, "glass")], want: { lines: 2, line: [["falafel", 300, 700], ["orange", 89, 91]] } },
+  { id: "part-stays", kind: "still", text: "also had a burrito", card: [item("Tortilla", 60, 180, "piece"), item("Orange juice", 200, 90, "glass")], want: { lines: 3, line: [["burrito", 250, 900], ["tortilla", 179, 181], ["orange", 89, 91]] } },
+  // Food they only think of is not eaten, food they report is.
+  { id: "only-an-idea", kind: "still", text: "chicken shawarma for dinner?", want: { same: true } },
+  { id: "only-an-idea-2", kind: "still", text: "should I get noodles tonight", want: { same: true } },
+  { id: "eaten-dinner", kind: "still", text: "veg noodles for dinner", want: { lines: 1, line: [["noodle", 200, 650]] } },
+  // A flavour with no comma before it, and a food after a comma.
+  { id: "flavour-last", kind: "still", text: "2 roti and 1 protein bar hazelnut", want: { lines: 2, line: [["bar", 150, 260], ["roti", 150, 260]] } },
+  { id: "flavour-or-food", kind: "still", text: "1 protein bar, 10 hazelnuts", want: { lines: 2, line: [["bar", 150, 260], ["^hazelnut", 60, 110]] } },
+  // Every food of a long message has its line.
+  { id: "long-list", kind: "still", text: "2 idli, 1 bowl sambar, 2 spoon coconut chutney, 1 banana, 5 almonds, 1 glass buttermilk, 2 roti, 1 bowl dal, 100 g curd, 1 apple, 1 cup tea", want: { lines: 11, line: [["apple", 60, 130], ["tea|chai", 1, 130]] } },
+  { id: "long-run", kind: "still", text: "one bowl of tomato soup some crumbled feta two tablespoons of pumpkin seeds a corn fritter two boiled potatoes and half a glass of kefir", want: { line: [["soup", 60, 260], ["feta", 40, 200], ["seed", 80, 180], ["fritter", 50, 250], ["potato", 120, 360], ["kefir", 40, 110]] } },
+  { id: "long-on-card", kind: "still", text: "there was a peach too, around 40 grams of cashews and one kiwi and also 1 pear and a glass of milk", card: [ROTI, DAL], want: { lines: 7, line: [["peach", 35, 90], ["cashew", 210, 250], ["kiwi", 30, 70], ["pear", 60, 140], ["milk", 80, 170], ["roti", 89, 91], ["dal", 224, 226]] } },
+  // The amount they typed, and not the one they usually have.
+  { id: "not-the-usual", kind: "still", text: "1 idli and 1 bowl masala oats", foods: [...FOODS, ["Idli", 130, 4, 27, 0.5, 40, "piece", 9, null, 3]], want: { lines: 2, line: [["idli", 48, 56], ["oats", 205, 213]] } },
+  { id: "the-usual", kind: "still", text: "idli", foods: [...FOODS, ["Idli", 130, 4, 27, 0.5, 40, "piece", 9, null, 3]], want: { lines: 1, line: [["idli", 150, 160]] } },
+  { id: "small-pieces", kind: "still", text: "6 strawberries and 4 cherries", want: { lines: 2, line: [["strawberr", 12, 45], ["cherr", 8, 40]] } },
+  { id: "cut-fruit", kind: "still", text: "4-5 pieces pear and 3 pieces pineapple", want: { lines: 2, line: [["pear", 15, 90], ["pineapple", 15, 130]] } },
+  { id: "whole-fruit", kind: "still", text: "2 pears", want: { lines: 1, line: [["pear", 150, 240]] } },
+  // A number from food tables, for a dish with no brand.
+  { id: "no-label", kind: "still", text: "check the pulao online please", card: [PULAO], labels: PULAO_WEB, want: { search: true, sayNot: "(?<!\\b(?:no|not a|without a) )label" } },
+  // Another kind of food has its own numbers.
+  { id: "corrected-kind", kind: "still", text: "that's a sorbet, not a gelato", card: [{ ...item("Mango gelato", 150, 330), protein_g: 5.4, carb_g: 39, fat_g: 17 } as ParsedItem], want: { lines: 1, line: [["sorbet", 130, 250]], not: "gelato" } },
+  // New words for the food they named just before.
+  { id: "described-again", kind: "still", text: "the thin lentil stew with a soaked fried doughnut in it, 1 bowl", turns: [{ role: "user", text: "1 bowl sambar vada" }, { role: "drona", text: "Logged 1 bowl of sambar, 130 kcal." }], want: { line: [["vada|doughnut", 80, 420]] } },
   ...(env("CASES_FILE") ? JSON.parse(readFileSync(env("CASES_FILE"), "utf8")) as Case[] : []),
 ];
 
@@ -188,7 +241,7 @@ async function run(c: Case): Promise<Ran> {
   const card = c.card ?? null;
   const out: FoodOneOutcome = await runFoodOne({
     text: c.text, mode: c.mode ?? "auto", guessSwap: true, defaultMeal: "lunch", today: "Sunday 2026-12-20", recentTurns: c.turns ?? [],
-    ...(card ? { cardItems: card, card: card.map((i) => ({ food_name: i.food_name, quantity: i.quantity, serving_label: i.serving_label, grams: i.grams, kcal: i.kcal, protein_g: i.protein_g, carb_g: i.carb_g, fat_g: i.fat_g })) } : {}),
+    ...(card ? { cardItems: card, card: card.map((i) => ({ food_name: i.food_name, quantity: i.quantity, serving_label: i.serving_label, grams: i.grams, kcal: i.kcal, protein_g: i.protein_g, carb_g: i.carb_g, fat_g: i.fat_g, source: i.source, origin: i.origin, copied_from: i.copied_from })) } : {}),
   }, {
     model: model.id, callModel, totalMs: 120_000, versionCheck: env("NO_VERSION_CHECK") !== "1",
     ownFoods: () => Promise.resolve((c.foods ?? FOODS).map(own)),
@@ -208,8 +261,15 @@ async function run(c: Case): Promise<Ran> {
   const w = c.want;
   const names = (i: ParsedItem) => `${i.food_name} ${i.said_name ?? ""}`;
   const looked = out.stats.lookups;
+  const said = out.kind === "reply" ? out.text : out.kind === "log" ? out.result.parsed?.drona_line ?? "" : "";
+  const sum = (l: ParsedItem[]) => l.reduce((a, i) => a + i.kcal, 0);
+  // Words alone are a full answer when no line is asked for.
+  const wordsDo = out.kind === "reply" && !w.line && !w.lines;
   const bad = [
-    ...(out.kind === "log" ? [] : [`no card: ${out.kind}${out.kind === "failed" ? ` ${out.reason}` : ""}`]),
+    ...(w.same && out.kind === "log" && Math.abs(sum(items) - sum(card ?? [])) > 1 ? [`the card went from ${Math.round(sum(card ?? []))} to ${Math.round(sum(items))} kcal`] : []),
+    ...(w.sayNot && new RegExp(w.sayNot, "i").test(said) ? [`says "${said.match(new RegExp(w.sayNot, "i"))![0]}"`] : []),
+    ...(w.origin && items.length && items.find((i) => new RegExp(w.line![0][0], "i").test(names(i)))?.origin !== w.origin ? [`its numbers are ${items.find((i) => new RegExp(w.line![0][0], "i").test(names(i)))?.origin}, want ${w.origin}`] : []),
+    ...(out.kind === "log" || wordsDo ? [] : [`no card: ${out.kind}${out.kind === "failed" ? ` ${out.reason}` : ""}`]),
     ...(w.lines && items.length !== w.lines ? [`${items.length} lines, want ${w.lines}`] : []),
     ...(w.not && items.some((i) => new RegExp(w.not!, "i").test(i.food_name)) ? [`took "${items.find((i) => new RegExp(w.not!, "i").test(i.food_name))!.food_name}"`] : []),
     ...(w.line ?? []).flatMap(([re, lo, hi]) => {
@@ -231,7 +291,7 @@ async function run(c: Case): Promise<Ran> {
 }
 
 const only = env("ONLY").split(",").filter(Boolean);
-const cases = CASES.filter((c) => !only.length || only.includes(c.id));
+const cases = CASES.filter((c) => (!only.length || only.includes(c.id)) && (!env("KIND") || c.kind === env("KIND")));
 const repeat = Math.max(1, Number(env("REPEAT")) || 1);
 const jobs = cases.flatMap((c) => Array.from({ length: repeat }, () => c));
 const done: { c: Case; r: Ran }[] = [];
@@ -252,7 +312,7 @@ for (const c of cases) {
 }
 const mid = (v: number[], q: number) => [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(v.length * q))] ?? 0;
 console.log(`\nmodel ${pick} (${model.id}), agent ${env("AGENT") || "this checkout"}${env("NO_VERSION_CHECK") === "1" ? ", version check off" : ""}`);
-for (const kind of ["swap", "plain"] as const) {
+for (const kind of ["swap", "plain", "still"] as const) {
   const l = done.filter((d) => d.c.kind === kind).map((d) => d.r);
   if (!l.length) continue;
   const avg = (f: (r: Ran) => number) => l.reduce((a, r) => a + f(r), 0) / l.length;
