@@ -821,14 +821,18 @@
   "style": "dark"
  },
  "2fc146eb-9697-49d3-8de1-7c110927851b": {
-  "end": 20.0,
-  "env": {
-   "CY": "0.6"
-  },
   "name": "Dead Bug",
-  "src": "rawC/c044.mp4",
-  "start": 14.5,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-r-dead-bug2_x.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "165",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "6"
+  }
  },
  "303471ca-57e2-463a-aad8-a10f639f4869": {
   "name": "Push-up",
@@ -4804,11 +4808,15 @@
  },
  "f52a56ac-224b-4f96-87c3-0ab0fd856834": {
   "name": "Alternate Leg Diagonal Bound",
-  "src": "gen/diagonal-bound.mp4",
   "style": "gen",
-  "env": {
-   "XF": "0.3"
-  }
+  "src": "gen/pairs/p-bound-alt_none.mp4",
+  "side": "L",
+  "live": [
+   "52",
+   "104",
+   "cycle",
+   "2.1667"
+  ]
  },
  "da20789e-7460-4cbd-be3e-3cc520018ea9": {
   "name": "JM Press",
@@ -4889,12 +4897,15 @@
  },
  "591dc67c-64d0-4143-b7fe-f3eeb4577080": {
   "name": "Cable Incline Triceps Extension",
-  "src": "gen/cable-incline-ext.mp4",
   "style": "gen",
-  "env": {
-   "WIDE": "1",
-   "XF": "0.3"
-  }
+  "src": "gen/pairs/p-none_tri-even.mp4",
+  "side": "R",
+  "live": [
+   "0",
+   "45",
+   "pingpong",
+   "3.8333"
+  ]
  },
  "9dbfeaec-b2e1-4c71-b209-cbfdb6f2e46e": {
   "name": "Swimming",
@@ -4984,11 +4995,16 @@
  },
  "c1ca46b8-fd2e-47e3-bded-a6e69b066efe": {
   "name": "Band Skull Crusher",
-  "src": "gen/band-skull.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-alt-cable-press_r-band-skull.mp4",
+  "side": "R",
   "env": {
-   "WIDE": "1",
-   "XF": "0.6"
+   "T0": "8",
+   "T1": "48",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
   }
  },
  "dec94507-07f8-46bc-8c90-16b839753e90": {
@@ -5009,10 +5025,16 @@
  },
  "25031c85-3479-4fca-aea4-a3ee2f2354fa": {
   "name": "Alternating Cable Shoulder Press",
-  "src": "gen/alt-cable-press.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-alt-cable-press_r-band-skull.mp4",
+  "side": "L",
   "env": {
-   "XF": "0.3"
+   "T0": "4",
+   "T1": "236",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "6"
   }
  },
  "b85937f8-2721-4012-bd6c-2e81fa2fd30d": {
@@ -7587,14 +7609,14 @@
  "634dc46f-7307-4527-8da5-cf8ad5938230": {
   "name": "Alternating Renegade Row",
   "style": "gen",
-  "src": "gen/pairs/p-kb-renegade-row_pallof-rotation.mp4",
+  "src": "gen/pairs/p-renegade-alt_none.mp4",
   "side": "L",
-  "env": {
-   "T0": "112",
-   "T1": "162",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "live": [
+   "128",
+   "256",
+   "cycle",
+   "5.3333"
+  ]
  },
  "e12cf46d-2849-4854-bdfb-abd607818384": {
   "name": "Pallof Press With Rotation",
@@ -7683,14 +7705,14 @@
  "84af0b0e-184b-46a0-9eef-39312a7fe33b": {
   "name": "Bear Crawl Sled Drags",
   "style": "gen",
-  "src": "gen/pairs/p-cable-twist_bear-sled.mp4",
-  "side": "R",
-  "env": {
-   "T0": "12",
-   "T1": "56",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "src": "gen/pairs/p-r-sled_r-sled.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "59",
+   "cycle",
+   "2.208"
+  ]
  },
  "b5caf9d2-26fb-4ec6-b6d0-45a1814c7f70": {
   "name": "Isometric Chest Squeezes",
