@@ -50,7 +50,7 @@ Deno.test('German: a plain yes builds, a yes with more in it does not, and the o
 Deno.test('every other language: a plain yes builds, more than a yes does not, and only the offer to build is seen', () => {
   const say = {
     es: { yes: ['Sí', 'si', 'Sí, créalo', '¡Dale!', 'Hazlo'], no: ['No', 'Sí, pero con 4 días', 'Exacto'],
-      offer: ['¿Creo el plan?', '¿Te lo creo ya?', '¿Quieres que cree el plan?', '¿Empiezo a crear el plan?'], other: ['¿Quieres que añada más piernas?', '¿Cuántos días puedes entrenar?'] },
+      offer: ['¿Creo el plan?', '¿Te lo creo ya?', '¿Quieres que cree el plan?', '¿Empiezo a crear el plan?'], other: ['¿Quieres que añada más piernas?', '¿Cuántos días puedes entrenar?', 'No lo creo, ¿cambiamos los días?', 'No te lo creo, ¿seguro?'] },
     fr: { yes: ['Oui', 'oui, crée-le', 'Vas-y !', 'C’est parti', 'ça marche'], no: ['Non', 'Oui mais 4 jours', 'Exact'],
       offer: ['Je crée le plan ?', 'Je te crée ce plan\u00a0?', 'Tu veux que je le crée ?', 'Ça te va, je le crée ?'], other: ['Tu veux que je change les jours ?', 'Combien de jours par semaine ?'] },
     it: { yes: ['Sì', 'si, crealo', 'Va bene', 'Procedi!'], no: ['No', 'Sì, ma con 4 giorni', 'Esatto'],

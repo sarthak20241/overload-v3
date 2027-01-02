@@ -35,7 +35,8 @@ const OTHER: Partial<Record<Lang, { yes: RegExp; offer: RegExp }>> = {
   },
   es: {
     yes: /^(si|sip|dale|vale|claro|venga|vamos|adelante|perfecto|genial|de una|si,? (por favor|claro|dale|adelante)|(si,? )?(hazlo|crealo|crea el plan))$/,
-    offer: /(^|[^a-z])(te )?(lo creo|creo (el|este|tu) (plan|programa))\b|\bquieres que (te )?(lo cree|cree (el|este|tu) (plan|programa))\b|\bempiezo a crear(lo| (el|este|tu) (plan|programa))\b/,
+    // "Lo creo" is also "I believe it": "No lo creo, ¿cambiamos los días?" offers nothing.
+    offer: /^(?!.*\bno (te )?lo creo\b).*((^|[^a-z])(te )?(lo creo|creo (el|este|tu) (plan|programa))\b|\bquieres que (te )?(lo cree|cree (el|este|tu) (plan|programa))\b|\bempiezo a crear(lo| (el|este|tu) (plan|programa))\b)/,
   },
   fr: {
     yes: /^(oui|ouais|d'accord|vas[- ]y|allez|c'est parti|ca marche|ca me va|parfait|nickel|carrement|bien sur|oui,? (stp|s'il te plait|vas[- ]y|parfait)|(oui,? )?(fais|cree|lance)[- ]le|(oui,? )?cree le plan)$/,
