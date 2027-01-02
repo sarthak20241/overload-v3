@@ -427,9 +427,9 @@ export default function FoodSearchScreen() {
             {(item.items.length === 1 ? tr('{n} item', { n: item.items.length }) : tr('{n} items', { n: item.items.length }))}
           </Text>
           <View style={s.rowMacros}>
-            <Text style={[s.macro, { color: C.macro.protein }]}>{round(item.protein_g)}<Text style={s.macroU}> P</Text></Text>
-            <Text style={[s.macro, { color: C.macro.carbs }]}>{round(item.carb_g)}<Text style={s.macroU}> C</Text></Text>
-            <Text style={[s.macro, { color: C.macro.fat }]}>{round(item.fat_g)}<Text style={s.macroU}> F</Text></Text>
+            <Text style={[s.macro, { color: C.macro.protein }]}>{round(item.protein_g)}<Text style={s.macroU}> {tr('P||protein')}</Text></Text>
+            <Text style={[s.macro, { color: C.macro.carbs }]}>{round(item.carb_g)}<Text style={s.macroU}> {tr('C||carbs')}</Text></Text>
+            <Text style={[s.macro, { color: C.macro.fat }]}>{round(item.fat_g)}<Text style={s.macroU}> {tr('F||fat')}</Text></Text>
           </View>
         </Pressable>
         <Pressable
@@ -480,9 +480,9 @@ export default function FoodSearchScreen() {
             </View>
           )}
           <View style={s.rowMacros}>
-            <Text style={[s.macro, { color: C.macro.protein }]}>{round(item.protein_g * f)}<Text style={s.macroU}> P</Text></Text>
-            <Text style={[s.macro, { color: C.macro.carbs }]}>{round(item.carb_g * f)}<Text style={s.macroU}> C</Text></Text>
-            <Text style={[s.macro, { color: C.macro.fat }]}>{round(item.fat_g * f)}<Text style={s.macroU}> F</Text></Text>
+            <Text style={[s.macro, { color: C.macro.protein }]}>{round(item.protein_g * f)}<Text style={s.macroU}> {tr('P||protein')}</Text></Text>
+            <Text style={[s.macro, { color: C.macro.carbs }]}>{round(item.carb_g * f)}<Text style={s.macroU}> {tr('C||carbs')}</Text></Text>
+            <Text style={[s.macro, { color: C.macro.fat }]}>{round(item.fat_g * f)}<Text style={s.macroU}> {tr('F||fat')}</Text></Text>
           </View>
         </View>
         <Pressable

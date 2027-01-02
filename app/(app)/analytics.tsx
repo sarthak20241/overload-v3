@@ -73,7 +73,7 @@ import {
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { loadProfileRow } from '@/lib/profileReads';
-import { dec, languageField, locale, tr } from '@/lib/i18n';
+import { dec, languageField, locale, tr, weekLetters } from '@/lib/i18n';
 
 const ROUTINE_COLORS = Colors.routineColors;
 
@@ -1319,7 +1319,7 @@ function get7DayDuration(workouts: WorkoutRaw[]): { data: number[]; labels: stri
       .filter((w) => new Date(w.started_at).toDateString() === ds)
       .reduce((s, w) => s + (w.duration_seconds || 0), 0) / 60;
     data.push(Math.round(minutes));
-    labels.push(['S', 'M', 'T', 'W', 'T', 'F', 'S'][d.getDay()]);
+    labels.push(weekLetters()[d.getDay()]);
   }
   return { data, labels };
 }

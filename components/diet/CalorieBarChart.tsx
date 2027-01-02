@@ -16,7 +16,7 @@ import Svg, { G, Rect, Path } from 'react-native-svg';
 import { FontWeight } from '@/constants/theme';
 import { ChartTouch } from '@/components/ui/ChartParts';
 import { labelEvery, type CalorieBar } from '@/lib/calorieBars';
-import { locale, tr } from '@/lib/i18n';
+import { locale, shortDate, tr } from '@/lib/i18n';
 
 const LABEL_H = 20;
 const LABEL_W = 28;
@@ -96,7 +96,7 @@ export function CalorieBarChart({ bars, weekly, width, height, colors, label, ac
   };
   const labelOf = (b: CalorieBar, i: number) => {
     const d = dateOf(b.dayIso);
-    if (weekly) return i === picked ? `${MONTH[d.getMonth()]} ${d.getDate()}` : MONTH[d.getMonth()];
+    if (weekly) return i === picked ? shortDate(MONTH[d.getMonth()], d.getDate()) : MONTH[d.getMonth()];
     return bars.length <= 7 ? WEEKDAY[d.getDay()] : String(d.getDate());
   };
 

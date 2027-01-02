@@ -2845,9 +2845,9 @@ export default function NutritionScreen() {
                   </Text>
                 </Pressable>
               )}
-              <MacroBar label="P" name={tr('Protein')} value={eaten.protein} target={targets.protein} color={C.foreground} delayMs={0} valueMinWidth={52} />
-              <MacroBar label="C" name={tr('Carbs')} value={eaten.carb} target={targets.carb} color={C.foreground} delayMs={70} valueMinWidth={52} />
-              <MacroBar label="F" name={tr('Fat')} value={eaten.fat} target={targets.fat} color={C.foreground} delayMs={140} valueMinWidth={52} />
+              <MacroBar label={tr('P||protein')} name={tr('Protein')} value={eaten.protein} target={targets.protein} color={C.foreground} delayMs={0} valueMinWidth={52} />
+              <MacroBar label={tr('C||carbs')} name={tr('Carbs')} value={eaten.carb} target={targets.carb} color={C.foreground} delayMs={70} valueMinWidth={52} />
+              <MacroBar label={tr('F||fat')} name={tr('Fat')} value={eaten.fat} target={targets.fat} color={C.foreground} delayMs={140} valueMinWidth={52} />
             </View>
           </View>
           )}
@@ -2905,7 +2905,7 @@ export default function NutritionScreen() {
                 <Text style={s.sectionLabel}>{m.label}</Text>
                 <View style={{ flex: 1 }} />
                 {entries.length > 0 && (
-                  <Text style={s.sectionSub}>{formatMacroGrams(sub.protein)}g P · {round(sub.kcal)}</Text>
+                  <Text style={s.sectionSub}>{formatMacroGrams(sub.protein)}g {tr('P||protein')} · {round(sub.kcal)}</Text>
                 )}
                 {canCopy && (
                   <Pressable
@@ -2973,9 +2973,9 @@ export default function NutritionScreen() {
                         </Text>
                         <View style={s.macros}>
                           <Text style={[s.macroNum, { color: C.foreground }]}>{tr('{kcal} cal', { kcal: round(e.kcal) })}</Text>
-                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.protein_g)}g P</Text>
-                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.carb_g)}g C</Text>
-                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.fat_g)}g F</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.protein_g)}g {tr('P||protein')}</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.carb_g)}g {tr('C||carbs')}</Text>
+                          <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.fat_g)}g {tr('F||fat')}</Text>
                         </View>
                       </View>
                       <Icon name="chevron-right" size={14} color={C.textDim} />

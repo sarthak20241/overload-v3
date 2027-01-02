@@ -16,7 +16,7 @@ import { ymd } from '@/lib/dietData';
 import { latestLogDay } from '@/lib/logDay';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
-import { tr } from '@/lib/i18n';
+import { tr, weekLetters } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -28,7 +28,7 @@ interface Props {
 }
 
 const MONTHS = [tr('January'), tr('February'), tr('March'), tr('April'), tr('May'), tr('June'), tr('July'), tr('August'), tr('September'), tr('October'), tr('November'), tr('December')];
-const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEK = weekLetters();
 
 export function DayPickerSheet({ open, date, onClose, onPick, latest: lastDay }: Props) {
   const { C } = useTheme();

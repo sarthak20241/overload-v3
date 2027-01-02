@@ -13,7 +13,7 @@ import { todayLocalISO } from '@/lib/programData';
 import { bandForScore, directive, type ReadinessBand } from '@/lib/readiness';
 import { liveFrom, type LiveReadings } from '@/lib/phaseMetricHeadline';
 import { fetchShared, peek, prune } from '@/lib/screenCache';
-import { tr } from './i18n.ts';
+import { tr, weekLetters } from './i18n.ts';
 
 function localISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -38,7 +38,7 @@ export function weekdayIndex(iso: string): number {
   return (new Date(y, m - 1, d).getDay() + 6) % 7;
 }
 
-export const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
+export const DAY_LETTERS = [1, 2, 3, 4, 5, 6, 0].map((d) => weekLetters()[d]);
 export const DAY_NAMES_LONG = [tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday'), tr('Sunday')] as const;
 
 export interface WeekSessions {

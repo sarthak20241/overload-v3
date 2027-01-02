@@ -478,9 +478,9 @@ export function ParsedMealCard({
         </View>
         <View style={s.macros}>
           <Text style={[s.macroNum, { color: C.foreground }]}>{tr('{kcal} cal', { kcal: r0(it.kcal) })}</Text>
-          <Text style={[s.macroNum, { color: C.macro.protein }]}>{formatMacroGrams(it.protein_g)}g P</Text>
-          <Text style={[s.macroNum, { color: C.macro.carbs }]}>{formatMacroGrams(it.carb_g)}g C</Text>
-          <Text style={[s.macroNum, { color: C.macro.fat }]}>{formatMacroGrams(it.fat_g)}g F</Text>
+          <Text style={[s.macroNum, { color: C.macro.protein }]}>{formatMacroGrams(it.protein_g)}g {tr('P||protein')}</Text>
+          <Text style={[s.macroNum, { color: C.macro.carbs }]}>{formatMacroGrams(it.carb_g)}g {tr('C||carbs')}</Text>
+          <Text style={[s.macroNum, { color: C.macro.fat }]}>{formatMacroGrams(it.fat_g)}g {tr('F||fat')}</Text>
         </View>
         {it.assumption && <Text style={s.assumption}>{it.assumption}</Text>}
         {/* The other variant the user logs, one tap away. Its numbers came
@@ -730,9 +730,9 @@ export function ParsedMealCard({
                   {r0(sum.kcal)}<Text style={s.totalKcalUnit}> kcal</Text>
                 </Text>
                 <View style={s.totalMacros}>
-                  <Text style={[s.totalNum, { color: C.macro.protein }]}>{formatMacroGrams(sum.p)}g P</Text>
-                  <Text style={[s.totalNum, { color: C.macro.carbs }]}>{formatMacroGrams(sum.c)}g C</Text>
-                  <Text style={[s.totalNum, { color: C.macro.fat }]}>{formatMacroGrams(sum.f)}g F</Text>
+                  <Text style={[s.totalNum, { color: C.macro.protein }]}>{formatMacroGrams(sum.p)}g {tr('P||protein')}</Text>
+                  <Text style={[s.totalNum, { color: C.macro.carbs }]}>{formatMacroGrams(sum.c)}g {tr('C||carbs')}</Text>
+                  <Text style={[s.totalNum, { color: C.macro.fat }]}>{formatMacroGrams(sum.f)}g {tr('F||fat')}</Text>
                 </View>
               </View>
             </View>
@@ -1002,9 +1002,9 @@ function SettlingRow(
             this food" rather than "not known yet". A wrong fact beats a
             placeholder to the eye, and protein is the number this audience
             reads first. */}
-        <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_protein_g != null ? `${Math.round(p)}g P` : '···g P'}</Text>
-        <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_carb_g != null ? `${Math.round(c)}g C` : '···g C'}</Text>
-        <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_fat_g != null ? `${Math.round(f)}g F` : '···g F'}</Text>
+        <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_protein_g != null ? `${Math.round(p)}g ${tr('P||protein')}` : `···g ${tr('P||protein')}`}</Text>
+        <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_carb_g != null ? `${Math.round(c)}g ${tr('C||carbs')}` : `···g ${tr('C||carbs')}`}</Text>
+        <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_fat_g != null ? `${Math.round(f)}g ${tr('F||fat')}` : `···g ${tr('F||fat')}`}</Text>
       </View>
       <Text style={s.serving}>{tr('working it out')}</Text>
     </View>

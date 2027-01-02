@@ -46,3 +46,29 @@ Deno.test('German: a plain yes builds, a yes with more in it does not, and the o
   assertEquals(asksToBuild('Soll ich mehr Beintraining einplanen?'), false);
   setLanguage('en');
 });
+
+Deno.test('every other language: a plain yes builds, more than a yes does not, and only the offer to build is seen', () => {
+  const say = {
+    es: { yes: ['Sí', 'si', 'Sí, créalo', '¡Dale!', 'Hazlo'], no: ['No', 'Sí, pero con 4 días', 'Exacto'],
+      offer: ['¿Creo el plan?', '¿Te lo creo ya?', '¿Quieres que cree el plan?', '¿Empiezo a crear el plan?'], other: ['¿Quieres que añada más piernas?', '¿Cuántos días puedes entrenar?', 'No lo creo, ¿cambiamos los días?', 'No te lo creo, ¿seguro?'] },
+    fr: { yes: ['Oui', 'oui, crée-le', 'Vas-y !', 'C’est parti', 'ça marche'], no: ['Non', 'Oui mais 4 jours', 'Exact'],
+      offer: ['Je crée le plan ?', 'Je te crée ce plan\u00a0?', 'Tu veux que je le crée ?', 'Ça te va, je le crée ?'], other: ['Tu veux que je change les jours ?', 'Combien de jours par semaine ?'] },
+    it: { yes: ['Sì', 'si, crealo', 'Va bene', 'Procedi!'], no: ['No', 'Sì, ma con 4 giorni', 'Esatto'],
+      offer: ['Creo il piano?', 'Lo creo?', 'Vuoi che lo crei?', 'Vuoi che crei il piano adesso?', 'Posso creare il piano?'], other: ['Vuoi che aggiunga più gambe?', 'Quanti giorni puoi allenarti?'] },
+    pt: { yes: ['Sim', 'pode montar', 'Bora!', 'Manda ver', 'sim, monta o plano'], no: ['Não', 'Sim, mas com 4 dias', 'Isso', 's'],
+      offer: ['Posso montar o plano?', 'Posso montar agora?', 'Quer que eu monte o plano?', 'Monto o plano agora?', 'Vamos montar?'], other: ['Quer que eu troque os dias?', 'Quantos dias você treina?', 'Posso criar agora.'] },
+    nl: { yes: ['Ja', 'ja graag', 'Doe maar', 'Maak het plan', 'Klinkt goed'], no: ['Nee', 'Ja, maar met 4 dagen', 'Klopt'],
+      offer: ['Zal ik het plan maken?', 'Zal ik het nu maken?', 'Wil je dat ik het maak?'], other: ['Zal ik meer benen toevoegen?', 'Hoeveel dagen kun je trainen?'] },
+  } as const;
+  for (const [lang, w] of Object.entries(say)) {
+    setLanguage('en');
+    assertEquals([isPureAffirmative(w.yes[0]), asksToBuild(w.offer[0])], [false, false], `${lang} in an English app`);
+    setLanguage(lang as keyof typeof say);
+    assertEquals(isPureAffirmative(BUILD_IT), true);
+    for (const t of w.yes) assertEquals(isPureAffirmative(t), true, t);
+    for (const t of w.no) assertEquals(isPureAffirmative(t), false, t);
+    for (const t of w.offer) assertEquals(asksToBuild(`10. \n\n${t}`), true, t);
+    for (const t of w.other) assertEquals(asksToBuild(t), false, t);
+  }
+  setLanguage('en');
+});

@@ -84,7 +84,7 @@ export function FoodCreateCard({
       <View style={s.header}>
         <Text style={[s.name, { color: C.foreground }]} numberOfLines={2}>{create.name}</Text>
         <Text style={[s.total, { color: C.textMuted }]}>
-          {tr('{kcal} cal{x}{x2}{x3}', { kcal: create.totals.kcal, x: create.totals.proteinG > 0 ? `  ${create.totals.proteinG}g P` : '', x2: create.totals.carbG > 0 ? `  ${create.totals.carbG}g C` : '', x3: create.totals.fatG > 0 ? `  ${create.totals.fatG}g F` : '' })}
+          {tr('{kcal} cal{x}{x2}{x3}', { kcal: create.totals.kcal, x: create.totals.proteinG > 0 ? `  ${create.totals.proteinG}g ${tr('P||protein')}` : '', x2: create.totals.carbG > 0 ? `  ${create.totals.carbG}g ${tr('C||carbs')}` : '', x3: create.totals.fatG > 0 ? `  ${create.totals.fatG}g ${tr('F||fat')}` : '' })}
         </Text>
       </View>
 

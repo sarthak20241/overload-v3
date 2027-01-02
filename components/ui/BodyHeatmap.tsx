@@ -15,7 +15,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import Body, { type Slug, type ExtendedBodyPart } from 'react-native-body-highlighter';
 import { Colors, Spacing, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
-import { tr } from '@/lib/i18n';
+import { tr, trMuscle } from '@/lib/i18n';
 
 /**
  * Every `muscle_group` value mapped onto the library's anatomical slugs.
@@ -258,7 +258,7 @@ export function BodyHeatmap({ counts, gender, width, legendLimit = 6 }: Props) {
           <View key={m.name} style={styles.legendRow}>
             <View style={[styles.dot, { backgroundColor: m.color }]} />
             <Text style={[styles.legendName, { color: C.foreground }]} numberOfLines={1}>
-              {m.name}
+              {trMuscle(m.name)}
             </Text>
             <Text style={[styles.legendVal, { color: C.textMuted }]}>{m.sets}</Text>
           </View>

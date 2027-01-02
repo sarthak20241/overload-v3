@@ -102,6 +102,7 @@ Deno.test('the Goal screen focus: one short line, never cut', () => {
 
 Deno.test('plan rows on the Goal screen: plan first, one short line, no "last week"', () => {
   assertEquals(planRowLine('train', { split: 'Push/Pull/Legs', days: 5 }), { text: 'Push / Pull / Legs · 5 days', status: null });
+  assertEquals(planRowLine('train', { split: 'Full body', days: 1 }), { text: 'Full body · 1 day', status: null });
   assertEquals(planRowLine('eat', { kcal: 1800, proteinG: 115 }), { text: '1,800 kcal · 115 g protein', status: null });
   assertEquals(planRowLine('recover', { sleep: m('sleep_hours', 7, 7.3, 'on_track') }, live), { text: '7.3 h sleep', status: 'on_track' });
   // No job reading yet: the live average, no status word.

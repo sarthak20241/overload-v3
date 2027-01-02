@@ -3,7 +3,8 @@
  *
  * The English sentence is the key: tr('Start workout'). So the code still reads
  * as English, and a sentence with no translation yet shows in English, never as
- * a blank or a code. Other languages are word lists in lib/i18n/<lang>.ts.
+ * a blank or a code. Other languages are word lists in lib/i18n/<lang>.ts: German,
+ * Spanish, French, Italian, Brazilian Portuguese and Dutch.
  *
  * Rules for a new string:
  *  - Whole sentences. tr('{n} sets left', { n }), never tr('sets') + n: other
@@ -20,19 +21,30 @@
  * The language is set once, before any screen loads (lib/i18nStart.ts), so tr()
  * also works in a constant at the top of a file. Pure: no React, no storage.
  */
-export type Lang = 'en' | 'de';
+export type Lang = 'en' | 'de' | 'es' | 'fr' | 'it' | 'pt' | 'nl';
 export type Words = Readonly<Record<string, string>>;
 type Vars = Record<string, string | number | null | undefined>;
 
 let current: Lang = 'en';
 let words: Words = {};
+/** For Intl: the language with the phone's region ("es-MX"), which decides dates and "1,5" or "1.5". */
+let tag: string = 'en';
 
-export function setLanguage(lang: Lang, list: Words = {}): void {
+export function setLanguage(lang: Lang, list: Words = {}, region?: string | null): void {
   current = lang;
   words = list;
+  tag = region && /^[A-Za-z]{2}$/.test(region) ? `${lang}-${region.toUpperCase()}` : lang;
 }
 
 export const language = (): Lang => current;
+
+/** The one-letter weekday names, Sunday first: S M T W T F S. */
+export const weekLetters = (): string[] =>
+  Array.from({ length: 7 }, (_, d) => new Date(2023, 0, 1 + d, 12).toLocaleDateString(locale('en-US'), { weekday: 'narrow' }));
+
+/** A short date from a month's short name and the day: "Dec 20", "20. Dez", "20 déc". */
+export const shortDate = (month: string, day: number): string =>
+  current === 'en' ? `${month} ${day}` : current === 'de' ? `${day}. ${month}` : `${day} ${month.toLowerCase()}`;
 
 /** The language to start in: the phone's first language that is ready, else English. */
 export function pickLanguage(phone: readonly (string | null | undefined)[], ready: readonly Lang[]): Lang {
@@ -65,17 +77,21 @@ export function tr(key: string, vars?: Vars): string {
 /** A muscle or muscle group as the catalog names it ("Back", "Neck"). Saved and compared in English. */
 export const trMuscle = (name: string): string => tr(`${name}||muscle`);
 
-/** A label in the middle of a sentence: lower case in English, as written in German. */
+/** A label in the middle of a sentence: as written in German (nouns keep their capital), else lower case. */
 export const lc = (s: string): string => (current === 'de' ? s : s.toLowerCase());
 
 /**
  * For dates and numbers. `english` is what the screen used before languages
  * existed (often 'en-US', or undefined for the phone's own).
  */
-export const locale = (english?: string): string | undefined => (current === 'en' ? english : current);
+export const locale = (english?: string): string | undefined => (current === 'en' ? english : tag);
+
+/** Where our languages other than English still write "1.5": Spanish from Mexico
+ *  to Panama, in the US and in Peru, and German or Italian in Switzerland. */
+const POINT = /^(es-(MX|US|GT|HN|NI|SV|PA|DO|PR|PE|CU)|(de|it)-CH|de-LI)$/;
 
 /** "72.5" -> "72,5" where the language writes it so. Only for text, never for a box someone types in. */
-export const dec = (s: string): string => (current === 'de' ? s.replace(/(\d)\.(\d)/g, '$1,$2') : s);
+export const dec = (s: string): string => (current === 'en' || POINT.test(tag) ? s : s.replace(/(\d)\.(\d)/g, '$1,$2'));
 
 /** What every call to Drona sends, so he writes in the person's language
  *  (supabase/functions/ai-coach/userLanguage.ts). Nothing for English. */

@@ -23,7 +23,7 @@ import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { SheetView } from '@/components/ui/SheetView';
 import { haptics } from '@/lib/haptics';
-import { formatMetricValue, metricLabel, type PhaseMetricRow } from '@/lib/phaseMetrics';
+import { formatMetricValue, metricLabel, typedMetricValue, type PhaseMetricRow } from '@/lib/phaseMetrics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { lc, tr } from '@/lib/i18n';
@@ -62,7 +62,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
   useEffect(() => {
     if (visible && metric) {
       const v = metric.current_value ?? metric.start_value ?? null;
-      setText(v == null ? '' : formatMetricValue('custom', v));
+      setText(v == null ? '' : typedMetricValue('custom', v));
       setNote('');
     }
   }, [visible]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -82,7 +82,7 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
   const bump = (delta: number) => {
     haptics.tick();
     const base = valid ? value : (metric.current_value ?? metric.start_value ?? 0);
-    setText(formatMetricValue('custom', Math.max(0, base + delta)));
+    setText(typedMetricValue('custom', Math.max(0, base + delta)));
   };
   const label = metricLabel(metric);
 

@@ -769,7 +769,7 @@ export default function EditWorkoutScreen() {
 
                 {/* Column labels — driven by the exercise's measurement type. */}
                 <View style={styles.setHeaderRow}>
-                  <Text style={[styles.setColIdx, styles.setColLabel, { color: C.textDim }]}>{tr('SET')}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.1} style={[styles.setColIdx, styles.setColLabel, { color: C.textDim }]}>{tr('SET')}</Text>
                   {metricTypeDef(ex.metric_type).axes.map((a) => {
                     const unit = axisUnit(a);
                     return unit ? (

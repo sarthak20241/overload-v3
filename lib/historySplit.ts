@@ -18,7 +18,6 @@ import { splitSignature, type HistorySplit } from '../supabase/functions/_shared
 import { tr } from './i18n.ts';
 
 export * from '../supabase/functions/_shared/historySplit';
-export { patternLine } from '../supabase/functions/_shared/ownPattern';
 
 type Known = (name: string) => { id: string } | null;
 

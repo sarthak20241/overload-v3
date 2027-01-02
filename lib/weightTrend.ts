@@ -17,7 +17,7 @@
  */
 
 import { KG_PER_LB, legacyDayOf, type WeightUnit } from './bodyLog';
-import { tr } from './i18n.ts';
+import { shortDate, tr } from './i18n.ts';
 
 export type { WeightUnit };
 export type GoalDirection = 'lose' | 'gain' | 'hold';
@@ -198,7 +198,7 @@ const partsOf = (day: number) => {
 /** "Feb 14" for a day number. */
 export function dayNumberLabel(day: number): string {
   const p = partsOf(day);
-  return `${MONTHS[p.m]} ${p.d}`;
+  return shortDate(MONTHS[p.m], p.d);
 }
 
 /** Round values inside [lo, hi] for the scale: two to five, a round step apart. */

@@ -506,9 +506,9 @@ export function MealResultScreen(props: Props) {
             >
               {[
                 { label: 'kcal', value: r0(sum.kcal).toLocaleString(locale()), color: C.textMuted },
-                { label: 'protein', value: `${r0(sum.p)}g`, color: C.macro.protein },
-                { label: 'carbs', value: `${r0(sum.c)}g`, color: C.macro.carbs },
-                { label: 'fat', value: `${r0(sum.f)}g`, color: C.macro.fat },
+                { label: tr('protein'), value: `${r0(sum.p)}g`, color: C.macro.protein },
+                { label: tr('carbs'), value: `${r0(sum.c)}g`, color: C.macro.carbs },
+                { label: tr('fat'), value: `${r0(sum.f)}g`, color: C.macro.fat },
               ].map((f, k) => (
                 <View key={f.label} style={s.factWrap}>
                   {k > 0 && <View style={s.factDivider} />}
