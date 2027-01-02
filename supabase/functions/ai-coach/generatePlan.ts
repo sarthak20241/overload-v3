@@ -442,6 +442,8 @@ export function holdToLimits(skeleton: PlanSkeleton, limits: PlanLimits): Replac
       // Not one the week holds already, when there is a choice.
       const week = new Set(skeleton.days.flatMap((x) => x.slots));
       const to = (safeSwap(ex, rows, rules, week, limits.kit) ?? safeSwap(ex, rows, rules, new Set(day.slots), limits.kit))?.name ?? null;
+      // The last one stays, whichever it is: a day with nothing in it is worse, and
+      // the trace says it broke a limit (kept). Rare: the catalog nearly always has a stand-in.
       if (!to && day.slots.length === 1) { out.push({ day: d + 1, from: slot, to, said, kept: true }); continue; }
       day.slots = to ? day.slots.map((s) => (s === slot ? to : s)) : day.slots.filter((s) => s !== slot);
       out.push({ day: d + 1, from: slot, to, said });
