@@ -713,7 +713,8 @@ function linesProblem(raw: unknown): string | null {
  *  dish is always an estimate, and the card marks it as one, so it gets no words
  *  (owner, 2027-01-02: they stood on a third of all lines, almonds too). What the
  *  model assumed (its `note`, the serving size) is in the trace, not on the card.
- *  Said plainly: we stand by our number, so never "a guess". */
+ *  Said plainly: we stand by our number, so never "a guess".
+ *  scripts/food-one-eval/match.ts looks for these words: change both. */
 export function askUnder(line: Pick<FactLine, "doubt" | "said" | "name">): string | null {
   if (line.doubt === "none" || line.doubt === "kind") return null;
   const said = (line.said ?? line.name).replace(/"/g, "");
@@ -1447,7 +1448,7 @@ CHECKS
 The app checks the card after you finish. If it answers with a warning, read it and call the tool again: with the line corrected, or the same when your line was right.
 
 QUESTIONS
-ask_user: one short question, only when you cannot tell what the food is, or the answer would change the meal a lot and no usual serving fits. A missing amount is never a reason: assume a usual serving and say so with amount_assumed. When you are unsure what they mean, choose the most likely meaning and say in one short line what you assumed.
+ask_user: one short question, only when you cannot tell what the food is, or the answer would change the meal a lot and no usual serving fits. A missing amount is never a reason: assume a usual serving and set amount_assumed. When you are unsure what they mean, choose the most likely meaning. Say which one in say only when another meaning would change the card a lot.
 reply: short and plain, in Drona's voice: direct and warm, no filler, no em dashes. The person cannot see your ids (L1, K1, O1): name the food or the source. Never claim you logged or saved something: a card is only shown, and the person taps to add it.
 
 THE REST OF THE APP

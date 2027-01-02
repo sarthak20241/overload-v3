@@ -12,7 +12,7 @@
 // save, or answer. Nothing here calls a real model or Jev.
 
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { CARD_MAX_LINES, type CardLine, cardLines, cardMayBeCut, foodIntentState, readFoodContext, readPreviousItems } from "./foodContext.ts";
+import { CARD_MAX_LINES, type CardLine, cardLines, cardMayBeCut, cutAtWord, foodIntentState, readFoodContext, readPreviousItems } from "./foodContext.ts";
 import { CARD_NOTE, type FoodAgentDeps, openingText, runFoodAgent, toolsFor } from "./foodAgent.ts";
 import {
   CARD_AGENT_FLOOR,
@@ -372,4 +372,6 @@ Deno.test("a line's words come back whole, never cut in the middle of a word", (
   // A bound stays: an app can send any text. It ends on a word.
   const cut = readPreviousItems([{ food_name: "Dal", kcal: 210, assumption: "onion ".repeat(500) }], 1).items[0].assumption!;
   assertEquals([cut.length <= 600, cut.endsWith("onion")], [true, true]);
+  // A cut that falls right after a word keeps that word.
+  assertEquals([cutAtWord("dal and rice", 7), cutAtWord("dal and rice", 8), cutAtWord("dal and rice", 9), cutAtWord("dal and rice", 12)], ["dal and", "dal and", "dal and", "dal and rice"]);
 });

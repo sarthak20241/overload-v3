@@ -206,6 +206,8 @@ async function run(c: Case): Promise<Ran> {
   });
   const items = out.kind === "log" ? out.result.parsed?.items ?? [] : [];
   const w = c.want;
+  // Words of askUnder in foodOne.ts ("a guess": versions before 2027-01-02, with AGENT=).
+  const asks = (i: ParsedItem) => /no label|what is|nearest food|a guess/i.test(i.assumption ?? "");
   const names = (i: ParsedItem) => `${i.food_name} ${i.said_name ?? ""}`;
   const looked = out.stats.lookups;
   const bad = [
@@ -220,7 +222,7 @@ async function run(c: Case): Promise<Ran> {
     ...(w.search === false && looked ? ["searched"] : []),
     ...(w.swap && !items.some((i) => i.alternatives?.some((a) => a.food_name === w.swap)) ? [`no swap to ${w.swap}`] : []),
     ...(w.swap === false && items.some((i) => i.alternatives?.length) ? ["offers a swap"] : []),
-    ...(w.guess && !items.some((i) => /no label|what is|nearest food/i.test(i.assumption ?? "")) ? ["the card does not ask about it"] : []),
+    ...(w.guess && !items.some(asks) ? ["the card does not ask about it"] : []),
     ...(w.oneCall && out.stats.calls > 1 ? [`${out.stats.calls} calls, want 1`] : []),
   ];
   return {

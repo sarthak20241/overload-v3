@@ -1104,6 +1104,15 @@ Deno.test("more of a food whose line keeps its own: numbers they typed, another 
   assertEquals(joinAgain([{ ...roti, brand: "Ashvale" }], [roti], [{ ...roti, brand: "Brixel" }], { text: "1 more roti" }).left.length, 1);
 });
 
+Deno.test("a card line from an earlier message that is asked about keeps its amount when the new line only assumed one", () => {
+  const old = cardItem({ food_name: "Dal", quantity: 2, serving_label: "bowl", grams: 400, kcal: 390, assumption: null });
+  const now = cardItem({ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 210, assumption: null });
+  const run = (assumed?: Set<ParsedItem>) => joinAgain([old], [old], [now], { text: "is that really 390?", assumed }).lines.map((l) => [l!.quantity, l!.grams, l!.kcal]);
+  assertEquals(run(new Set([now])), [[2, 400, 420]]);
+  // They gave the amount: it is theirs, and it stands.
+  assertEquals(run(new Set()), [[1, 200, 210]]);
+});
+
 Deno.test("edit_line with a new fact and no new amount keeps the line's own weight", async () => {
   const card = [cardItem(), cardItem({ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 60, protein_g: 3, carb_g: 9, fat_g: 1 })];
   const m = scripted([[{ name: "edit_line", input: { line: "L2", source: "estimate", per: "100g", kcal: 105, protein_g: 6, carb_g: 15, fat_g: 2.5 } }]]);

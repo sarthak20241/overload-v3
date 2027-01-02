@@ -104,7 +104,8 @@ export function cardMayBeCut(card: CardLine[] | null | undefined, total?: number
 }
 
 /** At most `max` letters, never ending in half a word. */
-export const cutAtWord = (s: string, max: number) => (s.length <= max ? s : s.slice(0, max).replace(/\s+\S*$/, ""));
+export const cutAtWord = (s: string, max: number) =>
+  s.length <= max ? s : /\s/.test(s[max]) ? s.slice(0, max).trimEnd() : s.slice(0, max).replace(/\s+\S*$/, "");
 
 /** The card the app sent: its lines, read as the parser needs them, and the
  *  count the app says the card has. `total` is null for an app that sends no
