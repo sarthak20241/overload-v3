@@ -4,7 +4,7 @@
  * Arrived at from a meal's "Add" on the day view. Header carries a meal selector
  * so you can retarget without going back. Empty query shows the user's Recents
  * (global — no regional seed); typing hits the relevance-ranked catalog
- * (search_foods_ranked RPC). A row's "+" quick-logs one default serving and keeps
+ * (search_foods_smart RPC). A row's "+" quick-logs the portion it shows and keeps
  * you here for multi-add; tapping the row opens the full food detail to choose a
  * portion. Calm/mature system: Inter, tabular figures, lime only on the action.
  *
@@ -24,6 +24,10 @@
  * Foods the user logged before (by hand or with Drona) match first, tagged, at
  * last time's portion (lib/yourFoods): most of a diary has no catalog row, so
  * the catalog alone could not find the food they eat every day.
+ *
+ * An amount in the search ("2 roti", "20g gajak") is not searched for: each row
+ * shows that much of its food, and "+" logs exactly what the row says
+ * (lib/foodQuery). Near misses sit last, under "Close matches".
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -49,8 +53,8 @@ import {
   type PickerFood, type SavedMeal,
 } from '@/lib/dietData';
 import { defaultServing, formatServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
-import { foodAmountIn, servingLabelIn } from '@/lib/unitPrefs';
-import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
+import { isWeight, portionFor, readFoodQuery } from '@/lib/foodQuery';
+import { matchYourFoods, mergeYourFoods, portionText, yourFoodKey, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
 import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
 import { createSearchLog, type SearchLog } from '@/lib/foodSearchLog';
@@ -86,6 +90,14 @@ const MEALS: { type: MealType; label: string; icon: IconName }[] = [
 ];
 const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? tr('Meal');
 const round = (n: number) => Math.round(n);
+
+/** Their own foods for what is typed: "5 star" as it is, then without the amount. */
+function yoursFor(foods: YourFood[], query: string): YourFood[] {
+  const q = readFoodQuery(query);
+  const asTyped = matchYourFoods(foods, q.raw);
+  if (!q.amount) return asTyped;
+  return [...asTyped, ...matchYourFoods(foods, q.words).filter((f) => !asTyped.includes(f))].slice(0, 8);
+}
 
 export default function FoodSearchScreen() {
   const { C } = useTheme();
@@ -181,7 +193,7 @@ export default function FoodSearchScreen() {
     const t = setTimeout(async () => {
       // Paint the offline staple matches instantly (no network wait); the full
       // catalog (the RPC, now trigram-indexed) replaces them a moment later.
-      const bundled = searchFoods(qq);
+      const bundled = searchFoods(readFoodQuery(qq).words);
       if (!cancelled && bundled.length > 0) { setResults(bundled); setSearching(false); }
       try {
         const r = await searchCatalog(supabase, qq);
@@ -191,7 +203,8 @@ export default function FoodSearchScreen() {
           // found nothing, with their words, are the catalog's gap list.
           searchLog.finished({
             query: qq, resultCount: r.length, bundledCount: bundled.length,
-            yoursCount: matchYourFoods(yourFoodsNow.current, qq).length, tab,
+            closeCount: r.filter((f) => f.close).length,
+            yoursCount: yoursFor(yourFoodsNow.current, qq).length, tab,
           });
         }
       } finally {
@@ -208,8 +221,23 @@ export default function FoodSearchScreen() {
   const showingRecents = query.trim().length === 0;
   // The user's own foods match on the device at once, ahead of the catalog,
   // which arrives after the debounce and drops the copies shown here.
-  const mine = useMemo(() => matchYourFoods(yourFoods, query), [yourFoods, query]);
-  const data = showingRecents ? recents ?? [] : mergeYourFoods(mine, results);
+  const mine = useMemo(() => yoursFor(yourFoods, query), [yourFoods, query]);
+  const data: PickerFood[] = showingRecents ? recents ?? [] : mergeYourFoods(mine, results);
+  // Where the near misses begin, or -1.
+  const closeStarts = showingRecents ? -1 : data.findIndex((f) => f.close);
+  const typed = useMemo(() => readFoodQuery(query), [query]);
+
+  /** What a row shows and "+" logs: the amount typed, else last time's portion
+   *  of their own food, else the food's usual one. */
+  function rowPortion(item: PickerFood): { food: PickerFood; quantity: number; label: string; grams: number; typed: boolean } {
+    const food = item.servings.length ? item : { ...item, servings: [defaultServing(item)] };
+    let p = portionFor(food, typed);
+    if (!p.typed && item.yours) p = { quantity: item.yours.quantity, label: item.yours.servingLabel, typed: false };
+    const grams = resolveBaseAmount(food, p.label, p.quantity);
+    if (grams != null) return { food, ...p, grams };
+    const ds = defaultServing(food);
+    return { food, quantity: 1, label: ds.label, grams: ds.grams, typed: false };
+  }
   // What the Drona row would send, or null when it is hidden: guests (parse
   // needs a session, so it would 401), the My Meals tab, and a query too short
   // to be a meal. A single food name still gets the row; picking is the user's.
@@ -260,18 +288,22 @@ export default function FoodSearchScreen() {
   function openDetail(food: PickerFood) {
     Keyboard.dismiss();
     searchLog.flush();
-    track('food_picked', { action: 'open_detail', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
+    const p = rowPortion(food);
+    track('food_picked', { action: 'open_detail', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours, close: !!food.close, typed_amount: p.typed });
     setLogMeal(meal); // detail reads the target meal from the store on focus
+    // A row with no portions yet shows "100 g"; detail loads the real ones, so
+    // it must not be told to open at 100 g.
+    const keep = p.typed || !!food.yours || food.servings.length > 0;
     router.push({
       pathname: '/food-detail',
       // Explicitly blank the AI params: /food-detail is a retained route, so a
       // prior "Ask Drona" visit's source/assumption would otherwise linger and
       // wrongly badge + AI-log this plain catalog tap.
-      // qty/unit: one of the user's own foods opens at last time's portion.
+      // qty/unit: detail opens at the portion the row shows.
       params: {
         // key/ids only serve the merge here; leave them out of the route param.
         meal, food: encodeURIComponent(JSON.stringify({ ...food, key: undefined, ids: undefined })), source: '', assumption: '',
-        qty: food.yours ? String(food.yours.quantity) : '', unit: food.yours?.servingLabel ?? '',
+        qty: keep ? String(p.quantity) : '', unit: keep ? p.label : '',
       },
     });
   }
@@ -335,16 +367,10 @@ export default function FoodSearchScreen() {
   async function quickAdd(food: PickerFood, key: string) {
     if (!supabase || isDoubleTap(key)) return;
     searchLog.flush();
-    track('food_picked', { action: 'quick_add', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
+    const p = rowPortion(food);
+    track('food_picked', { action: 'quick_add', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours, close: !!food.close, typed_amount: p.typed });
     try {
-      const ds = defaultServing(food);
-      // One of the user's own foods logs again at last time's portion.
-      const { error, ids } = await logFood(supabase, {
-        mealType: meal,
-        food: { ...food, servings: food.servings.length ? food.servings : [ds] },
-        servingLabel: food.yours?.servingLabel ?? ds.label,
-        quantity: food.yours?.quantity ?? 1,
-      });
+      const { error, ids } = await logFood(supabase, { mealType: meal, food: p.food, servingLabel: p.label, quantity: p.quantity });
       if (error) { haptics.warning(); return; }
       haptics.success();
       setToast(tr('Added to {meal}', { meal: labelOf(meal) }));
@@ -418,16 +444,13 @@ export default function FoodSearchScreen() {
   };
 
   const renderItem = ({ item, index }: { item: PickerFood; index: number }) => {
-    const ds = defaultServing(item);
-    // One of the user's own foods shows last time's portion ("2 roti").
     const yours = item.yours;
-    const grams = yours
-      ? resolveBaseAmount({ ...item, servings: item.servings.length ? item.servings : [ds] }, yours.servingLabel, yours.quantity) ?? ds.grams
-      : ds.grams;
-    const portion = !yours ? servingLabelIn(ds.label, foodUnit)
-      : foodAmountIn(yours.quantity, yours.servingLabel, foodUnit).label === yours.servingLabel ? portionText(yours)
-      : formatServing(yours.quantity, yours.servingLabel, foodUnit);
-    const f = grams / 100;
+    const p = rowPortion(item);
+    const portion = isWeight(p.label) ? formatServing(p.quantity, p.label, foodUnit)
+      : portionText({ quantity: p.quantity, servingLabel: p.label });
+    const f = p.grams / 100;
+    // Most names already carry the brand.
+    const brand = item.brand && !yourFoodKey(item.name).includes(yourFoodKey(item.brand)) ? item.brand : null;
     const kc = item.kcal * f;
     const key = keyOf(item, index);
     // Under Drona's box, with words typed, "Log" is the one bright control:
@@ -436,17 +459,18 @@ export default function FoodSearchScreen() {
     // The user's own foods come first (mergeYourFoods); the catalog rows
     // after them get their own label.
     const catalogStarts = quiet && mine.length > 0 && index === mine.length;
+    const head = index === closeStarts ? tr('Close matches') : catalogStarts ? tr('From the catalog') : null;
     return (
       <>
-      {catalogStarts && (
+      {head && (
         <View style={s.listHead}>
-          <Text style={s.listHeadTxt}>{tr('From the catalog')}</Text>
+          <Text style={s.listHeadTxt}>{head}</Text>
         </View>
       )}
       <Pressable style={s.row} onPress={() => openDetail(item)} android_ripple={{ color: C.surfaceHover }}>
         <View style={{ flex: 1, paddingRight: Spacing.md }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
-          <Text style={s.rowMeta}>{round(kc)}{' '}{tr('cal')}<Text style={s.rowDot}>  ·  </Text>{portion}</Text>
+          <Text style={s.rowMeta}>{round(kc)}{' '}{tr('cal')}<Text style={s.rowDot}>  ·  </Text>{portion}{brand && <><Text style={s.rowDot}>  ·  </Text>{brand}</>}</Text>
           {yours && (
             <View style={s.tags}>
               <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>{tr('You logged this')}</Text>
@@ -732,7 +756,8 @@ export default function FoodSearchScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 80, flexGrow: 1 }}
         ItemSeparatorComponent={() => <View style={[s.sep, { backgroundColor: C.borderSubtle }]} />}
         // The catalog rows are the second way, and say so.
-        ListHeaderComponent={dronaOffer && data.length > 0 ? (
+        // Near misses alone carry their own label.
+        ListHeaderComponent={dronaOffer && data.length > 0 && closeStarts !== 0 ? (
           <View style={s.listHead}>
             <Text style={s.listHeadTxt}>{mine.length > 0 ? tr('Or pick one of your foods') : tr('Or pick from the catalog')}</Text>
           </View>

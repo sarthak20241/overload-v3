@@ -1084,6 +1084,7 @@ export const de: Record<string, string> = {
   "From above, whole plate in frame": "Von oben, ganzer Teller im Bild",
   "From resting heart rate and sleep": "Aus Ruhepuls und Schlaf",
   "From the catalog": "Aus dem Katalog",
+  "Close matches": "Ähnliche Treffer",
   "From today on": "Ab heute",
   "From your friends": "Von deinen Freunden",
   "From your sleep": "Aus deinem Schlaf",

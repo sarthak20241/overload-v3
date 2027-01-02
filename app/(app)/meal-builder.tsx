@@ -32,6 +32,8 @@ import {
 } from '@/lib/dietData';
 import { defaultServing, resolveBaseAmount, nutrientsForAmount, formatServing, type FoodServing, type ResolvedNutrients, type MealType } from '@/lib/foods';
 import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
+import { isWeight, portionFor, readFoodQuery } from '@/lib/foodQuery';
+import { portionText } from '@/lib/yourFoods';
 import { VOLUME_UNITS } from '@/lib/units';
 import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
@@ -393,13 +395,20 @@ export default function MealBuilderScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
           ItemSeparatorComponent={() => <View style={[s.sep, { backgroundColor: C.borderSubtle }]} />}
           renderItem={({ item }) => {
-            const ds = defaultServing(item);
-            const f = ds.grams / 100;
+            // The amount typed ("2 roti"), else the food's usual portion. With no
+            // portions yet the picker loads them, so it gets no preset.
+            const food = item.servings.length ? item : { ...item, servings: [defaultServing(item)] };
+            const p = portionFor(food, readFoodQuery(query));
+            const f = (resolveBaseAmount(food, p.label, p.quantity) ?? 100) / 100;
+            const preset = p.typed || item.servings.length > 0;
             return (
-              <Pressable style={s.row} onPress={() => openPicker(item)} android_ripple={{ color: C.surfaceHover }}>
+              <Pressable style={s.row} onPress={() => (preset ? openPicker(item, -1, p.label, p.quantity) : openPicker(item))} android_ripple={{ color: C.surfaceHover }}>
                 <View style={{ flex: 1, paddingRight: Spacing.md }}>
                   <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
-                  <Text style={s.rowMeta}>{tr('{kcal} cal · {label}', { kcal: round(item.kcal * f), label: servingLabelIn(ds.label, foodUnit) })}</Text>
+                  <Text style={s.rowMeta}>{tr('{kcal} cal · {label}', {
+                    kcal: round(item.kcal * f),
+                    label: isWeight(p.label) ? formatServing(p.quantity, p.label, foodUnit) : portionText({ quantity: p.quantity, servingLabel: p.label }),
+                  })}</Text>
                 </View>
                 <View style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
                   <Icon name="plus" size={18} color={C.accentText} />

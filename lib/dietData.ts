@@ -16,7 +16,9 @@ import type { FoodThreadSend } from './foodThread';
 import { FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY, type PhotoScale } from './foodPhoto';
 import { editedLook, editProblem, persistLoggedEntryEdit } from './loggedEntryEdit';
 import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, type CopiedFrom, type FoodOrigin, type RecipePart } from './foodOrigin';
-import { missingColumn, withoutColumns } from './missingColumn';
+import { missingColumn, missingFunction, withoutColumns } from './missingColumn';
+import { amountFirst, namesPhrase, readFoodQuery } from './foodQuery';
+import { phoneCountry } from './unitStore';
 import { sourceBeforeOrigin } from './recipeLine';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { unlessSame } from '@/lib/sameJson';
@@ -56,7 +58,12 @@ import { languageField, tr } from './i18n.ts';
 type Supa = NonNullable<ReturnType<typeof useSupabaseClient>>;
 /** A food the picker can log: a catalog Food (has id) or a bundled FoodDef (no id).
  *  `yours` is set on a food rebuilt from the user's own diary (lib/yourFoods). */
-export type PickerFood = FoodDef & { id?: string | null; yours?: YourFoodMark };
+export type PickerFood = FoodDef & {
+  id?: string | null;
+  yours?: YourFoodMark;
+  /** A near miss: search found no food with every word typed, and this is close. */
+  close?: boolean;
+};
 
 /**
  * The meal the logging flow is targeting. food-search / food-detail are RETAINED
@@ -717,34 +724,60 @@ function rowToPickerFood(d: any): PickerFood {
     sugar_g: d.sugar_g == null ? null : Number(d.sugar_g),
     sat_fat_g: d.sat_fat_g == null ? null : Number(d.sat_fat_g),
     sodium_mg: d.sodium_mg == null ? null : Number(d.sodium_mg),
-    servings: [],
+    // search_foods_smart sends the portions along; the older search does not,
+    // and loadServings reads them when the food is opened.
+    servings: (Array.isArray(d.servings) ? d.servings : [])
+      .map((s: any) => ({ label: String(s?.label ?? '').trim(), grams: num(s?.grams), is_default: !!s?.is_default }))
+      .filter((s: FoodServing) => s.label && s.grams > 0),
+    ...(d.is_close ? { close: true } : {}),
   };
 }
 
-/** Search the catalog: the bundled FOOD_LIBRARY (Indian staples, always offline)
- *  merged with the Supabase `foods` table (relevance-ranked via the
- *  search_foods_ranked RPC, migration 0068), deduped by name with the curated
- *  bundled matches first. The bundled set is always included, so search still
- *  works offline or when the RPC fails. Empty query returns nothing — the picker
- *  shows Recents for that case (see recentFoods). */
-export async function searchCatalog(supabase: Supa | null, query: string): Promise<PickerFood[]> {
-  const q = query.trim();
-  if (!q) return [];
-  const bundled: PickerFood[] = searchFoods(q);
-  let remote: PickerFood[] = [];
-  if (supabase) {
-    const { data, error } = await supabase.rpc('search_foods_ranked', { q, lim: 40 });
-    if (!error && data) remote = (data as any[]).map(rowToPickerFood);
+// The server has no search_foods_smart yet (the app can ship before migration
+// 20270102160000). Remembered, so each keystroke is not two trips.
+let noSmartSearch = false;
+
+/** One trip to the catalog: the smart search, or the older one where it is missing. */
+async function searchRemote(supabase: Supa, q: string): Promise<PickerFood[]> {
+  if (!noSmartSearch) {
+    const { data, error } = await supabase.rpc('search_foods_smart', { q, lim: 40, country: phoneCountry() });
+    if (!error) return ((data ?? []) as any[]).map(rowToPickerFood);
+    if (missingFunction(error, 'search_foods_smart')) noSmartSearch = true;
   }
+  const { data, error } = await supabase.rpc('search_foods_ranked', { q, lim: 40 });
+  return error || !data ? [] : (data as any[]).map(rowToPickerFood);
+}
+
+/** Search the catalog: the bundled FOOD_LIBRARY (Indian staples, always offline)
+ *  merged with the Supabase `foods` table (search_foods_smart, migration
+ *  20270102160000: forgives spelling, knows other names, ranks for the person's
+ *  country), deduped by name with the curated bundled matches first. The bundled
+ *  set is always included, so search still works offline or when the RPC fails.
+ *  Near misses come last, marked `close`.
+ *
+ *  An amount in the text ("2 roti", "20g gajak") is not searched for: see
+ *  lib/foodQuery.ts. When the number may be a name ("5 star"), the text as typed
+ *  is searched too and foods with that name go first.
+ *
+ *  Empty query returns nothing — the picker shows Recents for that case (see
+ *  recentFoods). */
+export async function searchCatalog(supabase: Supa | null, query: string): Promise<PickerFood[]> {
+  const q = readFoodQuery(query);
+  if (!q.words) return [];
+  const bundled: PickerFood[] = searchFoods(q.words);
+  const [remote, asTyped] = supabase
+    ? await Promise.all([searchRemote(supabase, q.words), q.phrase ? searchRemote(supabase, q.raw) : []])
+    : [[], []];
+  const named = asTyped.filter((f) => !f.close && namesPhrase(f.name, q));
   const seen = new Set<string>();
   const out: PickerFood[] = [];
-  for (const f of [...bundled, ...remote]) {
+  for (const f of [...named, ...bundled, ...remote]) {
     const name = f.name.trim().toLowerCase();
     if (!name || seen.has(name)) continue;
     seen.add(name);
     out.push(f);
   }
-  return out;
+  return amountFirst(out, q);
 }
 
 /** The user's recently-logged foods, most recent first, deduped by name — the

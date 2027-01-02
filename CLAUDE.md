@@ -268,6 +268,8 @@ deno test --allow-all --unstable-sloppy-imports lib/exerciseOrder.test.ts # live
 deno test --allow-all lib/maintenance.test.ts   # the Nutrition screen's maintenance row and sheet
 deno test --allow-all lib/foodPatterns.test.ts  # usual foods per meal, and when each meal is offered
 deno test --allow-all --unstable-sloppy-imports lib/yourFoods.test.ts # manual search: foods you logged before come first
+deno test --allow-all --unstable-sloppy-imports lib/foodQuery.test.ts # amounts in a food search ("2 roti", "20g gajak", "1 cup coffee"): taken out of the words, shown on each row and logged by "+"; a number in a name ("5 star", "2% milk") stays; an amount a food can not weigh is left out, never guessed
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_search_smart.check.ts # search_foods_smart (the Add food screen) on PGlite: other spellings and names, typing mistakes, near misses last and marked, another person's own food never comes back. A new synonym: select add_food_search_words('gobi gobhi cauliflower'). Drona's food log still uses search_foods_ranked (not in CI)
 deno test --allow-all lib/mealCleanup.test.ts   # empty meal rows go in one safe database step
 deno test --allow-all lib/nameMeal.test.ts # naming a meal, so saying its name logs it: the name typed on the card is saved with Add, and Undo takes it back; "Just log it" has no card, so a row over the food box asks (two foods or more, gone after three closes). A meal read from a photo has its own card: the photos on top, the name as the title (components/diet/MealResultScreen); a photo added to any card joins it
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
