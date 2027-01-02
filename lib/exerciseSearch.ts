@@ -386,10 +386,11 @@ export function searchExercises<T extends SearchableExercise>(query: string, lis
   if (variants.length === 0 || variants[0].tokens.length === 0) return { results: list, closest: false };
   const now = Date.now();
   const run = (near: boolean): T[] => {
-    const found: { ex: T; score: number }[] = [];
+    const found: { ex: T; key: string; score: number }[] = [];
     for (const ex of list) {
       const doc = docOf(ex);
       let score = 0;
+      // The first variant is always the words as typed.
       for (const v of variants) score = Math.max(score, scoreOf(v, doc, near, v === variants[0]));
       if (score <= 0) continue;
       const key = ex.name.toLowerCase();
@@ -398,9 +399,10 @@ export function searchExercises<T extends SearchableExercise>(query: string, lis
       if (done != null) score += 150 - Math.min(40, Math.max(0, now - done) / 86_400_000 / 1.5);
       if (opts.ownNames?.has(key)) score += 60;
       if (COMMON_EXERCISE_NAMES.has(key)) score += 80;
-      found.push({ ex, score });
+      found.push({ ex, key, score });
     }
-    found.sort((a, b) => b.score - a.score || a.ex.name.length - b.ex.name.length || a.ex.name.localeCompare(b.ex.name));
+    // A plain compare: localeCompare is slow on a phone.
+    found.sort((a, b) => b.score - a.score || a.key.length - b.key.length || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     return found.map((f) => f.ex);
   };
   const exact = run(false);
