@@ -105,8 +105,7 @@ import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
 import { ShareSheet } from '@/components/share/ShareSheet';
 import { RecapShareCard } from '@/components/share/RecapShareCard';
-import { WorkoutPhotoRow } from '@/components/progress/WorkoutPhoto';
-import type { PickedShot } from '@/lib/progressPhotoStore';
+import { canAskWorkoutPhoto, FinishPhotoRow, KeepPhotoRow, useWorkoutPhoto } from '@/components/progress/WorkoutPhoto';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { WarmupBlock } from '@/components/workout/WarmupBlock';
@@ -429,8 +428,8 @@ export default function ActiveWorkoutScreen() {
   // clears it), parked in a ref so the routine-sync answer can pick it up after.
   const pendingRecapRef = useRef<WorkoutRecap | null>(null);
   const [shareRecap, setShareRecap] = useState<WorkoutRecap | null>(null);
-  // Their own photo in the share picture (components/progress/WorkoutPhoto).
-  const [recapPhoto, setRecapPhoto] = useState<PickedShot | null>(null);
+  // Added in the finish sheet, shown in the share picture.
+  const [recapPhoto, setRecapPhoto] = useWorkoutPhoto();
   // Whether the session just saved earned a store rating ask (lib/storeReview).
   // Asked only after the share card is gone, never on top of it.
   const reviewDueRef = useRef<Promise<boolean> | null>(null);
@@ -2365,8 +2364,9 @@ export default function ActiveWorkoutScreen() {
     // The screen reloads in place, so the PR counter does not reset by unmount.
     prCountRef.current = 0;
     setFinishEffort({ value: null, guessed: true });
+    setRecapPhoto(null);
     setReloadKey((k) => k + 1);
-  }, [stopRestTimer, workout.finishWorkout]);
+  }, [stopRestTimer, workout.finishWorkout, setRecapPhoto]);
 
   // Suggest a legible default name for a blank workout from what was actually
   // trained, so even a no-edit save reads well in history ("Chest & Back"
@@ -4404,6 +4404,7 @@ export default function ActiveWorkoutScreen() {
                       style={[finishRow.input, finishRow.lines, { color: C.foreground }]}
                     />
                   </FinishRow>
+                  {canAskWorkoutPhoto() && <FinishPhotoRow shot={recapPhoto} onShot={setRecapPhoto} />}
                   {/* Editable, for a workout that was started late. */}
                   <StartTimeEditor value={finishStartedAt} onChange={setFinishStartedAt} />
                   {/* Blank workouts only: a routine workout is a routine already. */}
@@ -4551,7 +4552,7 @@ export default function ActiveWorkoutScreen() {
               photo={recapPhoto}
             />
           }
-          options={<WorkoutPhotoRow onShot={setRecapPhoto} />}
+          options={recapPhoto ? <KeepPhotoRow shot={recapPhoto} onShot={setRecapPhoto} /> : undefined}
         />
       )}
 
