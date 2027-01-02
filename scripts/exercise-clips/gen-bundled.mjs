@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 const DIR = 'assets/exercise-clips';
 // 1000 is Expo's limit. The app has about 105 other assets (pictures, fonts, sounds).
-const MAX_FILES = 880;
+const MAX_FILES = 888;
 const recipes = JSON.parse(readFileSync('scripts/exercise-clips/recipes.json', 'utf8'));
 const look = ({ name, ...rest }) => JSON.stringify(Object.entries(rest).sort(([a], [b]) => (a < b ? -1 : 1)));
 const mp4 = (id) => `${DIR}/${id}.mp4`;

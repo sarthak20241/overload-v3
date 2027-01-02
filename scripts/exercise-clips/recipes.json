@@ -11443,5 +11443,196 @@
    "once",
    "1.4"
   ]
+ },
+ "a4ff6147-cdd6-561d-941e-5ebdd0e4ff87": {
+  "name": "Machine Lateral Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-new-machine-lateral-raise_cable-y-raise.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "48",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "c0082058-f84f-5c60-a1b8-64a1d9cb8656": {
+  "name": "Cable Y Raise",
+  "style": "gen",
+  "src": "gen/pairs/p-new-machine-lateral-raise_cable-y-raise.mp4",
+  "side": "R",
+  "env": {
+   "T0": "8",
+   "T1": "54",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "5de0ac1b-b3c5-56e0-b305-21ad0e0b22aa": {
+  "name": "Assisted Dip (Machine)",
+  "style": "gen",
+  "src": "gen/pairs/p-new-assisted-dip_deficit-push-up.mp4",
+  "side": "L",
+  "env": {
+   "T0": "30",
+   "T1": "68",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "ffc7a95e-6cdd-56ec-9a9e-393bc6272ca9": {
+  "name": "Deficit Push-Up",
+  "style": "gen",
+  "src": "gen/pairs/p-new-assisted-dip_deficit-push-up.mp4",
+  "side": "R",
+  "env": {
+   "T0": "36",
+   "T1": "72",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "944deef0-4da2-560c-9bba-ab37034e6a1d": {
+  "name": "Pendulum Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-new-pendulum-squat_barbell-reverse-lunge.mp4",
+  "side": "L",
+  "env": {
+   "T0": "4",
+   "T1": "104",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "b6ec262a-edec-59ec-850b-b63b30d792dc": {
+  "name": "Barbell Reverse Lunge",
+  "style": "gen",
+  "src": "gen/pairs/p-new-pendulum-squat_barbell-reverse-lunge.mp4",
+  "side": "R",
+  "env": {
+   "T0": "2",
+   "T1": "76",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "8b3d78c4-2e34-56ea-b096-1f89732fc5c5": {
+  "name": "Smith Machine Romanian Deadlift",
+  "style": "gen",
+  "src": "gen/pairs/p-new-smith-rdl_db-hip-thrust.mp4",
+  "side": "L",
+  "env": {
+   "T0": "24",
+   "T1": "186",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4",
+   "EVEN": "1"
+  }
+ },
+ "5d3c1edb-2445-5139-971d-0d77cdd8dd4a": {
+  "name": "Dumbbell Hip Thrust",
+  "style": "gen",
+  "src": "gen/pairs/p-new-smith-rdl_db-hip-thrust.mp4",
+  "side": "R",
+  "env": {
+   "T0": "14",
+   "T1": "64",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4"
+  }
+ },
+ "695fde46-4302-55c9-8a7a-4b9dba566605": {
+  "name": "Band Row",
+  "style": "gen",
+  "src": "gen/pairs/p-new-band-row_cossack-squat.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "130",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4",
+   "EVEN": "1"
+  }
+ },
+ "0d370fca-3a75-5713-b78f-b60211712826": {
+  "name": "Cossack Squat",
+  "style": "gen",
+  "src": "gen/pairs/p-new-band-row_cossack-squat.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "108",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4",
+   "EVEN": "1"
+  }
+ },
+ "f75ba171-e3b8-5915-95fd-a95c1cb8b158": {
+  "name": "Band Biceps Curl",
+  "style": "gen",
+  "src": "gen/pairs/p-new-band-curl_band-pushdown.mp4",
+  "side": "L",
+  "env": {
+   "T0": "6",
+   "T1": "84",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4",
+   "EVEN": "1"
+  }
+ },
+ "210ebd31-3ad4-5010-8a22-929f7db13e81": {
+  "name": "Band Triceps Pushdown",
+  "style": "gen",
+  "src": "gen/pairs/p-new-band-curl_band-pushdown.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "108",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4",
+   "EVEN": "1"
+  }
+ },
+ "a4ff3e4b-5803-51b4-a576-34f987441796": {
+  "name": "Band Lat Pulldown",
+  "style": "gen",
+  "src": "gen/pairs/p-new-band-pulldown_wall-ball.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "78",
+   "CYCLES": "3",
+   "REPSEC": "4",
+   "EASE": "0.4",
+   "EVEN": "1"
+  }
+ },
+ "77268fa9-7707-5ed4-94bd-5386516c7f2c": {
+  "name": "Wall Ball",
+  "style": "gen",
+  "src": "gen/pairs/p-new-wall-ball-b_wall-ball.mp4",
+  "side": "L",
+  "live": [
+   "0",
+   "170",
+   "once",
+   "1.4"
+  ],
+  "env": {
+   "DROP": "63-117",
+   "HOLD1": "0.25"
+  }
  }
 }

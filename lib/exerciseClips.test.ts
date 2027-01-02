@@ -167,7 +167,8 @@ Deno.test('every other name leads to a clip the build has, and to one exercise o
   assertEquals(names[jeffersonCurl!], 'Jefferson Curl');
   assert(findClipId({ name: 'Jefferson Squat' }, () => false, index) !== jeffersonCurl, 'the squat has its own clip or none');
   assertEquals(findClipId({ name: 'Curtsy Lunge' }, () => false, index), null);
-  assertEquals(findClipId({ name: 'Romanian Deadlift (Smith Machine)' }, () => false, index), null);
+  const smithRdl = findClipId({ name: 'Romanian Deadlift (Smith Machine)' }, () => false, index);
+  assertEquals(names[smithRdl!], 'Smith Machine Romanian Deadlift');
 });
 
 Deno.test('a still on a sheet belongs to one clip, inside the grid of a picture the app holds', async () => {

@@ -1,4 +1,4 @@
--- 89 everyday exercises the catalog did not have (Kettlebell Swing, Pendlay Row,
+-- 103 everyday exercises the catalog did not have (Kettlebell Swing, Pendlay Row,
 -- Dead Hang, Hip Thrust on a machine, band moves for a home...). People made many
 -- of them by hand. Most already had a form clip, so the row takes the clip's id
 -- (uuid5 of "overload-move:<name>") and the same name: the clip shows at once.
@@ -191,7 +191,35 @@ from (values
   ('0136bfbe-e4f0-555b-b70a-cc447996759e', 'World''s Greatest Stretch', 'Other', 'Bodyweight', 'bodyweight_reps', 'Hip Flexors', 'mobility', '{}',
     null),
   ('6fd1175f-a6c0-5837-804b-d5466975aeba', 'Z Press', 'Shoulders', 'Barbell', 'weight_reps', 'Front Delts', 'vertical_press', '{barbell,rack}',
-    array['Sit on the floor with your legs straight and wide.', 'Hold the bar at your shoulders and sit tall.', 'Press the bar over your head until your arms are straight.', 'Lower it slowly. Do not lean back.'])
+    array['Sit on the floor with your legs straight and wide.', 'Hold the bar at your shoulders and sit tall.', 'Press the bar over your head until your arms are straight.', 'Lower it slowly. Do not lean back.']),
+  ('a4ff6147-cdd6-561d-941e-5ebdd0e4ff87', 'Machine Lateral Raise', 'Shoulders', 'Machine', 'weight_reps', 'Side Delts', 'raise', '{machine}',
+    array['Sit tall with the pads on the outside of your arms.', 'Lift your elbows out to the sides to shoulder height.', 'Keep your shoulders down, away from your ears.', 'Lower slowly and do not let the weights touch down.']),
+  ('5de0ac1b-b3c5-56e0-b305-21ad0e0b22aa', 'Assisted Dip (Machine)', 'Chest', 'Machine', 'assisted_bodyweight', 'Lower Chest', 'dip', '{machine}',
+    array['Set the help weight. More weight makes it easier.', 'Kneel on the pad and hold the bars with straight arms.', 'Lower your body until your upper arms are level.', 'Push up until your arms are straight.']),
+  ('944deef0-4da2-560c-9bba-ab37034e6a1d', 'Pendulum Squat', 'Quads', 'Machine', 'weight_reps', 'Quads', 'squat', '{machine}',
+    array['Put your back on the pad and your shoulders under the pads.', 'Put your feet as wide as your shoulders, low on the plate.', 'Squat down slowly as deep as you can with your back on the pad.', 'Push through your whole foot to stand up.']),
+  ('8b3d78c4-2e34-56ea-b096-1f89732fc5c5', 'Smith Machine Romanian Deadlift', 'Hamstrings', 'Machine', 'weight_reps', 'Hamstrings', 'hinge', '{machine}',
+    array['Stand with the bar in front of your thighs and your feet under it.', 'Push your hips back with a small bend in your knees.', 'Lower the bar close to your legs until you feel a stretch.', 'Push your hips forward to stand. Keep your back flat.']),
+  ('b6ec262a-edec-59ec-850b-b63b30d792dc', 'Barbell Reverse Lunge', 'Quads', 'Barbell', 'weight_reps', 'Quads', 'lunge', '{barbell,rack}',
+    array['Put the bar on your upper back and stand tall.', 'Take a long step back and lower the back knee almost to the floor.', 'Push through the front foot to stand up.', 'Change legs.']),
+  ('5d3c1edb-2445-5139-971d-0d77cdd8dd4a', 'Dumbbell Hip Thrust', 'Glutes', 'Dumbbell', 'weight_reps', 'Glute Max', 'hip_thrust', '{dumbbells,bench}',
+    array['Put your upper back on a bench and a dumbbell across your hips.', 'Hold it with both hands and put your feet flat.', 'Push your hips up until your body is level from shoulders to knees.', 'Squeeze your glutes, then lower slowly.']),
+  ('c0082058-f84f-5c60-a1b8-64a1d9cb8656', 'Cable Y Raise', 'Shoulders', 'Cable', 'weight_reps', 'Shoulders', 'raise', '{cable}',
+    array['Set two pulleys low and hold the left cable in the right hand and the right one in the left.', 'Stand tall with straight arms in front of you.', 'Lift your arms up and out until your body makes a Y.', 'Lower slowly.']),
+  ('695fde46-4302-55c9-8a7a-4b9dba566605', 'Band Row', 'Back', 'Cable', 'weight_reps', 'Upper Back', 'horizontal_pull', '{bands}',
+    array['Sit with straight legs and put the band around your feet.', 'Hold the ends with straight arms and sit tall.', 'Pull your elbows back and squeeze your shoulder blades together.', 'Let your arms go forward slowly.']),
+  ('f75ba171-e3b8-5915-95fd-a95c1cb8b158', 'Band Biceps Curl', 'Biceps', 'Cable', 'weight_reps', 'Biceps', 'curl', '{bands}',
+    array['Stand on the middle of the band and hold the ends.', 'Keep your elbows at your sides with your palms forward.', 'Curl your hands up to your shoulders.', 'Lower slowly and keep the band tight.']),
+  ('a4ff3e4b-5803-51b4-a576-34f987441796', 'Band Lat Pulldown', 'Back', 'Cable', 'weight_reps', 'Lats', 'vertical_pull', '{bands}',
+    array['Fix the band high, over a door or a bar, and kneel under it.', 'Hold the ends with straight arms over your head.', 'Pull your elbows down to your sides.', 'Let your arms go up slowly.']),
+  ('210ebd31-3ad4-5010-8a22-929f7db13e81', 'Band Triceps Pushdown', 'Triceps', 'Cable', 'weight_reps', 'Triceps', 'elbow_extension', '{bands}',
+    array['Fix the band high, over a door or a bar.', 'Hold the ends with your elbows at your sides.', 'Push your hands down until your arms are straight.', 'Come up slowly. Only the lower arms move.']),
+  ('0d370fca-3a75-5713-b78f-b60211712826', 'Cossack Squat', 'Quads', 'Bodyweight', 'bodyweight_reps', 'Quads', 'lunge', '{}',
+    array['Stand with your feet very wide.', 'Move to one side and squat deep on that leg. Keep that heel down.', 'Keep the other leg straight with its toes up.', 'Push back to the middle and go to the other side.']),
+  ('77268fa9-7707-5ed4-94bd-5386516c7f2c', 'Wall Ball', 'Quads', 'Other', 'weight_reps', 'Quads', 'throw', '{medicine_ball}',
+    array['Stand an arm''s length from a wall and hold the ball at your chest.', 'Squat down with your chest up.', 'Stand up fast and throw the ball high on the wall.', 'Catch it at your chest and go down into the next rep.']),
+  ('ffc7a95e-6cdd-56ec-9a9e-393bc6272ca9', 'Deficit Push-Up', 'Chest', 'Bodyweight', 'bodyweight_reps', 'Mid Chest', 'horizontal_press', '{dumbbells|plates|box}',
+    array['Put your hands on two low blocks, plates or dumbbells.', 'Keep your body in one straight line.', 'Lower your chest below your hands until you feel a stretch.', 'Push up until your arms are straight.'])
 ) as v(id, name, muscle_group, category, metric_type, target_muscle, swap_pattern, equipment, instructions)
 where not exists (
   select 1 from public.exercises e
