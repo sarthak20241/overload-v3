@@ -32,6 +32,7 @@
  * a mix — an earlier draft of this comment paced Legend at 7 years next to
  * Elite at 10, which is impossible when Legend costs more than Elite.
  */
+import { tr } from './i18n.ts';
 export const XP_PER_LEVEL = [
   0, 283, 600, 1000, 1500, 2200, 3100, 4200, 5500, 7000,
   9000, 11250, 13750, 16500, 19500, 22750, 26250, 30000, 34000, 38250,
@@ -51,14 +52,14 @@ export interface TitleTier {
 }
 
 export const TITLE_TIERS: readonly TitleTier[] = [
-  { minLevel: 1, maxLevel: 4, title: 'Beginner', color: '#6b7280', icon: '🌱' },
-  { minLevel: 5, maxLevel: 9, title: 'Rookie', color: '#06b6d4', icon: '⚡' },
-  { minLevel: 10, maxLevel: 14, title: 'Regular', color: '#10b981', icon: '💪' },
-  { minLevel: 15, maxLevel: 19, title: 'Dedicated', color: '#f59e0b', icon: '🔥' },
-  { minLevel: 20, maxLevel: 29, title: 'Athlete', color: '#a855f7', icon: '🏆' },
-  { minLevel: 30, maxLevel: 39, title: 'Warrior', color: '#ef4444', icon: '⚔️' },
-  { minLevel: 40, maxLevel: 49, title: 'Elite', color: '#ec4899', icon: '👑' },
-  { minLevel: 50, maxLevel: 999, title: 'Legend', color: '#ffffff', icon: '🌟' },
+  { minLevel: 1, maxLevel: 4, title: tr('Beginner'), color: '#6b7280', icon: '🌱' },
+  { minLevel: 5, maxLevel: 9, title: tr('Rookie'), color: '#06b6d4', icon: '⚡' },
+  { minLevel: 10, maxLevel: 14, title: tr('Regular'), color: '#10b981', icon: '💪' },
+  { minLevel: 15, maxLevel: 19, title: tr('Dedicated'), color: '#f59e0b', icon: '🔥' },
+  { minLevel: 20, maxLevel: 29, title: tr('Athlete'), color: '#a855f7', icon: '🏆' },
+  { minLevel: 30, maxLevel: 39, title: tr('Warrior'), color: '#ef4444', icon: '⚔️' },
+  { minLevel: 40, maxLevel: 49, title: tr('Elite'), color: '#ec4899', icon: '👑' },
+  { minLevel: 50, maxLevel: 999, title: tr('Legend'), color: '#ffffff', icon: '🌟' },
 ];
 
 export function getTierForLevel(level: number): TitleTier {

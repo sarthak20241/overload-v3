@@ -5,6 +5,7 @@ import { Icon } from '@/components/ui/Icon';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { DRONA_APPROVAL_OPTIONS, type DronaApprovalMode } from '@/lib/dronaApproval';
+import { tr } from '@/lib/i18n';
 
 export function DronaChatSettings({ mode, ready, onChange, onClose }: {
   mode: DronaApprovalMode;
@@ -20,15 +21,15 @@ export function DronaChatSettings({ mode, ready, onChange, onClose }: {
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SafeAreaView style={[styles.page, { backgroundColor: C.background }]}>
           <View style={[styles.header, { borderBottomColor: C.borderSubtle }]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to Drona chat"
+            <Pressable accessibilityRole="button" accessibilityLabel={tr('Back to Drona chat')}
               onPress={onClose} style={[styles.back, { backgroundColor: C.muted }]}>
               <Icon name="arrow-left" size={18} color={C.foreground} />
             </Pressable>
-            <Text accessibilityRole="header" style={[styles.title, { color: C.foreground }]}>Drona chat settings</Text>
+            <Text accessibilityRole="header" style={[styles.title, { color: C.foreground }]}>{tr('Drona chat settings')}</Text>
           </View>
           <ScrollView contentContainerStyle={styles.content}>
-            <Text accessibilityRole="header" style={[styles.section, { color: C.foreground }]}>Action approvals</Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel="Action approvals" style={styles.options}>
+            <Text accessibilityRole="header" style={[styles.section, { color: C.foreground }]}>{tr('Action approvals')}</Text>
+            <View accessibilityRole="radiogroup" accessibilityLabel={tr('Action approvals')} style={styles.options}>
               {DRONA_APPROVAL_OPTIONS.map((option) => {
                 const selected = mode === option.mode;
                 return (
@@ -59,11 +60,10 @@ export function DronaChatSettings({ mode, ready, onChange, onClose }: {
               })}
             </View>
             <Text style={[styles.detail, { color: C.textMuted }]}>
-              Deletions, purchases, account changes, and device permissions always need your confirmation.
-              This preference applies to new requests on this device.
+              {tr('Deletions, purchases, account changes, and device permissions always need your confirmation. This preference applies to new requests on this device.')}
             </Text>
             {error && <Text accessibilityRole="alert" style={[styles.detail, { color: C.foreground }]}>
-              Couldn’t save your preference. Always Ask is active for this chat.
+              {tr('Couldn’t save your preference. Always Ask is active for this chat.')}
             </Text>}
           </ScrollView>
         </SafeAreaView>

@@ -30,6 +30,7 @@ import { SheetHandle } from '@/components/ui/SheetHandle';
 import {
   STEP_CHIPS, STEPS_STEP, bumpSteps, formatStepsFull, parseStepsText,
 } from '@/lib/stepsEntry';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -110,18 +111,18 @@ export function StepsLogSheet({ visible, current, goal, saving, onSave, onClose 
             <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
             <View style={s.header}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Update steps' : 'Log steps'}</Text>
+                <Text style={[s.title, { color: C.foreground }]}>{editing ? tr('Update steps') : tr('Log steps')}</Text>
                 <Text style={[s.subtitle, { color: C.mutedFg }]}>
-                  {goal ? `Today's steps. Your goal is ${formatStepsFull(goal)}.` : "Today's steps, from your phone, watch or a guess."}
+                  {goal ? tr("Today's steps. Your goal is {goal}.", { goal: formatStepsFull(goal) }) : tr("Today's steps, from your phone, watch or a guess.")}
                 </Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                 <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
             <View style={s.valueRow}>
-              <TouchableOpacity onPress={() => bump(-STEPS_STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={`${STEPS_STEP} steps less`}>
+              <TouchableOpacity onPress={() => bump(-STEPS_STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={tr('{STEPS_STEP} steps less', { STEPS_STEP })}>
                 <Icon name="minus" size={20} color={C.foreground} />
               </TouchableOpacity>
               <View style={s.readout}>
@@ -134,11 +135,11 @@ export function StepsLogSheet({ visible, current, goal, saving, onSave, onClose 
                   placeholderTextColor={C.textDim}
                   maxLength={7}
                   selectTextOnFocus
-                  accessibilityLabel="Steps today"
+                  accessibilityLabel={tr('Steps today')}
                 />
-                <Text style={[s.unit, { color: C.textMuted }]}>steps today</Text>
+                <Text style={[s.unit, { color: C.textMuted }]}>{tr('steps today')}</Text>
               </View>
-              <TouchableOpacity onPress={() => bump(STEPS_STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={`${STEPS_STEP} steps more`}>
+              <TouchableOpacity onPress={() => bump(STEPS_STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={tr('{STEPS_STEP} steps more', { STEPS_STEP })}>
                 <Icon name="plus" size={20} color={C.foreground} />
               </TouchableOpacity>
             </View>
@@ -166,9 +167,9 @@ export function StepsLogSheet({ visible, current, goal, saving, onSave, onClose 
               style={[s.saveBtn, { backgroundColor: C.accent, opacity: saving || !valid ? 0.6 : 1 }]}
               activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityLabel="Save today's steps"
+              accessibilityLabel={tr("Save today's steps")}
             >
-              {saving ? <OrbLoader color={C.primaryFg} /> : <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? 'Update' : 'Save'}</Text>}
+              {saving ? <OrbLoader color={C.primaryFg} /> : <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? tr('Update') : tr('Save')}</Text>}
             </TouchableOpacity>
           </Pressable>
         </SheetView>

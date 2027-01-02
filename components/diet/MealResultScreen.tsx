@@ -68,14 +68,15 @@ import { PARSE_SPEED_COPY, type ParseSpeed } from '@/lib/parseSpeed';
 import { uncertain, provenance } from './ParsedMealCard';
 import { MealPhotos } from './MealPhotos';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { lc, locale, tr } from '@/lib/i18n';
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
-  { value: 'breakfast', label: 'Breakfast' },
-  { value: 'lunch', label: 'Lunch' },
-  { value: 'dinner', label: 'Dinner' },
-  { value: 'snack', label: 'Snack' },
+  { value: 'breakfast', label: tr('Breakfast') },
+  { value: 'lunch', label: tr('Lunch') },
+  { value: 'dinner', label: tr('Dinner') },
+  { value: 'snack', label: tr('Snack') },
 ];
-const mealLabel = (m: MealType) => MEAL_OPTIONS.find((o) => o.value === m)?.label ?? 'Snack';
+const mealLabel = (m: MealType) => MEAL_OPTIONS.find((o) => o.value === m)?.label ?? tr('Snack');
 
 /** The screen's whole type scale. Nothing here uses another size. */
 const T = { title: 22, body: 16, small: 14, tiny: 12 } as const;
@@ -201,12 +202,12 @@ export function MealResultScreen(props: Props) {
   const fiberKnown = items.every((it) => it.fiber_g != null);
   const sections = sectionsOfItems(items, mealType);
   const multi = sections.length > 1;
-  const destination = multi ? `${sections.length} meals` : mealLabel(mealType);
-  const title = multi ? 'Your meals' : `Your ${mealLabel(mealType).toLowerCase()}`;
+  const destination = multi ? tr('{n} meals', { n: sections.length }) : mealLabel(mealType);
+  const title = multi ? tr('Your meals') : tr('Your {mealType}', { mealType: lc(mealLabel(mealType)) });
   // A source tag only says something when the lines differ. When every line
   // came the same way ("Drona's estimate" on all three), it is said once,
   // next to the count.
-  const provOf = (it: ParsedMealItem) => (it.saved_meal ? 'saved meal' : swapLabel(it) ?? provenance(it.source));
+  const provOf = (it: ParsedMealItem) => (it.saved_meal ? tr('saved meal') : swapLabel(it) ?? provenance(it.source));
   const provs = items.map(provOf);
   const sharedProv = provs.every((p) => p === provs[0]) ? provs[0] : undefined;
   const orbState = updating ? 'working' : busyChecking ? 'searching' : 'listening';
@@ -235,15 +236,15 @@ export function MealResultScreen(props: Props) {
           disabled={frozen}
           style={({ pressed }) => [s.line1, pressed && s.pressed]}
           accessibilityRole="button"
-          accessibilityLabel={`Edit ${it.food_name}, ${r0(it.kcal)} calories`}
-          accessibilityHint="Opens the portion, food and numbers"
+          accessibilityLabel={tr('Edit {food_name}, {kcal} calories', { food_name: it.food_name, kcal: r0(it.kcal) })}
+          accessibilityHint={tr('Opens the portion, food and numbers')}
         >
           <Text style={s.itemName} numberOfLines={2}>
             {it.food_name}
             {!!prov && <Text style={s.tag}>{'  '}{prov}</Text>}
           </Text>
           {it.verified && (
-            <View style={s.verified} accessibilityLabel="Verified by two sources">
+            <View style={s.verified} accessibilityLabel={tr('Verified by two sources')}>
               <Icon name="check" size={10} color={C.accentText} />
             </View>
           )}
@@ -260,7 +261,7 @@ export function MealResultScreen(props: Props) {
                 hitSlop={6}
                 style={({ pressed }) => [s.stepBtn, pressed && s.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`Less ${it.food_name}`}
+                accessibilityLabel={tr('Less {food_name}', { food_name: it.food_name })}
               >
                 <Icon name="minus" size={12} color={C.textSecondary} />
               </Pressable>
@@ -270,8 +271,8 @@ export function MealResultScreen(props: Props) {
               disabled={frozen}
               style={({ pressed }) => [s.amountTxtBox, !stepper && s.amountPlain, pressed && s.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`Amount ${formatServing(it.quantity, it.serving_label, foodUnit, it.grams)}`}
-              accessibilityHint="Opens the editor to change the amount or the unit"
+              accessibilityLabel={tr('Amount {quantity}', { quantity: formatServing(it.quantity, it.serving_label, foodUnit, it.grams) })}
+              accessibilityHint={tr('Opens the editor to change the amount or the unit')}
             >
               <Text style={s.amountTxt} numberOfLines={1}>{formatServing(it.quantity, it.serving_label, foodUnit, it.grams)}</Text>
             </Pressable>
@@ -282,7 +283,7 @@ export function MealResultScreen(props: Props) {
                 hitSlop={6}
                 style={({ pressed }) => [s.stepBtn, pressed && s.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`More ${it.food_name}`}
+                accessibilityLabel={tr('More {food_name}', { food_name: it.food_name })}
               >
                 <Icon name="plus" size={12} color={C.textSecondary} />
               </Pressable>
@@ -302,7 +303,7 @@ export function MealResultScreen(props: Props) {
               hitSlop={6}
               style={({ pressed }) => [s.removeBtn, pressed && s.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`Remove ${it.food_name}`}
+              accessibilityLabel={tr('Remove {food_name}', { food_name: it.food_name })}
             >
               <Icon name="x" size={14} color={C.textMuted} />
             </Pressable>
@@ -314,7 +315,7 @@ export function MealResultScreen(props: Props) {
 
         {options.length > 0 && (
           <View style={s.swapRow}>
-            <Text style={s.swapLead}>Not this one?</Text>
+            <Text style={s.swapLead}>{tr('Not this one?')}</Text>
             {options.map((o, k) => (
               <Pressable
                 key={`${o.food_name}-${k}`}
@@ -323,10 +324,10 @@ export function MealResultScreen(props: Props) {
                 hitSlop={8}
                 style={({ pressed }) => [s.swapChip, pressed && s.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`Swap to ${o.food_name}, ${r0(optionAt(o, it.grams).kcal)} calories`}
+                accessibilityLabel={tr('Swap to {food_name}, {kcal} calories', { food_name: o.food_name, kcal: r0(optionAt(o, it.grams).kcal) })}
               >
                 <Text style={s.swapTxt} numberOfLines={1}>
-                  {o.food_name} · {r0(optionAt(o, it.grams).kcal)} kcal
+                  {tr('{food_name} · {kcal} kcal', { food_name: o.food_name, kcal: r0(optionAt(o, it.grams).kcal) })}
                 </Text>
               </Pressable>
             ))}
@@ -340,18 +341,18 @@ export function MealResultScreen(props: Props) {
             hitSlop={{ top: 12, bottom: 12, left: 4, right: 12 }}
             style={({ pressed }) => [s.textAction, pressed && s.pressed]}
             accessibilityRole="button"
-            accessibilityLabel={`Double-check ${it.food_name} online`}
-            accessibilityHint="Looks this food up on the web and offers the numbers it finds"
+            accessibilityLabel={tr('Double-check {food_name} online', { food_name: it.food_name })}
+            accessibilityHint={tr('Looks this food up on the web and offers the numbers it finds')}
           >
             {checkingIndex === i ? (
               <>
-                <OrbLoader size={14} state="searching" accessibilityLabel="Checking" />
-                <Text style={s.textActionTxt}>Checking...</Text>
+                <OrbLoader size={14} state="searching" accessibilityLabel={tr('Checking')} />
+                <Text style={s.textActionTxt}>{tr('Checking...')}</Text>
               </>
             ) : (
               <>
                 <Icon name="search" size={11} color={frozen ? C.textMuted : C.textSecondary} />
-                <Text style={[s.textActionTxt, frozen && { color: C.textMuted }]}>Double-check</Text>
+                <Text style={[s.textActionTxt, frozen && { color: C.textMuted }]}>{tr('Double-check')}</Text>
               </>
             )}
           </Pressable>
@@ -398,8 +399,8 @@ export function MealResultScreen(props: Props) {
             onPress={onClose}
             style={({ pressed }) => [s.iconBtn, photo && !past && s.closeOver, pressed && s.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="Close"
-            accessibilityHint="Keeps this meal waiting on Nutrition"
+            accessibilityLabel={tr('Close')}
+            accessibilityHint={tr('Keeps this meal waiting on Nutrition')}
           >
             <Icon name="chevron-down" size={22} color={photo && !past ? '#ffffff' : C.foreground} />
           </Pressable>
@@ -443,10 +444,10 @@ export function MealResultScreen(props: Props) {
                   multiline
                   submitBehavior="blurAndSubmit"
                   returnKeyType="done"
-                  accessibilityLabel="Name this meal"
+                  accessibilityLabel={tr('Name this meal')}
                 />
                 {canName(items) && (
-                  <Pressable onPress={() => nameRef.current?.focus()} hitSlop={14} accessibilityRole="button" accessibilityLabel="Change the name">
+                  <Pressable onPress={() => nameRef.current?.focus()} hitSlop={14} accessibilityRole="button" accessibilityLabel={tr('Change the name')}>
                     <Icon name="edit-2" size={16} color={C.textMuted} />
                   </Pressable>
                 )}
@@ -461,14 +462,14 @@ export function MealResultScreen(props: Props) {
               disabled={!onEditWords || busy}
               style={({ pressed }) => [s.wordsBtn, pressed && s.pressed]}
               accessibilityRole={onEditWords && !busy ? 'button' : 'text'}
-              accessibilityLabel={`You said: ${words}`}
-              accessibilityHint={onEditWords && !busy ? 'Puts your words back in the box to change and send again' : undefined}
+              accessibilityLabel={tr('You said: {words}', { words })}
+              accessibilityHint={onEditWords && !busy ? tr('Puts your words back in the box to change and send again') : undefined}
             >
               <Text style={[s.words, photo && s.wordsLeft]} numberOfLines={photo ? 1 : 2}>{words}</Text>
               {!!onEditWords && !busy && <Icon name="corner-down-left" size={12} color={C.textMuted} />}
             </Pressable>
             {tierFace && (
-              <View style={s.tier} accessibilityLabel={`Read with ${tierFace}`}>
+              <View style={s.tier} accessibilityLabel={tr('Read with {tierFace}', { tierFace })}>
                 <Text style={s.tierTxt}>{tierFace}</Text>
               </View>
             )}
@@ -484,12 +485,12 @@ export function MealResultScreen(props: Props) {
                   style={s.nameInput}
                   value={name}
                   onChangeText={onName}
-                  placeholder="Name this meal"
+                  placeholder={tr('Name this meal')}
                   placeholderTextColor={C.textSecondary}
                   editable={!busy}
                   maxLength={NAME_MAX}
                   returnKeyType="done"
-                  accessibilityLabel="Name this meal"
+                  accessibilityLabel={tr('Name this meal')}
                 />
                 <Text style={s.nameHint}>{nameHint(name)}</Text>
               </View>
@@ -500,10 +501,10 @@ export function MealResultScreen(props: Props) {
             {/* 2. The numbers, in the Drona card's proof strip */}
             <View
               style={s.facts}
-              accessibilityLabel={`${r0(sum.kcal)} calories, ${r0(sum.p)} grams protein, ${r0(sum.c)} grams carbs, ${r0(sum.f)} grams fat`}
+              accessibilityLabel={tr('{kcal} calories, {p} grams protein, {c} grams carbs, {f} grams fat', { kcal: r0(sum.kcal), p: r0(sum.p), c: r0(sum.c), f: r0(sum.f) })}
             >
               {[
-                { label: 'kcal', value: r0(sum.kcal).toLocaleString(), color: C.textMuted },
+                { label: 'kcal', value: r0(sum.kcal).toLocaleString(locale()), color: C.textMuted },
                 { label: 'protein', value: `${r0(sum.p)}g`, color: C.macro.protein },
                 { label: 'carbs', value: `${r0(sum.c)}g`, color: C.macro.carbs },
                 { label: 'fat', value: `${r0(sum.f)}g`, color: C.macro.fat },
@@ -518,7 +519,7 @@ export function MealResultScreen(props: Props) {
               ))}
             </View>
             {fiberKnown && sum.fib >= 0.05 && (
-              <Text style={s.fiber}>{formatMacroGrams(sum.fib)}g fiber</Text>
+              <Text style={s.fiber}>{tr('{fib}g fiber', { fib: formatMacroGrams(sum.fib) })}</Text>
             )}
           </View>
 
@@ -533,7 +534,7 @@ export function MealResultScreen(props: Props) {
                   onPress={onDismissNotice}
                   hitSlop={12}
                   accessibilityRole="button"
-                  accessibilityLabel="Dismiss"
+                  accessibilityLabel={tr('Dismiss')}
                 >
                   <Icon name="x" size={14} color={C.textMuted} style={{ marginTop: 2 }} />
                 </Pressable>
@@ -545,7 +546,7 @@ export function MealResultScreen(props: Props) {
                     style={({ pressed }) => [s.keepBtn, pressed && s.pressed]}
                     accessibilityRole="button"
                   >
-                    <Text style={s.keepTxt}>Keep mine</Text>
+                    <Text style={s.keepTxt}>{tr('Keep mine')}</Text>
                   </Pressable>
                   <Pressable
                     onPress={onAcceptProposal}
@@ -576,9 +577,9 @@ export function MealResultScreen(props: Props) {
             {/* 4. The foods */}
             <View ref={linesRef} collapsable={false}>
             <View style={s.listHead}>
-              <Text style={s.eyebrow}>Foods</Text>
+              <Text style={s.eyebrow}>{tr('Foods')}</Text>
               <Text style={s.listCount}>
-                {items.length} {items.length === 1 ? 'item' : 'items'}{sharedProv ? ` · ${sharedProv}` : ''}
+                {items.length} {items.length === 1 ? tr('item') : tr('items')}{sharedProv ? ` · ${sharedProv}` : ''}
               </Text>
             </View>
             {multi
@@ -592,7 +593,7 @@ export function MealResultScreen(props: Props) {
                       accessibilityRole="button"
                       accessibilityState={{ expanded: picker === sec }}
                       accessibilityLabel={`${mealLabel(sec)}, ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`}
-                      accessibilityHint="Move these lines to another meal"
+                      accessibilityHint={tr('Move these lines to another meal')}
                     >
                       <Text style={s.groupHeadTxt}>{mealLabel(sec)}</Text>
                       <Icon name={picker === sec ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
@@ -614,8 +615,8 @@ export function MealResultScreen(props: Props) {
                     style={({ pressed }) => [s.placeBtn, pressed && s.pressed]}
                     accessibilityRole="button"
                     accessibilityState={{ expanded: picker === 'all' }}
-                    accessibilityLabel={`Meal: ${mealLabel(mealType)}`}
-                    accessibilityHint="Pick the meal this goes to"
+                    accessibilityLabel={tr('Meal: {mealType}', { mealType: mealLabel(mealType) })}
+                    accessibilityHint={tr('Pick the meal this goes to')}
                   >
                     <Text style={s.placeTxt}>{mealLabel(mealType)}</Text>
                     <Icon name={picker === 'all' ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
@@ -627,8 +628,8 @@ export function MealResultScreen(props: Props) {
                 onPress={onPickDay}
                 style={({ pressed }) => [s.placeBtn, pressed && s.pressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`Day: ${dayLabel}`}
-                accessibilityHint="Pick another day for this meal"
+                accessibilityLabel={tr('Day: {dayLabel}', { dayLabel })}
+                accessibilityHint={tr('Pick another day for this meal')}
               >
                 <Text style={s.placeTxt}>{dayLabel}</Text>
                 <Icon name="chevron-down" size={14} color={C.textMuted} />
@@ -652,7 +653,7 @@ export function MealResultScreen(props: Props) {
                 hitSlop={8}
                 style={[s.fixPhoto, frozen && { opacity: 0.35 }]}
                 accessibilityRole="button"
-                accessibilityLabel="Add a photo to this meal"
+                accessibilityLabel={tr('Add a photo to this meal')}
               >
                 <Icon name="camera" size={16} color={C.textSecondary} />
               </Pressable>
@@ -661,7 +662,7 @@ export function MealResultScreen(props: Props) {
               style={s.fixInput}
               value={draft.value}
               onChangeText={draft.onChangeText}
-              placeholder="Tell Drona AI what to change"
+              placeholder={tr('Tell Drona AI what to change')}
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
               onSubmitEditing={() => { if (!draft.drafting) sendFix(); }}
@@ -686,7 +687,7 @@ export function MealResultScreen(props: Props) {
                 hitSlop={8}
                 style={[s.fixSend, { opacity: !fix.trim() || busy ? 0.35 : 1 }]}
                 accessibilityRole="button"
-                accessibilityLabel="Send the change to Drona AI"
+                accessibilityLabel={tr('Send the change to Drona AI')}
               >
                 <Icon name="arrow-up" size={14} color={C.background} />
               </Pressable>
@@ -699,7 +700,7 @@ export function MealResultScreen(props: Props) {
                 style={({ pressed }) => [s.discard, pressed && s.pressed]}
                 accessibilityRole="button"
               >
-                <Text style={s.discardTxt}>Discard</Text>
+                <Text style={s.discardTxt}>{tr('Discard')}</Text>
               </Pressable>
               <Pressable
                 ref={addRef}
@@ -711,7 +712,7 @@ export function MealResultScreen(props: Props) {
                 accessibilityState={{ disabled: frozen || micBusy }}
                 accessibilityLabel={addLabel(destination, dayLabel)}
               >
-                <Text style={s.primaryText} numberOfLines={1}>{adding ? 'Adding...' : addLabel(destination, dayLabel)}</Text>
+                <Text style={s.primaryText} numberOfLines={1}>{adding ? tr('Adding...') : addLabel(destination, dayLabel)}</Text>
               </Pressable>
             </View>
           )}

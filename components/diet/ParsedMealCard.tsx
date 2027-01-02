@@ -55,6 +55,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { haptics } from '@/lib/haptics';
 import { splitCardSpace } from '@/lib/mealCardSplit';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 /** One more state for "Just log it": `sent` (the stream dropped after the
  *  request left; the diary will show what happened). A SUCCESSFUL auto-log has
@@ -77,13 +78,13 @@ export interface StreamingRow {
 }
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
-  { value: 'breakfast', label: 'Breakfast' },
-  { value: 'lunch', label: 'Lunch' },
-  { value: 'dinner', label: 'Dinner' },
-  { value: 'snack', label: 'Snacks' },
+  { value: 'breakfast', label: tr('Breakfast') },
+  { value: 'lunch', label: tr('Lunch') },
+  { value: 'dinner', label: tr('Dinner') },
+  { value: 'snack', label: tr('Snacks') },
 ];
 
-const mealLabel = (m: MealType) => MEAL_OPTIONS.find((o) => o.value === m)?.label ?? 'Snacks';
+const mealLabel = (m: MealType) => MEAL_OPTIONS.find((o) => o.value === m)?.label ?? tr('Snacks');
 
 interface Props {
   state: ParseCardState;
@@ -216,10 +217,10 @@ export function provenance(source: ParsedMealItem['source']): string | null {
   switch (source) {
     case 'off':
     case 'fatsecret':
-    case 'web': return 'from label';
-    case 'estimate': return "Drona AI's estimate";
-    case 'manual': return 'edited';
-    case 'recipe': return 'built from parts';
+    case 'web': return tr('from label');
+    case 'estimate': return tr("Drona AI's estimate");
+    case 'manual': return tr('edited');
+    case 'recipe': return tr('built from parts');
     default: return null; // catalog
   }
 }
@@ -417,7 +418,7 @@ export function ParsedMealCard({
   const sections = sectionsOfItems(items, selected);
   const multi = sections.length > 1;
   const [openGroup, setOpenGroup] = useState<MealType | null>(null);
-  const destination = multi ? `${sections.length} meals` : mealLabel(selected);
+  const destination = multi ? tr('{n} meals', { n: sections.length }) : mealLabel(selected);
 
   /** One line of the review list. `i` is the line's index in meal.items - the
    *  handle every callback uses - and stays the same whether the list is flat
@@ -430,7 +431,7 @@ export function ParsedMealCard({
     // As served it is the one they log most (userFoodMemory.decideMemory);
     // after a swap it is one they log less.
     const options = it.alternatives ?? [];
-    const prov = it.saved_meal ? 'saved meal' : swapLabel(it) ?? provenance(it.source);
+    const prov = it.saved_meal ? tr('saved meal') : swapLabel(it) ?? provenance(it.source);
     return (
       <Pressable
         key={i}
@@ -441,9 +442,9 @@ export function ParsedMealCard({
         // row is read-only for that window. Announcing "Edit ..." and promising
         // an editor tells a screen-reader user to do what the row cannot.
         accessibilityLabel={onEditItem
-          ? `Edit ${it.food_name}, ${r0(it.kcal)} calories`
-          : `${it.food_name}, ${r0(it.kcal)} calories`}
-        accessibilityHint={onEditItem ? "Opens serving, quantity and macro editing" : undefined}
+          ? tr('Edit {food_name}, {kcal} calories', { food_name: it.food_name, kcal: r0(it.kcal) })
+          : tr('{food_name}, {kcal} calories', { food_name: it.food_name, kcal: r0(it.kcal) })}
+        accessibilityHint={onEditItem ? tr('Opens serving, quantity and macro editing') : undefined}
       >
         <View style={s.itemHead}>
           <Text style={s.itemName} numberOfLines={1}>
@@ -459,7 +460,7 @@ export function ParsedMealCard({
           {it.verified && (
             <View style={s.verifiedChip}>
               <Icon name="check" size={9} color={C.accentText} />
-              <Text style={s.verifiedText}>VERIFIED</Text>
+              <Text style={s.verifiedText}>{tr('VERIFIED')}</Text>
             </View>
           )}
           {prov && <Text style={s.provChip}>{prov}</Text>}
@@ -469,14 +470,14 @@ export function ParsedMealCard({
               onPress={(e) => { e.stopPropagation(); onRemoveItem(i); }}
               hitSlop={6}
               style={s.removeBtn}
-              accessibilityLabel={`Remove ${it.food_name}`}
+              accessibilityLabel={tr('Remove {food_name}', { food_name: it.food_name })}
             >
               <Icon name="x" size={13} color={C.textMuted} />
             </Pressable>
           )}
         </View>
         <View style={s.macros}>
-          <Text style={[s.macroNum, { color: C.foreground }]}>{r0(it.kcal)} cal</Text>
+          <Text style={[s.macroNum, { color: C.foreground }]}>{tr('{kcal} cal', { kcal: r0(it.kcal) })}</Text>
           <Text style={[s.macroNum, { color: C.macro.protein }]}>{formatMacroGrams(it.protein_g)}g P</Text>
           <Text style={[s.macroNum, { color: C.macro.carbs }]}>{formatMacroGrams(it.carb_g)}g C</Text>
           <Text style={[s.macroNum, { color: C.macro.fat }]}>{formatMacroGrams(it.fat_g)}g F</Text>
@@ -486,7 +487,7 @@ export function ParsedMealCard({
             with the parse, so the swap is instant and offline. */}
         {onSwapItem && options.length > 0 && (
           <View style={s.swapRow}>
-            <Text style={s.swapLead}>Not this one?</Text>
+            <Text style={s.swapLead}>{tr('Not this one?')}</Text>
             {options.map((o, k) => (
               <Pressable
                 key={`${o.food_name}-${k}`}
@@ -494,10 +495,10 @@ export function ParsedMealCard({
                 hitSlop={8}
                 style={({ pressed }) => [s.swapChip, pressed && s.itemPressed]}
                 accessibilityRole="button"
-                accessibilityLabel={`Swap to ${o.food_name}, ${r0(optionAt(o, it.grams).kcal)} calories`}
+                accessibilityLabel={tr('Swap to {food_name}, {kcal} calories', { food_name: o.food_name, kcal: r0(optionAt(o, it.grams).kcal) })}
               >
                 <Text style={s.swapTxt} numberOfLines={1}>
-                  {o.food_name} · {r0(optionAt(o, it.grams).kcal)} cal
+                  {tr('{food_name} · {kcal} cal', { food_name: o.food_name, kcal: r0(optionAt(o, it.grams).kcal) })}
                 </Text>
               </Pressable>
             ))}
@@ -514,20 +515,20 @@ export function ParsedMealCard({
             disabled={checkingIndex !== null && checkingIndex !== undefined}
             hitSlop={8}
             style={s.checkBtn}
-            accessibilityLabel={`Double-check ${it.food_name} online`}
-            accessibilityHint="Looks this food up on the web and offers the numbers it finds"
+            accessibilityLabel={tr('Double-check {food_name} online', { food_name: it.food_name })}
+            accessibilityHint={tr('Looks this food up on the web and offers the numbers it finds')}
           >
             {checkingIndex === i
               ? (
                 <>
                   <OrbLoader size="small" color={C.textSecondary} />
-                  <Text style={s.checkTxt}>Checking…</Text>
+                  <Text style={s.checkTxt}>{tr('Checking…')}</Text>
                 </>
               )
               : (
                 <>
                   <Icon name="search" size={11} color={C.textSecondary} />
-                  <Text style={s.checkTxt}>Double-check</Text>
+                  <Text style={s.checkTxt}>{tr('Double-check')}</Text>
                 </>
               )}
           </Pressable>
@@ -539,7 +540,7 @@ export function ParsedMealCard({
   if (isCollapsed && meal) {
     const kcal = r0(meal.items.reduce((sum, it) => sum + it.kcal, 0));
     const n = meal.items.length;
-    const summary = `${n} ${n === 1 ? 'item' : 'items'} · ${kcal} kcal → ${destination}`;
+    const summary = (n === 1 ? tr('{n} item · {kcal} kcal → {destination}', { n, kcal, destination }) : tr('{n} items · {kcal} kcal → {destination}', { n, kcal, destination }));
     return (
       <Animated.View entering={FadeIn.duration(160)} style={[s.card, s.cardCollapsed]}>
         {/* Expand and Discard are SIBLINGS, not nested. A Pressable inside an
@@ -551,8 +552,8 @@ export function ParsedMealCard({
             style={s.collapsedMain}
             accessibilityRole="button"
             accessibilityState={{ expanded: false }}
-            accessibilityLabel={`Waiting to be added: ${summary}`}
-            accessibilityHint="Opens the parsed meal again"
+            accessibilityLabel={tr('Waiting to be added: {summary}', { summary })}
+            accessibilityHint={tr('Opens the parsed meal again')}
           >
             <DronaMark size={16} />
             <Text style={s.collapsedTxt} numberOfLines={1}>{summary}</Text>
@@ -563,7 +564,7 @@ export function ParsedMealCard({
               onPress={onDismiss}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Discard"
+              accessibilityLabel={tr('Discard')}
             >
               <Icon name="x" size={14} color={C.textMuted} />
             </Pressable>
@@ -602,8 +603,8 @@ export function ParsedMealCard({
                 onPress={onWordsPress}
                 style={({ pressed }) => [s.youBubble, pressed && s.itemPressed]}
                 accessibilityRole="button"
-                accessibilityLabel={copied ? 'Copied to clipboard' : `You said: ${rawText}`}
-                accessibilityHint={wordsCut ? 'Shows your whole message' : 'Copies your message'}
+                accessibilityLabel={copied ? tr('Copied to clipboard') : tr('You said: {rawText}', { rawText })}
+                accessibilityHint={wordsCut ? tr('Shows your whole message') : tr('Copies your message')}
               >
                 <Text style={s.youTxt} numberOfLines={wordsOpen ? undefined : 2}>{rawText}</Text>
                 <Text
@@ -621,7 +622,7 @@ export function ParsedMealCard({
                     popover's frame on device. */}
                 {copied && (
                   <View style={s.youCopied} pointerEvents="none">
-                    <Text style={s.youCopiedTxt}>Copied to clipboard</Text>
+                    <Text style={s.youCopiedTxt}>{tr('Copied to clipboard')}</Text>
                   </View>
                 )}
               </Pressable>
@@ -636,8 +637,8 @@ export function ParsedMealCard({
               onPress={onEditWords}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Edit what you wrote"
-              accessibilityHint="Puts your words back in the box to change and send again"
+              accessibilityLabel={tr('Edit what you wrote')}
+              accessibilityHint={tr('Puts your words back in the box to change and send again')}
             >
               <Icon name="corner-down-left" size={12} color={C.textMuted} style={{ marginTop: 9 }} />
             </Pressable>
@@ -647,8 +648,8 @@ export function ParsedMealCard({
               onPress={expand}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Open bigger"
-              accessibilityHint="Lifts this meal into a bigger view to look it over"
+              accessibilityLabel={tr('Open bigger')}
+              accessibilityHint={tr('Lifts this meal into a bigger view to look it over')}
             >
               <Icon name="maximize-2" size={12} color={C.textMuted} style={{ marginTop: 9 }} />
             </Pressable>
@@ -658,8 +659,8 @@ export function ParsedMealCard({
               onPress={onCollapse}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Put it back"
-              accessibilityHint="Returns this meal to the food bar"
+              accessibilityLabel={tr('Put it back')}
+              accessibilityHint={tr('Returns this meal to the food bar')}
             >
               <Icon name="minimize-2" size={13} color={C.textMuted} style={{ marginTop: 8 }} />
             </Pressable>
@@ -670,8 +671,8 @@ export function ParsedMealCard({
               hitSlop={8}
               accessibilityRole="button"
               accessibilityState={{ expanded: true }}
-              accessibilityLabel="Minimize"
-              accessibilityHint="Keeps this meal waiting while you browse the day"
+              accessibilityLabel={tr('Minimize')}
+              accessibilityHint={tr('Keeps this meal waiting while you browse the day')}
             >
               <Icon name="chevron-down" size={15} color={C.textMuted} style={{ marginTop: 7 }} />
             </Pressable>
@@ -688,16 +689,16 @@ export function ParsedMealCard({
           ))}
           {/* Just log it: the rows still fill in while the app is open (people
               like watching it), but the footer says where this is going. */}
-          {autoLogging && <Text style={s.autoNote}>Adding to your diary as it settles</Text>}
+          {autoLogging && <Text style={s.autoNote}>{tr('Adding to your diary as it settles')}</Text>}
         </View>
       )}
 
       {state === 'sent' && (
         <View style={s.dronaRow}>
           <View style={s.avatar}><DronaMark size={10} state="static" /></View>
-          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Sent. Drona AI is adding it to your diary; give it a moment.'}</Text>
+          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? tr('Sent. Drona AI is adding it to your diary; give it a moment.')}</Text>
           {onDismiss && (
-            <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss} accessibilityLabel="Dismiss">
+            <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss} accessibilityLabel={tr('Dismiss')}>
               <Icon name="x" size={15} color={C.textMuted} />
             </Pressable>
           )}
@@ -719,10 +720,10 @@ export function ParsedMealCard({
               with the calories at headline size. Single-line meals skip it:
               the line IS the total. */}
           {items.length > 1 && (
-            <View style={s.totals} accessibilityLabel={`Total ${r0(sum.kcal)} calories, ${items.length} items`}>
+            <View style={s.totals} accessibilityLabel={tr('Total {kcal} calories, {n} items', { kcal: r0(sum.kcal), n: items.length })}>
               <View style={s.totalsHead}>
-                <Text style={s.eyebrow}>Meal total</Text>
-                <Text style={s.totalCount}>{items.length} items</Text>
+                <Text style={s.eyebrow}>{tr('Meal total')}</Text>
+                <Text style={s.totalCount}>{tr('{n} items', { n: items.length })}</Text>
               </View>
               <View style={s.totalsRow}>
                 <Text style={s.totalKcal}>
@@ -774,10 +775,10 @@ export function ParsedMealCard({
                     accessibilityRole="button"
                     accessibilityState={{ expanded: open }}
                     accessibilityLabel={`${mealLabel(sec)}, ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`}
-                    accessibilityHint="Move these lines to another meal"
+                    accessibilityHint={tr('Move these lines to another meal')}
                   >
                     <Text style={s.groupHeadTxt}>{mealLabel(sec)}</Text>
-                    <Text style={s.groupHeadCount}>{rows.length} {rows.length === 1 ? 'item' : 'items'}</Text>
+                    <Text style={s.groupHeadCount}>{rows.length} {rows.length === 1 ? tr('item') : tr('items')}</Text>
                     {!!onMoveGroup && (
                       <Icon name={open ? 'chevron-up' : 'chevron-down'} size={13} color={C.textMuted} />
                     )}
@@ -826,7 +827,7 @@ export function ParsedMealCard({
                 <View style={s.noticeHead}>
                   <View style={s.avatar}><DronaMark size={10} state="static" /></View>
                   <Text style={s.noticeTxt}>{notice}</Text>
-                  <Pressable onPress={onDismissNotice} hitSlop={8} accessibilityLabel="Dismiss">
+                  <Pressable onPress={onDismissNotice} hitSlop={8} accessibilityLabel={tr('Dismiss')}>
                     <Icon name="x" size={13} color={C.textMuted} style={{ marginTop: 3 }} />
                   </Pressable>
                 </View>
@@ -836,7 +837,7 @@ export function ParsedMealCard({
               {!!proposalLabel && (
                 <View style={s.proposalRow}>
                   <Pressable onPress={onDismissNotice} hitSlop={6} style={s.keepBtn}>
-                    <Text style={s.keepTxt}>Keep mine</Text>
+                    <Text style={s.keepTxt}>{tr('Keep mine')}</Text>
                   </Pressable>
                   <Pressable onPress={onAcceptProposal} hitSlop={6} style={s.useBtn}>
                     <Text style={s.useTxt}>{proposalLabel}</Text>
@@ -885,7 +886,7 @@ export function ParsedMealCard({
 
           <View style={[s.actions, multi && s.actionsFirst]}>
             <Pressable onPress={onDismiss} hitSlop={8} style={s.discard}>
-              <Text style={s.discardTxt}>Discard</Text>
+              <Text style={s.discardTxt}>{tr('Discard')}</Text>
             </Pressable>
             <Pressable
               onPress={onAdd}
@@ -896,7 +897,7 @@ export function ParsedMealCard({
               style={[s.addBtn, { opacity: adding || busyChecking ? 0.5 : 1 }]}
             >
               <Icon name="plus" size={14} color={C.background} />
-              <Text style={s.addTxt}>{adding ? 'Adding...' : `Add to ${destination}`}</Text>
+              <Text style={s.addTxt}>{adding ? tr('Adding...') : tr('Add to {destination}', { destination })}</Text>
             </Pressable>
           </View>
           </View>
@@ -908,7 +909,7 @@ export function ParsedMealCard({
           <View style={s.avatar}><DronaMark size={10} state="static" /></View>
           {/* A long answer scrolls in here, so the button below stays on the card. */}
           <ScrollView style={s.replyScroll} contentContainerStyle={s.replyBody} nestedScrollEnabled keyboardShouldPersistTaps="handled">
-            <Text style={[s.dronaTxt, { flex: 0 }]}>{message ?? "That did not look like food. Tell me what you ate."}</Text>
+            <Text style={[s.dronaTxt, { flex: 0 }]}>{message ?? tr('That did not look like food. Tell me what you ate.')}</Text>
           </ScrollView>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={10} style={s.dismiss}>
@@ -927,16 +928,16 @@ export function ParsedMealCard({
 
       {state === 'error' && (
         <View style={s.actions}>
-          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? 'Drona AI could not read that one.'}</Text>
+          <Text style={[s.dronaTxt, { flex: 1 }]}>{message ?? tr('Drona AI could not read that one.')}</Text>
           {onDismiss && (
             <Pressable onPress={onDismiss} hitSlop={8} style={s.discard}>
-              <Text style={s.discardTxt}>Dismiss</Text>
+              <Text style={s.discardTxt}>{tr('Dismiss')}</Text>
             </Pressable>
           )}
           {onRetry && (
             <Pressable onPress={onRetry} hitSlop={8} style={s.addBtn}>
               <Icon name="rotate-cw" size={13} color={C.background} />
-              <Text style={s.addTxt}>Retry</Text>
+              <Text style={s.addTxt}>{tr('Retry')}</Text>
             </Pressable>
           )}
         </View>
@@ -993,7 +994,7 @@ function SettlingRow(
           throughout to say "not final yet" without a second layout. */}
       <View style={s.macros}>
         <Text style={[s.macroNum, { color: C.textMuted }]}>
-          {known ? `${Math.round(kcal)} kcal` : '··· kcal'}
+          {known ? `${Math.round(kcal)} kcal` : tr('··· kcal')}
         </Text>
         {/* Each macro answers for ITSELF. One shared flag keyed off est_kcal
             meant a row with calories but a null protein rendered "0g P" -
@@ -1005,7 +1006,7 @@ function SettlingRow(
         <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_carb_g != null ? `${Math.round(c)}g C` : '···g C'}</Text>
         <Text style={[s.macroNum, { color: C.textMuted }]}>{row.est_fat_g != null ? `${Math.round(f)}g F` : '···g F'}</Text>
       </View>
-      <Text style={s.serving}>working it out</Text>
+      <Text style={s.serving}>{tr('working it out')}</Text>
     </View>
   );
 }
@@ -1079,7 +1080,7 @@ function Analysing({ C, autoLogging, label }: { C: ReturnType<typeof useTheme>['
         </View>
       </View>
       <Animated.Text style={[s.dronaTxt, style]}>
-        {label ? `${label}...` : autoLogging ? 'Drona AI is adding that...' : 'Drona AI is reading that...'}
+        {label ? `${label}...` : autoLogging ? tr('Drona AI is adding that...') : tr('Drona AI is reading that...')}
       </Animated.Text>
     </View>
   );

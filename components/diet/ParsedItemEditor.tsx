@@ -40,12 +40,13 @@ import { isMassUnit, isMeasurementUnit, massToGrams } from '@/lib/units';
 import { foodAmountIn, gramsText, servingLabelIn, type FoodUnit } from '@/lib/unitPrefs';
 import { fromPortion, toPortion, sizeForUnitChange, scaleServingNutrition } from '@/lib/servingSize';
 import { numbersTyped } from '@/lib/loggedEntryEdit';
+import { tr } from '@/lib/i18n';
 
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
-  { value: 'breakfast', label: 'Breakfast' },
-  { value: 'lunch', label: 'Lunch' },
-  { value: 'dinner', label: 'Dinner' },
-  { value: 'snack', label: 'Snacks' },
+  { value: 'breakfast', label: tr('Breakfast') },
+  { value: 'lunch', label: tr('Lunch') },
+  { value: 'dinner', label: tr('Dinner') },
+  { value: 'snack', label: tr('Snacks') },
 ];
 
 interface Props {
@@ -298,7 +299,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
   const aboutLine = useMemo(() => {
     const u = unit.trim();
     if (!(amountNum > 0) || !u || gramsOf(1, u) !== null || !(grams > 0)) return '';
-    return `About ${gramsText(grams, foodUnit)}`;
+    return tr('About {grams}', { grams: gramsText(grams, foodUnit) });
   }, [amountNum, unit, grams, foodUnit]);
 
   const touch = (setter: (v: string) => void) => (v: string) => {
@@ -378,7 +379,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
 
   return (
     <Modal visible={!!item} transparent animationType="slide" onRequestClose={close}>
-      <Pressable style={s.backdrop} onPress={close} accessibilityLabel="Close editor" />
+      <Pressable style={s.backdrop} onPress={close} accessibilityLabel={tr('Close editor')} />
       <View
         style={[
           s.sheet,
@@ -391,17 +392,17 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
         <ScrollView pointerEvents={busy ? 'none' : 'auto'} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={s.nameRow}>
             <TextInput
-              value={name} onChangeText={setName} placeholder="Food name"
+              value={name} onChangeText={setName} placeholder={tr('Food name')}
               // 80 is what the double check sends of a name, so a longer one
               // would be cut there anyway.
               maxLength={80} autoCorrect={false} returnKeyType="done"
               style={s.nameInput} placeholderTextColor={C.textDim}
-              accessibilityLabel="Food name"
+              accessibilityLabel={tr('Food name')}
             />
             <Icon name="edit-2" size={13} color={C.textMuted} />
           </View>
 
-          <Text style={s.eyebrow}>Meal</Text>
+          <Text style={s.eyebrow}>{tr('Meal')}</Text>
           <View style={s.chipWrap}>
             {MEAL_OPTIONS.map((o) => {
               const on = o.value === section;
@@ -413,7 +414,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
                   style={[s.chip, on ? s.chipOn : s.chipOff]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
-                  accessibilityLabel={`Log to ${o.label}`}
+                  accessibilityLabel={tr('Log to {label}', { label: o.label })}
                 >
                   <Text style={[s.chipTxt, { color: on ? C.background : C.textSecondary }]}>
                     {o.label}
@@ -425,7 +426,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
 
           {servings.length > 0 && (
             <>
-              <Text style={s.eyebrow}>Pick a serving</Text>
+              <Text style={s.eyebrow}>{tr('Pick a serving')}</Text>
               <View style={s.chipWrap}>
                 {servings.map((sv) => {
                   const on = servingOn(sv);
@@ -435,7 +436,7 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
                       onPress={() => applyServing(sv)}
                       hitSlop={4}
                       style={[s.chip, on ? s.chipOn : s.chipOff]}
-                      accessibilityLabel={`Serving ${servingLabelIn(sv.label, foodUnit)}, ${gramsText(sv.grams, foodUnit)}`}
+                      accessibilityLabel={tr('Serving {label}, {grams}', { label: servingLabelIn(sv.label, foodUnit), grams: gramsText(sv.grams, foodUnit) })}
                     >
                       <Text style={[s.chipTxt, { color: on ? C.background : C.textSecondary }]}>
                         {servingLabelIn(sv.label, foodUnit)}
@@ -450,47 +451,47 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
           {/* Two boxes, the two the line stores: [amount] [unit], "150 g". */}
           <View style={s.row}>
             <View style={s.amountCol}>
-              <Text style={s.eyebrow}>Amount</Text>
+              <Text style={s.eyebrow}>{tr('Amount')}</Text>
               <TextInput
                 value={amount} onChangeText={onAmountChange} keyboardType="decimal-pad"
-                style={s.input} placeholderTextColor={C.textDim} accessibilityLabel="Amount"
+                style={s.input} placeholderTextColor={C.textDim} accessibilityLabel={tr('Amount')}
               />
             </View>
             <View style={s.unitCol}>
               <View style={s.unitHead}>
-                <Text style={s.eyebrow}>Unit</Text>
+                <Text style={s.eyebrow}>{tr('Unit')}</Text>
                 <UnitSwitch kind="food" surface="food_editor" plain style={s.unitSwitch} textStyle={s.unitSwitchTxt} />
               </View>
               <TextInput
-                value={unit} onChangeText={setUnit} onBlur={() => { commitUnit(); }} placeholder={`${foodUnit}, slice`}
+                value={unit} onChangeText={setUnit} onBlur={() => { commitUnit(); }} placeholder={tr('{foodUnit}, slice', { foodUnit })}
                 autoCapitalize="none" autoCorrect={false}
-                style={s.input} placeholderTextColor={C.textDim} accessibilityLabel="Unit"
+                style={s.input} placeholderTextColor={C.textDim} accessibilityLabel={tr('Unit')}
               />
             </View>
           </View>
           {!!aboutLine && <Text style={s.totalTxt} numberOfLines={1}>{aboutLine}</Text>}
 
           <Text style={[s.eyebrow, { marginTop: Spacing.sm }]}>
-            {!preserveSnapshot && !macrosTouched && per100 ? 'Macros, auto from serving' : 'Macros'}
+            {!preserveSnapshot && !macrosTouched && per100 ? tr('Macros, auto from serving') : tr('Macros')}
           </Text>
           <View style={s.row}>
             <View style={s.field}>
-              <Text style={s.macroLbl}>Calories</Text>
-              <TextInput value={kcal} onChangeText={touch(setKcal)} keyboardType="decimal-pad" style={s.input} accessibilityLabel="Calories" />
+              <Text style={s.macroLbl}>{tr('Calories')}</Text>
+              <TextInput value={kcal} onChangeText={touch(setKcal)} keyboardType="decimal-pad" style={s.input} accessibilityLabel={tr('Calories')} />
             </View>
             <View style={s.field}>
-              <Text style={[s.macroLbl, { color: C.macro.protein }]}>Protein g</Text>
-              <TextInput value={protein} onChangeText={touch(setProtein)} keyboardType="decimal-pad" style={s.input} accessibilityLabel="Protein grams" />
+              <Text style={[s.macroLbl, { color: C.macro.protein }]}>{tr('Protein g')}</Text>
+              <TextInput value={protein} onChangeText={touch(setProtein)} keyboardType="decimal-pad" style={s.input} accessibilityLabel={tr('Protein grams')} />
             </View>
           </View>
           <View style={s.row}>
             <View style={s.field}>
-              <Text style={[s.macroLbl, { color: C.macro.carbs }]}>Carbs g</Text>
-              <TextInput value={carb} onChangeText={touch(setCarb)} keyboardType="decimal-pad" style={s.input} accessibilityLabel="Carb grams" />
+              <Text style={[s.macroLbl, { color: C.macro.carbs }]}>{tr('Carbs g')}</Text>
+              <TextInput value={carb} onChangeText={touch(setCarb)} keyboardType="decimal-pad" style={s.input} accessibilityLabel={tr('Carb grams')} />
             </View>
             <View style={s.field}>
-              <Text style={[s.macroLbl, { color: C.macro.fat }]}>Fat g</Text>
-              <TextInput value={fat} onChangeText={touch(setFat)} keyboardType="decimal-pad" style={s.input} accessibilityLabel="Fat grams" />
+              <Text style={[s.macroLbl, { color: C.macro.fat }]}>{tr('Fat g')}</Text>
+              <TextInput value={fat} onChangeText={touch(setFat)} keyboardType="decimal-pad" style={s.input} accessibilityLabel={tr('Fat grams')} />
             </View>
           </View>
 
@@ -499,14 +500,16 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
         {anyMacro && (
           <View style={s.macroSumRow}>
             <Text selectable accessibilityLiveRegion="polite" style={s.macroSum}>
-              {`Those macros come to ${r1(fromMacros)} cal${mismatch ? ` — you entered ${r0(kcalNum)}. Yours is what gets logged.` : '.'}`}
+              {(mismatch
+                ? tr('Those macros come to {fromMacros} cal — you entered {kcal}. Yours is what gets logged.', { fromMacros: r1(fromMacros), kcal: r0(kcalNum) })
+                : tr('Those macros come to {fromMacros} cal.', { fromMacros: r1(fromMacros) }))}
             </Text>
             {kcalNum <= 0 && fromMacros > 0 && (
               <Pressable
                 onPress={() => { setMacrosTouched(true); setKcal(String(r0(fromMacros))); haptics.tick(); }}
-                disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel="Use calories from macros"
+                disabled={busy} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Use calories from macros')}
               >
-                <Text style={s.macroSumUse}>Use it</Text>
+                <Text style={s.macroSumUse}>{tr('Use it')}</Text>
               </Pressable>
             )}
           </View>
@@ -514,18 +517,18 @@ export function ParsedItemEditor({ item, onCancel, onSave, busy = false, error, 
 
         {error ? <Text accessibilityRole="alert" style={[s.macroSum, { flex: undefined, color: C.dangerText, marginTop: Spacing.sm }]}>{error}</Text> : null}
         <View style={s.actions}>
-          {onDelete && <Pressable onPress={onDelete} disabled={busy} hitSlop={8} style={{ marginRight: 'auto' }} accessibilityRole="button" accessibilityLabel="Delete food">
-            <Text style={[s.cancelTxt, { color: C.dangerText }]}>Delete</Text>
+          {onDelete && <Pressable onPress={onDelete} disabled={busy} hitSlop={8} style={{ marginRight: 'auto' }} accessibilityRole="button" accessibilityLabel={tr('Delete food')}>
+            <Text style={[s.cancelTxt, { color: C.dangerText }]}>{tr('Delete')}</Text>
           </Pressable>}
           <Pressable onPress={close} style={s.cancel} hitSlop={8}>
-            <Text style={s.cancelTxt}>Cancel</Text>
+            <Text style={s.cancelTxt}>{tr('Cancel')}</Text>
           </Pressable>
           <Pressable
             onPress={save} disabled={!canSave} hitSlop={8}
             style={[s.saveBtn, !canSave && { opacity: 0.4 }]}
             accessibilityRole="button" accessibilityState={{ disabled: !canSave }}
           >
-            <Text style={s.saveTxt}>{busy ? 'Saving…' : 'Save'}</Text>
+            <Text style={s.saveTxt}>{busy ? tr('Saving…') : tr('Save')}</Text>
           </Pressable>
         </View>
       </View>

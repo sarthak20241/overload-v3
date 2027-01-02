@@ -36,6 +36,7 @@ import { useSync } from '@/components/SyncProvider';
 import { CardioSheet } from '@/components/program/CardioSheet';
 import { track } from '@/lib/analytics';
 import { Colors, Radius, Spacing, FontSize, FontWeight } from '@/constants/theme';
+import { tr } from '@/lib/i18n';
 
 function GoalHalf({
   icon, label, value, line, progress, color,
@@ -156,13 +157,13 @@ export function ActivityGoalsCard() {
             style={{ flex: 1 }}
             accessibilityRole="button"
             accessibilityLabel={stepsGoal
-              ? `Steps today, ${todaySteps} of ${stepsGoal.target}`
-              : `Steps today, ${todaySteps}. Open Health`}
+              ? tr('Steps today, {todaySteps} of {target}', { todaySteps, target: stepsGoal.target })
+              : tr('Steps today, {todaySteps}. Open Health', { todaySteps })}
           >
             {stepsHalf && (
               <GoalHalf
                 icon="footprints"
-                label="Steps"
+                label={tr('Steps')}
                 value={stepsHalf.value}
                 line={stepsHalf.line}
                 progress={stepsHalf.progress}
@@ -180,17 +181,17 @@ export function ActivityGoalsCard() {
             }}
             style={{ flex: 1 }}
             accessibilityRole="button"
-            accessibilityLabel={`No steps yet today. Goal ${targets!.stepsTarget}. Log today's steps`}
+            accessibilityLabel={tr("No steps yet today. Goal {stepsTarget}. Log today's steps", { stepsTarget: targets!.stepsTarget })}
           >
             <View style={{ flex: 1, gap: 6 }}>
               <View style={styles.head}>
                 <Icon name="footprints" size={12} color={stepsColor} />
-                <Text style={[styles.label, { color: stepsColor }]}>Steps</Text>
+                <Text style={[styles.label, { color: stepsColor }]}>{tr('Steps')}</Text>
                 <View style={{ flex: 1 }} />
                 <Text style={[styles.value, { color: C.textMuted }]}>{`– / ${shortSteps(targets!.stepsTarget!)}`}</Text>
               </View>
               <View style={[styles.track, { backgroundColor: C.muted }]} />
-              <Text style={[styles.line, { color: stepsColor }]} numberOfLines={1}>Log today&apos;s steps</Text>
+              <Text style={[styles.line, { color: stepsColor }]} numberOfLines={1}>{tr("Log today's steps")}</Text>
             </View>
           </PressableScale>
         )}
@@ -204,11 +205,11 @@ export function ActivityGoalsCard() {
             }}
             style={{ flex: 1 }}
             accessibilityRole="button"
-            accessibilityLabel="Log cardio"
+            accessibilityLabel={tr('Log cardio')}
           >
             <GoalHalf
               icon="heart"
-              label="Cardio"
+              label={tr('Cardio')}
               value={`${cardio.done} / ${cardio.target}`}
               line={cardioLine(cardio)}
               progress={cardio}

@@ -16,6 +16,7 @@
 
 /** The app stops recording here. The server allows a little over a minute
  *  (transcribe/audio.ts MAX_AUDIO_SECONDS) for a stop that lands late. */
+import { tr } from './i18n.ts';
 export const MAX_CLIP_MS = 60_000;
 /** A tap-tap with nothing said. Dropped on the phone, never uploaded. */
 export const MIN_CLIP_MS = 500;
@@ -172,7 +173,7 @@ export function transcribeOutcome(status: number, body: Record<string, unknown> 
     if (body?.visitor === true || body?.retry_after_seconds == null) return fail('rate_limited');
     const secs = Number(body?.retry_after_seconds ?? 0) || 60;
     const wait = secs >= 3600 ? `${Math.ceil(secs / 3600)} h` : `${Math.max(1, Math.ceil(secs / 60))} min`;
-    return { ok: false, kind: 'rate_limited', message: `That's a lot of talking for now. Try the mic again in ${wait}.` };
+    return { ok: false, kind: 'rate_limited', message: tr("That's a lot of talking for now. Try the mic again in {wait}.", { wait }) };
   }
   if (status === 402) return fail('no_access');
   // Visitor voice switched off on the server (ANON_VOICE=off).
@@ -184,17 +185,17 @@ export function transcribeOutcome(status: number, body: Record<string, unknown> 
 }
 
 const MESSAGES: Record<Exclude<TranscribeOutcome, { ok: true }>['kind'], string> = {
-  nothing_heard: "I didn't catch that. Try again a little closer to the mic.",
-  too_long: 'That ran past a minute. Keep it shorter and tap again.',
-  too_large: 'That clip was too big to send. Keep it shorter and tap again.',
-  bad_audio: "That recording didn't come through. Tap the mic and try again.",
-  rate_limited: "That's a lot of talking for now. Type it, or try the mic again later.",
-  busy: 'Voice is busy right now. Try again in a minute, or type it.',
-  signed_out: 'Your sign-in ran out. Sign in again to use the mic, or type it.',
-  no_access: "Voice comes with in-app AI, and your plan doesn't include it. You can still type.",
-  unavailable: "Voice isn't switched on yet. Type it for now.",
-  failed: "I couldn't make that out. Try again, or type it.",
-  offline: 'No connection right now. Type it, or try the mic again in a moment.',
+  nothing_heard: tr("I didn't catch that. Try again a little closer to the mic."),
+  too_long: tr('That ran past a minute. Keep it shorter and tap again.'),
+  too_large: tr('That clip was too big to send. Keep it shorter and tap again.'),
+  bad_audio: tr("That recording didn't come through. Tap the mic and try again."),
+  rate_limited: tr("That's a lot of talking for now. Type it, or try the mic again later."),
+  busy: tr('Voice is busy right now. Try again in a minute, or type it.'),
+  signed_out: tr('Your sign-in ran out. Sign in again to use the mic, or type it.'),
+  no_access: tr("Voice comes with in-app AI, and your plan doesn't include it. You can still type."),
+  unavailable: tr("Voice isn't switched on yet. Type it for now."),
+  failed: tr("I couldn't make that out. Try again, or type it."),
+  offline: tr('No connection right now. Type it, or try the mic again in a moment.'),
 };
 
 function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
@@ -209,20 +210,20 @@ function fail(kind: keyof typeof MESSAGES): TranscribeOutcome {
  *  OpenAI) with the names of foods the user logs as spelling hints, and Drona's
  *  model (Anthropic) tidies a chat question. Overload does not keep the audio. */
 export const MIC_COPY = {
-  explainTitle: 'Talk instead of typing',
-  explainBody: "Our AI turns your voice into text. We don't keep the recording.",
+  explainTitle: tr('Talk instead of typing'),
+  explainBody: tr("Our AI turns your voice into text. We don't keep the recording."),
   /** Where the phone can show the words live. */
-  explainBodyLiveIos: "Apple or our AI turns your voice into text. We don't keep the recording.",
-  explainBodyLiveAndroid: "Your phone's speech service or our AI turns your voice into text. We don't keep the recording.",
+  explainBodyLiveIos: tr("Apple or our AI turns your voice into text. We don't keep the recording."),
+  explainBodyLiveAndroid: tr("Your phone's speech service or our AI turns your voice into text. We don't keep the recording."),
   // One button that always goes on to the phone's ask: App Review 5.1.1(iv)
   // (rejected 1.0.6 for "Turn on the mic" + a "Not now" that closed it).
-  explainAllow: 'Continue',
-  settingsTitle: 'The mic is off for Overload',
-  settingsBody: 'Turn on Microphone for Overload in Settings to talk instead of type. Typing always works.',
-  settingsOpen: 'Open Settings',
-  settingsLater: 'Not now',
-  nothingSaid: "I didn't hear anything. Tap the mic and try again.",
-  deniedToast: 'No problem. Typing works just as well.',
+  explainAllow: tr('Continue'),
+  settingsTitle: tr('The mic is off for Overload'),
+  settingsBody: tr('Turn on Microphone for Overload in Settings to talk instead of type. Typing always works.'),
+  settingsOpen: tr('Open Settings'),
+  settingsLater: tr('Not now'),
+  nothingSaid: tr("I didn't hear anything. Tap the mic and try again."),
+  deniedToast: tr('No problem. Typing works just as well.'),
 } as const;
 
 /**

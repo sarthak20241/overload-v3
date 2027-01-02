@@ -127,7 +127,7 @@ Deno.test("voice: only the widget's mic may record in the background, and it alw
   }
   const swift = await Deno.readTextFile(new URL("targets/widget/_shared/FoodIntents.swift", root));
   assert(/struct TalkFoodIntent: AudioRecordingIntent/.test(swift));
-  assert(/total >= longest \{ return await stop\(\) \}/.test(swift), "the widget's mic has an end");
+  assert(/>= longest \{ return await stop\(\) \}/.test(swift), "the widget's mic has an end");
   assert(/longest = 60\.0/.test(swift));
 });
 

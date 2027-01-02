@@ -161,6 +161,7 @@ import {
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { isHardPaywallAccount, markStoreDown } from '@/lib/hardPaywall';
 import { signOutAndCleanUp } from '@/lib/signOutCleanup';
+import { tr } from '@/lib/i18n';
 
 type FunnelStep = 'warmup' | 'reminder' | 'paywall' | 'success';
 
@@ -217,6 +218,11 @@ function entitlementOnTrial(customerInfo: RevenueCatCustomerInfo | null | undefi
     return t === 'TRIAL' || t === 'INTRO' || t === 'trial' || t === 'intro';
   });
 }
+
+/** "Your 7 free days start now. I'll remind you on Jan 9, before anything is charged." */
+const trialStarts = (o: { trialDays: number; remindOn?: string | null }): string =>
+  (o.trialDays > 0 ? tr('Your {n} free days start now.', { n: o.trialDays }) : tr('Your free trial starts now.'))
+  + (o.remindOn ? ` ${tr("I'll remind you on {date}, before anything is charged.", { date: o.remindOn })}` : '');
 
 export default function UpgradeScreen() {
   const router = useRouter();
@@ -485,12 +491,12 @@ export default function UpgradeScreen() {
   const [deleting, setDeleting] = useState(false);
   const handleDeleteAccount = useCallback(() => {
     Alert.alert(
-      'Delete your account?',
-      'This deletes your account and everything in it. It cannot be undone.',
+      tr('Delete your account?'),
+      tr('This deletes your account and everything in it. It cannot be undone.'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: tr('Cancel'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: tr('Delete'),
           style: 'destructive',
           onPress: async () => {
             setDeleting(true);
@@ -510,7 +516,7 @@ export default function UpgradeScreen() {
               router.replace('/(auth)');
             } catch (e: any) {
               setDeleting(false);
-              toast.error(e?.message ? `Couldn't delete the account. ${e.message}` : "Couldn't delete the account. Try again.");
+              toast.error(e?.message ? tr("Couldn't delete the account. {message}", { message: e.message }) : tr("Couldn't delete the account. Try again."));
             }
           },
         },
@@ -523,7 +529,7 @@ export default function UpgradeScreen() {
       await signOutAndCleanUp({ userId: user?.id, supabase, clerkSignOut: signOut, throwIfSignOutFails: true });
     } catch (e) {
       console.warn('[upgrade] sign out failed:', e);
-      toast.error("Couldn't sign out. Check your connection and try again.");
+      toast.error(tr("Couldn't sign out. Check your connection and try again."));
       return;
     }
     track('paywall_signed_out', { source, context });
@@ -650,11 +656,11 @@ export default function UpgradeScreen() {
     const regular = plan ? packages[plan] : undefined;
     if (pkg && pkg !== regular && quickLeftAt(performance.now()) === 0) {
       setMonoNow(performance.now());
-      toast.error('The offer just ended. Prices are back to regular.');
+      toast.error(tr('The offer just ended. Prices are back to regular.'));
       return;
     }
     if (!plan || !pkg) {
-      toast.error('Plan unavailable. Try again.');
+      toast.error(tr('Plan unavailable. Try again.'));
       return;
     }
     if (purchasing || verifying || pendingOrder || activationPending) return;
@@ -717,12 +723,12 @@ export default function UpgradeScreen() {
         // once it has.
         setActivationPending(true);
         track('purchase_completed', { plan, on_trial: false, context, source, tier_flip: 'pending', side, period, paywall_layout: PAYWALL_LAYOUT });
-        toast.info("Payment received. It's taking a moment. Tap Restore in a minute.", { durationMs: 10000 });
+        toast.info(tr("Payment received. It's taking a moment. Tap Restore in a minute."), { durationMs: 10000 });
       } else {
         paywallResolved.current = true;
         track('purchase_completed', { plan, on_trial: false, context, source, tier_flip: 'pending', side, period, paywall_layout: PAYWALL_LAYOUT });
         toast.info(
-          "Purchase received. We're finalizing. Pull to refresh or relaunch in a minute.",
+          tr("Purchase received. We're finalizing. Pull to refresh or relaunch in a minute."),
           { durationMs: 8000 },
         );
         finish();
@@ -800,7 +806,7 @@ export default function UpgradeScreen() {
           period,
           paywall_layout: PAYWALL_LAYOUT,
         });
-        toast.error("That didn't go through. Try again. If you were charged, tap Restore.", { durationMs: 8000 });
+        toast.error(tr("That didn't go through. Try again. If you were charged, tap Restore."), { durationMs: 8000 });
       }
     } finally {
       setPurchasing(false);
@@ -816,7 +822,7 @@ export default function UpgradeScreen() {
       const info = await restorePurchases();
       if (!info) {
         track('purchase_restore_failed', { reason: 'unavailable', context });
-        toast.info('Purchases unavailable in this build.');
+        toast.info(tr('Purchases unavailable in this build.'));
         return;
       }
       const hasActive = Object.values(info.entitlements?.active ?? {}).some((e) => e.isActive);
@@ -834,15 +840,15 @@ export default function UpgradeScreen() {
           // 'free' is now wrong. The bridge's next profile read sets the name.
           setUserProps({ tier: 'restored', has_active_entitlement: true });
           track('purchase_restored', { context });
-          toast.success('Restored. Welcome back.');
+          toast.success(tr('Restored. Welcome back.'));
           finish();
         } else {
           track('purchase_restore_failed', { reason: 'flip_pending', context });
-          toast.info("Restored. We're finalizing. Try again in a minute.");
+          toast.info(tr("Restored. We're finalizing. Try again in a minute."));
         }
       } else {
         track('purchase_restore_failed', { reason: 'no_active', context });
-        toast.info(`No previous purchases on this ${STORE_ACCOUNT}.`);
+        toast.info(tr('No previous purchases on this {STORE_ACCOUNT}.', { STORE_ACCOUNT }));
       }
     } catch (e) {
       const err = describePurchaseError(e);
@@ -855,7 +861,7 @@ export default function UpgradeScreen() {
         error_message: err.message,
       });
       console.warn('[upgrade] restore failed:', err, e);
-      toast.error('Restore failed. Try again later.');
+      toast.error(tr('Restore failed. Try again later.'));
     } finally {
       setRestoring(false);
     }
@@ -870,7 +876,7 @@ export default function UpgradeScreen() {
   const openHelp = useCallback(() => {
     // No mail app: say where to write instead.
     Linking.openURL('mailto:support@tryoverload.app?subject=Overload%20help').catch(() => {
-      toast.info('Email us at support@tryoverload.app', { durationMs: 8000 });
+      toast.info(tr('Email us at support@tryoverload.app'), { durationMs: 8000 });
     });
   }, [toast]);
   // The one price note (lib/offerNotice.ts): someone who agreed to it can turn
@@ -889,7 +895,7 @@ export default function UpgradeScreen() {
     if (!saved) {
       // Never a promise the phone did not keep. A no holds until the app
       // closes either way, and the row still offers it.
-      toast.error("I couldn't save that. Try again.");
+      toast.error(tr("I couldn't save that. Try again."));
       return;
     }
     if (next === 'on') {
@@ -902,14 +908,14 @@ export default function UpgradeScreen() {
       if (!set) {
         await setOfferNoticeChoice(user.id, 'off');
         toast.info((await getPushPermission()) === 'granted'
-          ? "I couldn't set that. Try again in a minute."
-          : 'Notifications are off for Overload. Turn them on in Settings first.');
+          ? tr("I couldn't set that. Try again in a minute.")
+          : tr('Notifications are off for Overload. Turn them on in Settings first.'));
         return;
       }
     }
     setNoticeChoice(next);
     track('quick_offer_notice_switched', { offer: 'day2', to: next, context });
-    toast.info(next === 'on' ? "Okay. I'll tell you once." : "Okay. I won't message you about prices.");
+    toast.info(next === 'on' ? tr("Okay. I'll tell you once.") : tr("Okay. I won't message you about prices."));
   }, [user?.id, noticeChoice, quickReply, context, toast]);
   // The locked paywall's "More": the system sheet on iPhone, a dialog on
   // Android. Three buttons is that dialog's limit (tapping outside cancels),
@@ -918,14 +924,14 @@ export default function UpgradeScreen() {
   const openMore = useCallback(() => {
     track('paywall_more_opened', { source, context });
     if (Platform.OS === 'ios') {
-      const rows: { text: string; run: () => void; destructive?: boolean }[] = [{ text: 'Get help', run: openHelp }];
+      const rows: { text: string; run: () => void; destructive?: boolean }[] = [{ text: tr('Get help'), run: openHelp }];
       if (noticeChoice && !quickReply?.endsAt) {
-        rows.push({ text: noticeChoice === 'on' ? "Don't message me about prices" : 'Tell me about a lower price', run: () => void switchNotice() });
+        rows.push({ text: noticeChoice === 'on' ? tr("Don't message me about prices") : tr('Tell me about a lower price'), run: () => void switchNotice() });
       }
-      rows.push({ text: 'Sign out', run: handleSignOut }, { text: 'Delete account', run: handleDeleteAccount, destructive: true });
+      rows.push({ text: tr('Sign out'), run: handleSignOut }, { text: tr('Delete account'), run: handleDeleteAccount, destructive: true });
       ActionSheetIOS.showActionSheetWithOptions(
         {
-          options: [...rows.map((r) => r.text), 'Cancel'],
+          options: [...rows.map((r) => r.text), tr('Cancel')],
           cancelButtonIndex: rows.length,
           destructiveButtonIndex: rows.findIndex((r) => r.destructive),
         },
@@ -933,10 +939,10 @@ export default function UpgradeScreen() {
       );
       return;
     }
-    Alert.alert('More', undefined, [
-      { text: 'Get help', onPress: openHelp },
-      { text: 'Sign out', onPress: handleSignOut },
-      { text: 'Delete account', style: 'destructive', onPress: handleDeleteAccount },
+    Alert.alert(tr('More'), undefined, [
+      { text: tr('Get help'), onPress: openHelp },
+      { text: tr('Sign out'), onPress: handleSignOut },
+      { text: tr('Delete account'), style: 'destructive', onPress: handleDeleteAccount },
     ], { cancelable: true });
   }, [openHelp, handleSignOut, handleDeleteAccount, source, context, noticeChoice, quickReply, switchNotice]);
 
@@ -1057,7 +1063,7 @@ export default function UpgradeScreen() {
               entering={FadeInDown.duration(400)}
               style={[u.displayTitle, { color: C.foreground, textAlign: 'center' }]}
             >
-              You don't have to do this alone.
+              {tr("You don't have to do this alone.")}
             </Animated.Text>
             <Animated.View entering={FadeInDown.delay(150).duration(400)} style={u.quoteWrap}>
               {/* Drona's orb, the same one as the coach chat, speaking the
@@ -1066,8 +1072,10 @@ export default function UpgradeScreen() {
               <View style={[u.quoteBubble, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <Text style={[u.quoteText, { color: C.foreground }]}>
                   {buyerPlan?.fresh
-                    ? `I'm Drona AI, your coach. I made your plan${buyerPlan.goal ? ` to reach ${buyerPlan.goal}` : ''}. Now I check on you, and change the plan when life gets busy.`
-                    : "I'm Drona AI, your coach. I make your plan, check on you, and change the plan when life gets busy."}
+                    ? buyerPlan.goal
+                      ? tr("I'm Drona AI, your coach. I made your plan to reach {goal}. Now I check on you, and change the plan when life gets busy.", { goal: buyerPlan.goal })
+                      : tr("I'm Drona AI, your coach. I made your plan. Now I check on you, and change the plan when life gets busy.")
+                    : tr("I'm Drona AI, your coach. I make your plan, check on you, and change the plan when life gets busy.")}
                 </Text>
               </View>
             </Animated.View>
@@ -1077,10 +1085,10 @@ export default function UpgradeScreen() {
               onPress={() => { track('paywall_step_advanced', { from: 'warmup', to: 'reminder', context }); setStep('reminder'); }}
               style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
               accessibilityRole="button"
-              accessibilityLabel="Sounds good"
+              accessibilityLabel={tr('Sounds good')}
             >
               {/* The buyer's answer to Drona's promise, not a sales verb. */}
-              <Text style={[u.ctaText, { color: C.primaryFg }]}>Sounds good</Text>
+              <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Sounds good')}</Text>
             </PressableScale>
           </Animated.View>
         </Animated.View>
@@ -1092,7 +1100,7 @@ export default function UpgradeScreen() {
             <TouchableOpacity
               onPress={() => setStep('warmup')}
               accessibilityRole="button"
-              accessibilityLabel="Back"
+              accessibilityLabel={tr('Back')}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Icon name="chevron-left" size={IconSize.lg} color={C.textMuted} />
@@ -1104,7 +1112,7 @@ export default function UpgradeScreen() {
               entering={FadeInDown.duration(400)}
               style={[u.displayTitle, { color: C.foreground, textAlign: 'center' }]}
             >
-              {canRemind ? `Your first ${selectedTrial} days\nare free.` : 'One moment.'}
+              {canRemind ? tr('Your first {selectedTrial} days\nare free.', { selectedTrial }) : tr('One moment.')}
             </Animated.Text>
             {canRemind ? (
               <Animated.View entering={FadeInDown.delay(160).duration(400)} style={u.timeline}>
@@ -1128,9 +1136,9 @@ export default function UpgradeScreen() {
               onPress={advanceFromReminder}
               style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
               accessibilityRole="button"
-              accessibilityLabel="Continue"
+              accessibilityLabel={tr('Continue')}
             >
-              <Text style={[u.ctaText, { color: C.primaryFg }]}>Continue</Text>
+              <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Continue')}</Text>
             </PressableScale>
           </Animated.View>
         </Animated.View>
@@ -1167,7 +1175,7 @@ export default function UpgradeScreen() {
                 finish();
               }}
               accessibilityRole="button"
-              accessibilityLabel="Close, continue on the free plan"
+              accessibilityLabel={tr('Close, continue on the free plan')}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               // Leaving mid-purchase would drop the "Activating Pro" wait.
               disabled={purchasing || verifying || restoring}
@@ -1207,7 +1215,7 @@ export default function UpgradeScreen() {
               <View style={u.plans}>
                 {sideUnavailable && !storeDown && purchasesUsable && side === 'own_ai' && (
                   <Text style={[u.expoGoText, { color: C.textMuted }]}>
-                    Your own AI plans are coming to this version soon.
+                    {tr('Your own AI plans are coming to this version soon.')}
                   </Text>
                 )}
                 {(storeDown || (sideUnavailable && side === 'drona')) && purchasesUsable && (
@@ -1217,13 +1225,13 @@ export default function UpgradeScreen() {
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                   >
                     <Text style={[u.expoGoText, { color: C.textMuted }]}>
-                      {`Couldn't reach ${STORE_NAME}. Tap to try again.`}
+                      {tr("Couldn't reach {STORE_NAME}. Tap to try again.", { STORE_NAME })}
                     </Text>
                   </TouchableOpacity>
                 )}
                 {!purchasesUsable && (
                   <Text style={[u.expoGoText, { color: C.mutedFg }]}>
-                    In-app purchases need the {STORE_NAME} version of Overload.
+                    {tr('In-app purchases need the {STORE_NAME} version of Overload.', { STORE_NAME })}
                   </Text>
                 )}
               </View>
@@ -1283,17 +1291,17 @@ export default function UpgradeScreen() {
                 {purchasing ? (
                   <>
                     <OrbLoader size="small" color={C.primaryFg} />
-                    <Text style={[u.ctaText, { color: C.primaryFg }]}>Confirming with {STORE_NAME}…</Text>
+                    <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Confirming with {STORE_NAME}…', { STORE_NAME })}</Text>
                   </>
                 ) : verifying ? (
                   <>
                     <OrbLoader size="small" color={C.primaryFg} />
-                    <Text style={[u.ctaText, { color: C.primaryFg }]}>{buyingConnect ? 'Activating…' : 'Activating Pro…'}</Text>
+                    <Text style={[u.ctaText, { color: C.primaryFg }]}>{buyingConnect ? tr('Activating…') : tr('Activating Pro…')}</Text>
                   </>
                 ) : pendingOrder ? (
-                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Waiting for your bank</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Waiting for your bank')}</Text>
                 ) : activationPending ? (
-                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Payment received</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Payment received')}</Text>
                 ) : (
                   <Text style={[u.ctaText, { color: C.primaryFg }]}>{ctaLabel}</Text>
                 )}
@@ -1307,7 +1315,7 @@ export default function UpgradeScreen() {
               <View style={u.pwNoPay}>
                 <View style={u.pwNoPayRow}>
                   <Icon name="check" size={IconSize.sm} color={C.foreground} />
-                  <Text style={[u.pwNoPayText, { color: C.foreground }]}>No payment today</Text>
+                  <Text style={[u.pwNoPayText, { color: C.foreground }]}>{tr('No payment today')}</Text>
                 </View>
                 <Text style={[u.pwTrialLine, { color: C.textSecondary }]}>{trialLine(period, selectedPrice, selectedTrial, new Date())}</Text>
               </View>
@@ -1329,13 +1337,13 @@ export default function UpgradeScreen() {
                 onPress={handleRestore}
                 disabled={restoring}
                 accessibilityRole="button"
-                accessibilityLabel="Restore purchases"
+                accessibilityLabel={tr('Restore purchases')}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
                 {restoring ? (
                   <OrbLoader size="small" color={C.textMuted} />
                 ) : (
-                  <Text style={[u.footLink, { color: C.textMuted }]}>Restore</Text>
+                  <Text style={[u.footLink, { color: C.textMuted }]}>{tr('Restore')}</Text>
                 )}
               </TouchableOpacity>
               {/* One item, two links: Apple wants both pages on a paywall,
@@ -1346,7 +1354,7 @@ export default function UpgradeScreen() {
                   accessibilityRole="link"
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 4 }}
                 >
-                  <Text style={[u.footLink, { color: C.textMuted }]}>Terms</Text>
+                  <Text style={[u.footLink, { color: C.textMuted }]}>{tr('Terms')}</Text>
                 </TouchableOpacity>
                 <Text style={[u.footLink, { color: C.textMuted }]}>{' & '}</Text>
                 <TouchableOpacity
@@ -1354,7 +1362,7 @@ export default function UpgradeScreen() {
                   accessibilityRole="link"
                   hitSlop={{ top: 10, bottom: 10, left: 4, right: 10 }}
                 >
-                  <Text style={[u.footLink, { color: C.textMuted }]}>Privacy</Text>
+                  <Text style={[u.footLink, { color: C.textMuted }]}>{tr('Privacy')}</Text>
                 </TouchableOpacity>
               </View>
               {/* Friend, campaign or store discount code: the invite screen
@@ -1366,7 +1374,7 @@ export default function UpgradeScreen() {
                 accessibilityRole="button"
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Text style={[u.footLink, { color: C.textMuted }]}>Have a code?</Text>
+                <Text style={[u.footLink, { color: C.textMuted }]}>{tr('Have a code?')}</Text>
               </TouchableOpacity>
               {/* A locked new account cannot reach Profile, so the paywall
                   must offer sign out (wrong account), delete account (Apple
@@ -1377,10 +1385,10 @@ export default function UpgradeScreen() {
                   onPress={openMore}
                   disabled={deleting || purchasing || verifying || restoring}
                   accessibilityRole="button"
-                  accessibilityLabel="More: sign out, delete account, help"
+                  accessibilityLabel={tr('More: sign out, delete account, help')}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Text style={[u.footLink, { color: C.textMuted }]}>{deleting ? 'Deleting…' : 'More'}</Text>
+                  <Text style={[u.footLink, { color: C.textMuted }]}>{deleting ? tr('Deleting…') : tr('More')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -1399,7 +1407,7 @@ export default function UpgradeScreen() {
               entering={FadeInDown.delay(100).duration(400)}
               style={[u.displayTitle, { color: C.foreground, textAlign: 'center' }]}
             >
-              You're in.
+              {tr("You're in.")}
             </Animated.Text>
             <Animated.Text
               entering={FadeInDown.delay(200).duration(400)}
@@ -1407,24 +1415,24 @@ export default function UpgradeScreen() {
             >
               {outcome && isConnectPlan(outcome.plan)
                 ? outcome.plan === 'connect_lifetime'
-                  ? 'Overload Connect is yours for good. Connect your AI next.'
+                  ? tr('Overload Connect is yours for good. Connect your AI next.')
                   : outcome.onTrial
-                    ? `${outcome.trialDays > 0 ? `Your ${outcome.trialDays} free days start` : 'Your free trial starts'} now.${outcome.remindOn ? ` I'll remind you on ${outcome.remindOn}, before anything is charged.` : ''} Connect your AI next.`
-                    : 'Overload Connect is active. Connect your AI next.'
+                    ? `${trialStarts(outcome)} ${tr('Connect your AI next.')}`
+                    : tr('Overload Connect is active. Connect your AI next.')
                 // Off sale since 2026-11-12, kept for owners who restore it.
                 : outcome?.plan === 'founding_lifetime'
-                ? "Founding member. Overload Pro is yours for good, and I'm yours to keep."
+                ? tr("Founding member. Overload Pro is yours for good, and I'm yours to keep.")
                 : outcome?.onTrial
-                  ? `Your ${outcome.trialDays > 0 ? `${outcome.trialDays} free days start` : 'free trial starts'} now.${outcome.remindOn ? ` I'll remind you on ${outcome.remindOn}, before anything is charged.` : ''}`
-                  : "Overload Pro is active. Give me a week of your training and judge me on the results."}
+                  ? trialStarts(outcome)
+                  : tr('Overload Pro is active. Give me a week of your training and judge me on the results.')}
             </Animated.Text>
             <Animated.View
               entering={FadeInDown.delay(320).duration(400)}
               style={[u.unlockCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
             >
               {(outcome && isConnectPlan(outcome.plan)
-                ? ['Log in ChatGPT, Claude, and more', `AI food log in the app, ${CONNECT_FOOD_LOGS} a day`, 'Workout tracker, charts and history']
-                : ['Unlimited coach chat', 'Unlimited AI food logs', 'A plan made for you, updated every week']
+                ? [tr('Log in ChatGPT, Claude, and more'), tr('AI food log in the app, {CONNECT_FOOD_LOGS} a day', { CONNECT_FOOD_LOGS }), tr('Workout tracker, charts and history')]
+                : [tr('Unlimited coach chat'), tr('Unlimited AI food logs'), tr('A plan made for you, updated every week')]
               ).map((line, i) => (
                 <View
                   key={line}
@@ -1444,7 +1452,7 @@ export default function UpgradeScreen() {
                 style={[u.remindBtn, { borderColor: C.borderSubtle }]}
               >
                 <Icon name="bell" size={IconSize.sm} color={C.foreground} />
-                <Text style={[u.remindText, { color: C.foreground }]}>Remind me before my free days end</Text>
+                <Text style={[u.remindText, { color: C.foreground }]}>{tr('Remind me before my free days end')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1458,9 +1466,9 @@ export default function UpgradeScreen() {
                   onPress={() => { track('paywall_success_cta', { destination: 'connect_ai' }); router.replace({ pathname: '/connect-ai', params: { from: 'paywall' } } as any); }}
                   style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
                   accessibilityRole="button"
-                  accessibilityLabel="Connect your AI"
+                  accessibilityLabel={tr('Connect your AI')}
                 >
-                  <Text style={[u.ctaText, { color: C.primaryFg }]}>Connect your AI</Text>
+                  <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Connect your AI')}</Text>
                 </PressableScale>
                 <TouchableOpacity
                   onPress={async () => {
@@ -1474,7 +1482,7 @@ export default function UpgradeScreen() {
                   accessibilityRole="button"
                   style={u.successLater}
                 >
-                  <Text style={[u.successLaterText, { color: C.textSecondary }]}>Do it later</Text>
+                  <Text style={[u.successLaterText, { color: C.textSecondary }]}>{tr('Do it later')}</Text>
                 </TouchableOpacity>
               </>
             ) : (
@@ -1482,9 +1490,9 @@ export default function UpgradeScreen() {
                 onPress={() => { track('paywall_success_cta', { destination: fromCap ? 'back' : 'dashboard' }); (fromCap ? finish : goToDashboard)(); }}
                 style={[[u.cta, { backgroundColor: C.accent }], Shadow.playBtn]}
                 accessibilityRole="button"
-                accessibilityLabel="Continue"
+                accessibilityLabel={tr('Continue')}
               >
-                <Text style={[u.ctaText, { color: C.primaryFg }]}>Continue</Text>
+                <Text style={[u.ctaText, { color: C.primaryFg }]}>{tr('Continue')}</Text>
               </PressableScale>
             )}
           </Animated.View>

@@ -22,6 +22,7 @@ import { DronaMark } from '@/components/coach/DronaMark';
 import { createActionLabel, type CoachFoodCreate, type CoachFoodCreateResult } from '@/lib/coachFoodCreate';
 import type { MealType } from '@/lib/foods';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 export function FoodCreateCard({
   create,
@@ -50,8 +51,8 @@ export function FoodCreateCard({
   const partial = !!result?.error && !!result.savedMealId;
 
   const title = result
-    ? (partial ? 'Saved, not logged' : result.error ? (create.logOnly ? 'Not logged' : 'Not saved') : (result.logged ? (create.logOnly ? 'Logged' : 'Saved and logged') : 'Saved to My Meals'))
-    : (create.logOnly ? 'Log this food' : create.kind === 'meal' ? 'Save this meal' : 'Save this food');
+    ? (partial ? tr('Saved, not logged') : result.error ? (create.logOnly ? tr('Not logged') : tr('Not saved')) : (result.logged ? (create.logOnly ? tr('Logged') : tr('Saved and logged')) : tr('Saved to My Meals')))
+    : (create.logOnly ? tr('Log this food') : create.kind === 'meal' ? tr('Save this meal') : tr('Save this food'));
 
   const anyEstimate = create.estimated.length > 0 || create.lines.some((l) => l.estimated);
   const label = createActionLabel(create, fallbackMeal);
@@ -69,7 +70,7 @@ export function FoodCreateCard({
         <DronaMark size={13} state="static" />
         <Text style={[s.title, { color: C.accentText }]}>{title}</Text>
         {onDismiss && !busy && (
-          <TouchableOpacity onPress={onDismiss} hitSlop={10} style={s.dismiss} accessibilityLabel="Dismiss">
+          <TouchableOpacity onPress={onDismiss} hitSlop={10} style={s.dismiss} accessibilityLabel={tr('Dismiss')}>
             <Icon name="x" size={15} color={C.textMuted} />
           </TouchableOpacity>
         )}
@@ -79,14 +80,11 @@ export function FoodCreateCard({
         <Text style={[s.summary, { color: C.foreground }]}>{create.summary}</Text>
       )}
 
-      {create.logDay && <Text style={[s.note, { color: C.textMuted }]}>Diary date {create.logDay}</Text>}
+      {create.logDay && <Text style={[s.note, { color: C.textMuted }]}>{tr('Diary date {logDay}', { logDay: create.logDay })}</Text>}
       <View style={s.header}>
         <Text style={[s.name, { color: C.foreground }]} numberOfLines={2}>{create.name}</Text>
         <Text style={[s.total, { color: C.textMuted }]}>
-          {create.totals.kcal} cal
-          {create.totals.proteinG > 0 ? `  ${create.totals.proteinG}g P` : ''}
-          {create.totals.carbG > 0 ? `  ${create.totals.carbG}g C` : ''}
-          {create.totals.fatG > 0 ? `  ${create.totals.fatG}g F` : ''}
+          {tr('{kcal} cal{x}{x2}{x3}', { kcal: create.totals.kcal, x: create.totals.proteinG > 0 ? `  ${create.totals.proteinG}g P` : '', x2: create.totals.carbG > 0 ? `  ${create.totals.carbG}g C` : '', x3: create.totals.fatG > 0 ? `  ${create.totals.fatG}g F` : '' })}
         </Text>
       </View>
 
@@ -101,7 +99,7 @@ export function FoodCreateCard({
                 {l.grams ? ` (${gramsText(l.grams, foodUnit)})` : ''}
               </Text>
               <Text style={[s.kcal, { color: l.estimated ? C.textDim : C.textMuted }]}>
-                {l.kcal} cal{l.estimated ? ' ~' : ''}
+                {l.estimated ? tr('{kcal} cal ~', { kcal: l.kcal }) : tr('{kcal} cal', { kcal: l.kcal })}
               </Text>
             </View>
           ))}
@@ -111,8 +109,8 @@ export function FoodCreateCard({
       {anyEstimate && (
         <Text style={[s.note, { color: C.textDim }]}>
           {create.kind === 'meal'
-            ? 'The lines marked ~ are my estimate. Tap the meal in My Meals to fix them.'
-            : `I estimated the ${create.estimated.map((f) => (f === 'kcal' ? 'calories' : f.replace('_g', ''))).join(', ')}. Change it in My Meals if I am off.`}
+            ? tr('The lines marked ~ are my estimate. Tap the meal in My Meals to fix them.')
+            : tr('I estimated the {join}. Change it in My Meals if I am off.', { join: create.estimated.map((f) => tr(f === 'kcal' ? 'calories' : f.replace('_g', ''))).join(', ') })}
         </Text>
       )}
 

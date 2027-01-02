@@ -18,6 +18,7 @@ import { planRowLine, rowLine, type LiveReadings } from '@/lib/phaseMetricHeadli
 import { Row, SectionLabel, Stagger, S, T, useGoalPalette, useStatusColor } from '@/components/program/finish';
 import { DumbbellIcon, MoonIcon, UtensilsIcon } from '@/components/program/LineIcons';
 import { FontWeight } from '@/constants/theme';
+import { locale, tr } from '@/lib/i18n';
 
 /** The one supporting metric a plan row shows, in order of preference per pillar. */
 const ROW_METRIC_PREFERENCE: Record<Pillar, MetricKind[]> = {
@@ -51,19 +52,19 @@ export function pillarSummary(ph: ActiveProgramPhaseRow, pillar: Pillar, readine
     if (h) return { text: metricText(), status: h.status };
     const week = weekPatternFor(ph.training_block);
     const days = ph.training_block?.days_per_week ?? (week ? week.filter((d) => d !== REST).length : null);
-    return { text: [ph.training_block?.split_type, days ? `${days} days` : null].filter(Boolean).join(' · ') || 'Training plan', status: null };
+    return { text: [ph.training_block?.split_type, days ? `${days} days` : null].filter(Boolean).join(' · ') || tr('Training plan'), status: null };
   }
   if (pillar === 'eat') {
-    const kcal = ph.diet_calorie_target != null ? `${ph.diet_calorie_target.toLocaleString('en-US')} kcal` : null;
+    const kcal = ph.diet_calorie_target != null ? `${ph.diet_calorie_target.toLocaleString(locale('en-US'))} kcal` : null;
     if (!h) {
-      return { text: [kcal, ph.diet_protein_g != null ? `${ph.diet_protein_g} g protein` : null].filter(Boolean).join(' · ') || 'Daily targets', status: null };
+      return { text: [kcal, ph.diet_protein_g != null ? `${ph.diet_protein_g} g protein` : null].filter(Boolean).join(' · ') || tr('Daily targets'), status: null };
     }
     const m = metricText();
     const full = kcal ? `${kcal} · ${m}` : m;
     return { text: fitsLine(full, h.status) ? full : m, status: h.status };
   }
   if (h) return { text: metricText(), status: h.status };
-  return { text: readinessToday != null ? `Readiness ${Math.round(readinessToday)} today` : 'Sleep and readiness', status: null };
+  return { text: readinessToday != null ? tr('Readiness {round} today', { round: Math.round(readinessToday) }) : tr('Sleep and readiness'), status: null };
 }
 
 interface Props {
@@ -93,9 +94,9 @@ export function PlanRows({ phase, readinessToday, live, from, staggerFrom = 0, h
   const goal = from === 'goal';
   // The approved reference's thin outline icons (Lucide paths, drawn inline).
   const rows: { pillar: Pillar; Icon: typeof DumbbellIcon; title: string }[] = [
-    { pillar: 'train', Icon: DumbbellIcon, title: 'Train' },
-    { pillar: 'eat', Icon: UtensilsIcon, title: 'Eat' },
-    { pillar: 'recover', Icon: MoonIcon, title: 'Recover' },
+    { pillar: 'train', Icon: DumbbellIcon, title: tr('Train') },
+    { pillar: 'eat', Icon: UtensilsIcon, title: tr('Eat') },
+    { pillar: 'recover', Icon: MoonIcon, title: tr('Recover') },
   ];
   const goalLine = (pillar: Pillar) => {
     const pattern = weekPatternFor(phase.training_block);
@@ -109,7 +110,7 @@ export function PlanRows({ phase, readinessToday, live, from, staggerFrom = 0, h
   };
   // Say which phase these rows are for (seq is 0-based): "the plan" alone
   // read as the whole goal's plan.
-  const planTitle = `Your plan for phase ${phase.seq + 1}`;
+  const planTitle = tr('Your plan for phase {seq}', { seq: phase.seq + 1 });
   const open = (pillar: Pillar) => {
     track('program_pillar_opened', { pillar, seq: phase.seq, from });
     router.push({ pathname: '/goal-plan-pillar', params: { pillar, seq: String(phase.seq) } } as any);

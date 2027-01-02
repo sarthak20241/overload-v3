@@ -17,6 +17,7 @@
 /** PostHog flag for the paperclip. Off until the ai-coach function that
  *  reads attachments is deployed: an older server would drop the files and
  *  answer the words alone. */
+import { tr } from './i18n.ts';
 export const CHAT_ATTACH_FLAG = 'chat-attachments';
 export const CHAT_ATTACH_FLAG_FALLBACK = 'off';
 
@@ -68,18 +69,18 @@ export function canAddFile(files: { bytes: number }[], bytes: number): 'ok' | 't
 }
 
 export const ATTACH_COPY = {
-  menuTitle: 'Add to your message',
-  camera: 'Take photo',
-  library: 'Choose photo',
-  document: 'Choose PDF',
-  cancel: 'Cancel',
-  tooMany: `Up to ${CHAT_ATTACH_MAX_FILES} files in one message.`,
-  tooLarge: 'That is too big to send. Try a smaller file.',
-  failed: "I couldn't open that file. Photos and PDFs work.",
-  cameraOff: 'The camera is off for Overload. Turn it on in Settings to take a photo.',
-  removeLabel: 'Remove file',
-  attachLabel: 'Add a photo or PDF',
-  sendFailed: "I couldn't read that file. A PDF with a password or a very long one may not open. Try a photo of the page.",
+  menuTitle: tr('Add to your message'),
+  camera: tr('Take photo'),
+  library: tr('Choose photo'),
+  document: tr('Choose PDF'),
+  cancel: tr('Cancel'),
+  tooMany: tr('Up to {CHAT_ATTACH_MAX_FILES} files in one message.', { CHAT_ATTACH_MAX_FILES }),
+  tooLarge: tr('That is too big to send. Try a smaller file.'),
+  failed: tr("I couldn't open that file. Photos and PDFs work."),
+  cameraOff: tr('The camera is off for Overload. Turn it on in Settings to take a photo.'),
+  removeLabel: tr('Remove file'),
+  attachLabel: tr('Add a photo or PDF'),
+  sendFailed: tr("I couldn't read that file. A PDF with a password or a very long one may not open. Try a photo of the page."),
 } as const;
 
 /** The words for a refused request that carried files, or null for the

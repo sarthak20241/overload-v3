@@ -42,6 +42,7 @@ import {
 } from '@/lib/commitHold';
 import { Portal } from '@/components/ui/Portal';
 import { RINGS, type PrintStroke } from './commitPrintArt';
+import { tr } from '@/lib/i18n';
 
 const SIZE = 124;
 /** The button art shrinks to this while the flood covers the screen. */
@@ -229,7 +230,7 @@ export function CommitmentHold({
     <View style={c.wrap}>
       <View style={[c.pledge, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
         <Text style={[c.pledgeLine, { color: C.textSecondary }]}>
-          I am committed to my goal of{' '}
+          {tr('I am committed to my goal of')}{' '}
           <Text style={[c.pledgeGoal, { color: C.foreground }]}>{goal}</Text>.
         </Text>
         <Text style={[c.pledgeLine, { color: C.textSecondary }]}>{promise}</Text>
@@ -241,8 +242,8 @@ export function CommitmentHold({
           onLayout={measure}
           collapsable={false}
           accessibilityRole="button"
-          accessibilityLabel="Make your commitment"
-          accessibilityHint="Double tap to commit to your goal"
+          accessibilityLabel={tr('Make your commitment')}
+          accessibilityHint={tr('Double tap to commit to your goal')}
           accessibilityActions={[{ name: 'activate' }]}
           onAccessibilityAction={(e) => {
             if (e.nativeEvent.actionName === 'activate') commitNow();
@@ -253,7 +254,7 @@ export function CommitmentHold({
         </View>
       </GestureDetector>
 
-      <Text style={[c.caption, { color: C.foreground }]}>Tap and hold to make your commitment</Text>
+      <Text style={[c.caption, { color: C.foreground }]}>{tr('Tap and hold to make your commitment')}</Text>
 
       <Portal>
         <Animated.View
@@ -271,11 +272,11 @@ export function CommitmentHold({
             <Animated.View style={[c.wordsWrap, { top: screenH * 0.34 }, wordsStyle]}>
               {phase === 'committed' ? (
                 <Animated.View entering={FadeIn.duration(250)} style={c.committed}>
-                  <Text style={[c.committedTitle, { color: C.primaryFg }]}>Committed 🤝</Text>
-                  <Text style={[c.committedSub, { color: C.primaryFg }]}>This is the first step toward my goal.</Text>
+                  <Text style={[c.committedTitle, { color: C.primaryFg }]}>{tr('Committed 🤝')}</Text>
+                  <Text style={[c.committedSub, { color: C.primaryFg }]}>{tr('This is the first step toward my goal.')}</Text>
                 </Animated.View>
               ) : (
-                <Text key={words} style={[c.holdWords, { color: C.primaryFg }]}>{words}</Text>
+                <Text key={tr(words)} style={[c.holdWords, { color: C.primaryFg }]}>{tr(words)}</Text>
               )}
             </Animated.View>
             <Animated.View

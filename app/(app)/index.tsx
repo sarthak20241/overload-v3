@@ -109,6 +109,7 @@ import { fetchDashboardData } from '@/lib/dashboardData';
 import { consumeCoachOpen } from '@/lib/coachLaunch';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { ConnectNudgeCard } from '@/components/ConnectNudgeCard';
+import { locale, tr } from '@/lib/i18n';
 
 
 function formatDuration(sec: number) {
@@ -121,14 +122,14 @@ function formatDuration(sec: number) {
 function whenFrom(day: Date, from: Date) {
   const n = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
   const diff = Math.round((n(day) - n(from)) / 86400000);
-  if (diff <= 0) return 'today';
-  if (diff === 1) return 'tomorrow';
-  return `on ${day.toLocaleDateString('en-US', { weekday: 'long' })}`;
+  if (diff <= 0) return tr('today');
+  if (diff === 1) return tr('tomorrow');
+  return tr('on {toLocaleDateString}', { toLocaleDateString: day.toLocaleDateString(locale('en-US'), { weekday: 'long' }) });
 }
 
 function formatDate(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(locale('en-US'), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function StatCard({
@@ -263,8 +264,8 @@ function DashboardScreen() {
     });
     return () => sub.remove();
   }, []);
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const userName = user?.firstName || user?.fullName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'Athlete';
+  const greeting = hour < 12 ? tr('Good morning') : hour < 17 ? tr('Good afternoon') : tr('Good evening');
+  const userName = user?.firstName || user?.fullName || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || tr('Athlete');
 
   // Merge not-yet-synced workouts (saved locally, still in the flush queue) on
   // top of a base list, deduped against rows already on the server by
@@ -822,10 +823,10 @@ function DashboardScreen() {
       // The database makes the change and moves the card's status, so the
       // plan can only change while it still holds what the card claims.
       const done = action === 'apply_targets'
-        ? `${popupCard.payload.to_kcal ?? 'The new target'} kcal is your target now.`
-        : `${popupCard.payload.to_name ?? 'The swap'} is in the plan.`;
+        ? tr('{to_kcal} kcal is your target now.', { to_kcal: popupCard.payload.to_kcal ?? tr('The new target') })
+        : tr('{to_name} is in the plan.', { to_name: popupCard.payload.to_name ?? tr('The swap') });
       void moves.apply(supabase, popupCard.id).then((result) => {
-        toast.success(result === 'ok' ? done : 'That has changed since. Nothing was touched.');
+        toast.success(result === 'ok' ? done : tr('That has changed since. Nothing was touched.'));
         // A new target moved the FUEL card's numbers: reload them (a refocus
         // would, but this screen never left focus). The move itself cleared
         // the shared program (lib/dronaCard).
@@ -878,7 +879,7 @@ function DashboardScreen() {
       if (result !== 'ok') {
         setPopupCard(before);
         setCardsWaiting((n) => Math.max(0, n - 1));
-        toast.error('Could not save that for later. Try again.');
+        toast.error(tr('Could not save that for later. Try again.'));
       }
     });
   };
@@ -889,15 +890,15 @@ function DashboardScreen() {
     if (!popupCard) return;
     // A calories card puts a NUMBER back, not an exercise: say which.
     const undone = popupCard.payload.from_kcal != null
-      ? `Back to ${popupCard.payload.from_kcal} kcal.`
-      : `${popupCard.payload.from_name ?? 'The old exercise'} is back in the plan.`;
+      ? tr('Back to {from_kcal} kcal.', { from_kcal: popupCard.payload.from_kcal })
+      : tr('{from_name} is back in the plan.', { from_name: popupCard.payload.from_name ?? tr('The old exercise') });
     track('drona_card_undone', { kind: popupCard.kind, topic: popupCard.topic });
     setPopupCard(null);
     const moves = movesFor(popupCard.payload.action);
     if (!moves) return;
     void moves.undo(supabase, popupCard.id).then((result) => {
       toast.info(
-        result === 'ok' ? undone : 'That has changed since. Nothing was touched.',
+        result === 'ok' ? undone : tr('That has changed since. Nothing was touched.'),
       );
       reloadFuel();
       setFocusTick((t) => t + 1);
@@ -921,8 +922,8 @@ function DashboardScreen() {
         fromProgram: false,
         // Drona's own morning plan says why this is today's session.
         reason: dayPlan?.workout.why ? dayPlan.workout.why : dayRoutine.id === 'new'
-          ? 'Set with Drona'
-          : 'Changed for today with Drona',
+          ? tr('Set with Drona')
+          : tr('Changed for today with Drona'),
       };
     }
     const pick = today.view;
@@ -938,13 +939,13 @@ function DashboardScreen() {
       };
     }
     if (pick.kind === 'rest') {
-      const name = pick.next?.name?.trim() || 'Your next session';
+      const name = pick.next?.name?.trim() || tr('Your next session');
       return {
         kind: 'rest' as const,
         routine: null as any,
         next: pick.next,
         fromProgram: true,
-        reason: `${name} is up ${whenFrom(pick.resumesOn, new Date())}.`,
+        reason: tr('{name} is up {resumesOn}.', { name, resumesOn: whenFrom(pick.resumesOn, new Date()) }),
       };
     }
     if (pick.kind === 'history') {
@@ -982,11 +983,11 @@ function DashboardScreen() {
       return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: patternLine(pick.why, 1) };
     }
     if (pick.kind === 'rest') {
-      const name = pick.next.name?.trim() || 'Your next session';
+      const name = pick.next.name?.trim() || tr('Your next session');
       return {
         kind: 'rest',
         next: pick.next,
-        reason: `${name} follows ${whenFrom(pick.resumesOn, tomorrow)}.`,
+        reason: tr('{name} follows {resumesOn}.', { name, resumesOn: whenFrom(pick.resumesOn, tomorrow) }),
       };
     }
     if (pick.kind !== 'planned') return null;
@@ -1044,10 +1045,10 @@ function DashboardScreen() {
       }
       track('history_split_saved', { days: n });
       setRoutines(readCache<any[]>('routines', clerkId) ?? []);
-      toast.success(n === 1 ? 'Saved 1 routine' : `Saved ${n} routines`);
+      toast.success(n === 1 ? tr('Saved 1 routine') : tr('Saved {n} routines', { n }));
       void flushNow();
     } catch {
-      toast.error('Could not save those routines. Try again.');
+      toast.error(tr('Could not save those routines. Try again.'));
     }
   };
   const handleDismissSplit = () => {
@@ -1119,7 +1120,7 @@ function DashboardScreen() {
     const pick = pickToday({ routines, workouts: workouts as any, program, now });
     if (pick.kind !== 'planned' || pick.routine.id !== view.routine.id) return null;
     const open = stillOpen(pick.dueDay, nearPlan.restDays, now);
-    return open ? { open, routine: view.routine as RoutineRaw, name: view.routine.name?.trim() || 'Your session' } : null;
+    return open ? { open, routine: view.routine as RoutineRaw, name: view.routine.name?.trim() || tr('Your session') } : null;
   }, [signedIn, trainingKnown, nearPlan, suggestionDay, today.view, routines, workouts, program]);
   // Still to be answered? Null until the card has read what it showed before.
   const stillOpenShown = useRef<boolean | null>(null);
@@ -1268,7 +1269,7 @@ function DashboardScreen() {
       source: 'routine_preview',
       title: routine.name,
       facts: [`They are looking at their "${routine.name}" session.`],
-      ask: `Walk me through my ${routine.name} session and what I should focus on today.`,
+      ask: tr('Walk me through my {name} session and what I should focus on today.', { name: routine.name }),
     });
     setAiCoachInitialScreen('chat');
     setAiCoachOpen(true);
@@ -1417,7 +1418,7 @@ function DashboardScreen() {
   // Paid users see a PRO tag on the coach card instead of NEW: after paying,
   // the card is the one place on the home screen that should say so.
   const { access: coachAccess } = useCoachAccess();
-  const coachBadge = coachAccess.state === 'paid' ? 'PRO' : 'NEW';
+  const coachBadge = coachAccess.state === 'paid' ? 'PRO' : tr('NEW');
 
   // Proactive insights — deterministic detection over the workouts already
   // loaded. Free + instant; tapping a card seeds the (paid) Coach Drona chat.
@@ -1440,8 +1441,8 @@ function DashboardScreen() {
         })
         .reduce((s, wk) => s + (wk.total_volume_kg || 0), 0);
       const label = w === 0
-        ? 'This wk'
-        : start.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        ? tr('This wk')
+        : start.toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' });
       weeks.push({ volume: Math.round(vol), label });
     }
     return weeks;
@@ -1679,8 +1680,8 @@ function DashboardScreen() {
   // the same words as the ring on the Nutrition screen.
   const kcalDiff = fuelTargets.kcal > 0 ? Math.round(fuelTargets.kcal - fuel.totals.kcal) : 0;
   const kcalOver = kcalDiff < 0;
-  const kcalAmount = Math.abs(kcalDiff).toLocaleString();
-  const kcalWord = kcalOver ? 'over' : 'left';
+  const kcalAmount = Math.abs(kcalDiff).toLocaleString(locale());
+  const kcalWord = kcalOver ? tr('over') : tr('left||kcal');
   // The grid sits inside the sheet, so its y needs the sheet's y added.
   const sheetY = useRef(0);
   const showStatsGrid = useCallback(() => {
@@ -1717,7 +1718,7 @@ function DashboardScreen() {
           style={styles.avatarWrap}
           activeOpacity={0.7}
           accessibilityRole="button"
-          accessibilityLabel={isGuestSession ? 'Open your profile' : `Open your profile, level ${userLevel}`}
+          accessibilityLabel={isGuestSession ? tr('Open your profile') : tr('Open your profile, level {userLevel}', { userLevel })}
         >
           <View style={[styles.avatarBtn, { backgroundColor: C.muted, borderColor: C.border }]}>
             {avatarUrl ? (
@@ -1759,7 +1760,7 @@ function DashboardScreen() {
               style={[styles.roundBtn, { backgroundColor: C.primaryMuted }]}
               onPress={() => router.push('/goal-plan' as any)}
               accessibilityRole="button"
-              accessibilityLabel="Goal and plan"
+              accessibilityLabel={tr('Goal and plan')}
             >
               <Icon name="target" size={20} color={C.foreground} />
             </PressableScale>
@@ -1826,7 +1827,7 @@ function DashboardScreen() {
                   importantForAccessibility="no"
                   style={[styles.tellInput, styles.tellHint, { color: C.textMuted }]}
                 >
-                  Tell Drona what to change today
+                  {tr('Tell Drona what to change today')}
                 </Text>
               )}
               <TextInput
@@ -1846,7 +1847,7 @@ function DashboardScreen() {
                   tellLift.value = withTiming(0, { duration: 180 });
                 }}
                 maxLength={300}
-                accessibilityLabel="Tell Drona what to change today"
+                accessibilityLabel={tr('Tell Drona what to change today')}
               />
             </View>
             {micReady && (micBusy || !tellText.trim()) ? (
@@ -1866,7 +1867,7 @@ function DashboardScreen() {
                 activeOpacity={0.8}
                 style={[styles.tellBtn, { backgroundColor: tellText.trim() ? C.accent : colorWithAlpha(C.foreground, 0.1) }]}
                 accessibilityRole="button"
-                accessibilityLabel={tellText.trim() ? 'Send to Drona' : 'Open the chat with Drona'}
+                accessibilityLabel={tellText.trim() ? tr('Send to Drona') : tr('Open the chat with Drona')}
               >
                 <Icon name="arrow-up" size={16} color={tellText.trim() ? C.accentFg : C.foreground} />
               </TouchableOpacity>
@@ -1946,9 +1947,9 @@ function DashboardScreen() {
             onPress={() => router.push('/(app)/routines' as any)}
             style={[styles.tile, { backgroundColor: C.card }]}
             accessibilityRole="button"
-            accessibilityLabel={`Workouts, ${weekWorkouts.length} in the last 7 days`}
+            accessibilityLabel={tr('Workouts, {n} in the last 7 days', { n: weekWorkouts.length })}
           >
-            <MainTile glyph="workouts" color={C.foreground} label="Workouts" value={String(weekWorkouts.length)} caption="last 7 days" />
+            <MainTile glyph="workouts" color={C.foreground} label={tr('Workouts')} value={String(weekWorkouts.length)} caption={tr('last 7 days')} />
           </PressableScale>
 
           <PressableScale
@@ -1957,11 +1958,11 @@ function DashboardScreen() {
             onPress={() => router.push('/nutrition' as any)}
             style={[styles.tile, { backgroundColor: C.card }]}
             accessibilityRole="button"
-            accessibilityLabel={`Nutrition, ${kcalAmount} calories ${kcalWord}`}
+            accessibilityLabel={tr('Nutrition, {kcalAmount} calories {kcalWord}', { kcalAmount, kcalWord })}
           >
             <MainTile
-              glyph="nutrition" color={C.foreground} label="Nutrition"
-              value={kcalOver ? `+${kcalAmount}` : kcalAmount} caption={`kcal ${kcalWord}${todayFuel ? ' · fuel day' : ''}`}
+              glyph="nutrition" color={C.foreground} label={tr('Nutrition')}
+              value={kcalOver ? `+${kcalAmount}` : kcalAmount} caption={`kcal ${kcalWord}${todayFuel ? tr(' · fuel day') : ''}`}
               progress={fuelTargets.kcal > 0 ? fuel.totals.kcal / fuelTargets.kcal : 0}
             />
           </PressableScale>
@@ -1971,7 +1972,7 @@ function DashboardScreen() {
             tileStyle={[styles.tile, { backgroundColor: C.card }]}
             renderTile={(r) => (
               <MainTile
-                glyph="recovery" color={C.foreground} label="Recovery"
+                glyph="recovery" color={C.foreground} label={tr('Recovery')}
                 value={r.value} caption={r.caption}
                 progress={r.score != null ? r.score / 100 : undefined}
               />
@@ -2004,7 +2005,7 @@ function DashboardScreen() {
                   </View>
                 </View>
                 <Text style={[styles.aiCoachSub, { color: C.textMuted }]}>
-                  Your coach. Knows every rep, every PR.
+                  {tr('Your coach. Knows every rep, every PR.')}
                 </Text>
               </View>
 
@@ -2017,9 +2018,9 @@ function DashboardScreen() {
             {/* Quick action chips */}
             <View style={[styles.aiChipsRow, { borderTopColor: C.borderSubtle }]}>
               {([
-                { icon: 'message-circle' as const, label: 'Chat' },
-                { icon: 'fast-forward' as const, label: 'Quick workout' },
-                { icon: 'activity' as const, label: 'Full plan' },
+                { icon: 'message-circle' as const, label: tr('Chat') },
+                { icon: 'fast-forward' as const, label: tr('Quick workout') },
+                { icon: 'activity' as const, label: tr('Full plan') },
               ]).map(({ icon, label }) => (
                 // Not buttons: they say what Drona does. A tap anywhere on the
                 // card opens Drona's menu, where each of these is a choice.
@@ -2062,7 +2063,7 @@ function DashboardScreen() {
             <View style={styles.sectionHeader}>
               <View style={styles.sectionTitleRow}>
                 <Icon name="clock" size={14} color={C.textSecondary} />
-                <Text style={[styles.sectionTitle, { color: C.foreground }]}>Recent workouts</Text>
+                <Text style={[styles.sectionTitle, { color: C.foreground }]}>{tr('Recent workouts')}</Text>
               </View>
               {workouts.length > 0 && (
                 <TouchableOpacity
@@ -2071,7 +2072,7 @@ function DashboardScreen() {
                   activeOpacity={0.7}
                   hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   accessibilityRole="button"
-                  accessibilityLabel="View all workouts"
+                  accessibilityLabel={tr('View all workouts')}
                 >
                   <Icon name="chevron-right" size={12} color={C.accentText} />
                 </TouchableOpacity>
@@ -2089,9 +2090,9 @@ function DashboardScreen() {
                 <View style={[styles.emptyIcon, { backgroundColor: C.glowBg }]}>
                   <Icon name="activity" size={22} color={C.textDim} />
                 </View>
-                <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No workouts yet</Text>
+                <Text style={[styles.emptyTitle, { color: C.textMuted }]}>{tr('No workouts yet')}</Text>
                 <Text style={[styles.emptySub, { color: C.textDim }]}>
-                  Complete your first session to see it here
+                  {tr('Complete your first session to see it here')}
                 </Text>
               </View>
             ) : (
@@ -2144,7 +2145,7 @@ function DashboardScreen() {
                             {/* Closed, the card says only how many exercises. Open it for the sets. */}
                             {grouped.length > 0 && (
                               <Text style={[styles.workoutCount, { color: C.textSecondary }]}>
-                                {grouped.length} {grouped.length === 1 ? 'exercise' : 'exercises'}
+                                {grouped.length} {grouped.length === 1 ? tr('exercise') : tr('exercises')}
                               </Text>
                             )}
                           </View>
@@ -2204,7 +2205,7 @@ function DashboardScreen() {
                           >
                             {grouped.length === 0 ? (
                               <Text style={[styles.expandedEmpty, { color: C.textMuted }]}>
-                                No set data recorded for this workout
+                                {tr('No set data recorded for this workout')}
                               </Text>
                             ) : (
                               grouped.map((g, gi) => {
@@ -2228,7 +2229,7 @@ function DashboardScreen() {
                                         </View>
                                       )}
                                       <Text style={[styles.expandedExCount, { color: C.textDim }]}>
-                                        {g.sets.length} {g.sets.length === 1 ? 'set' : 'sets'}
+                                        {g.sets.length} {g.sets.length === 1 ? tr('set') : tr('sets')}
                                       </Text>
                                     </View>
                                     <View style={styles.expandedSets}>
@@ -2291,14 +2292,14 @@ function DashboardScreen() {
       <ThemedAlert
         visible={splitAskOpen && !!historySplit}
         icon="layers"
-        title="Save your split as routines?"
+        title={tr('Save your split as routines?')}
         message={historySplit
-          ? `Your sessions follow a split. Each day becomes a routine with the exercises you repeat on it, and Today follows them.\n\n${historySplit.rotation
-            .map((d) => `${d.name} · ${d.workout.exercises.length} exercises`).join('\n')}`
+          ? tr('Your sessions follow a split. Each day becomes a routine with the exercises you repeat on it, and Today follows them.\n\n{join}', { join: historySplit.rotation
+            .map((d) => `${d.name} · ${tr('{n} exercises', { n: d.workout.exercises.length })}`).join('\n') })
           : undefined}
         buttons={[
-          { text: 'Not now', onPress: handleDismissSplit },
-          { text: historySplit && historySplit.rotation.length === 1 ? 'Save routine' : `Save ${historySplit?.rotation.length ?? ''} routines`, style: 'primary', onPress: () => { void handleSaveSplit(); } },
+          { text: tr('Not now'), onPress: handleDismissSplit },
+          { text: historySplit && historySplit.rotation.length === 1 ? tr('Save routine') : tr('Save {n} routines', { n: historySplit?.rotation.length ?? '' }), style: 'primary', onPress: () => { void handleSaveSplit(); } },
         ]}
         onClose={() => setSplitAskOpen(false)}
       />

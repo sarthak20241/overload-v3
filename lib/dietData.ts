@@ -51,6 +51,7 @@ import {
   type MealType, type FoodDef, type FoodServing,
   nutrientsForAmount, resolveBaseAmount, foodCategoryOf, searchFoods,
 } from '@/lib/foods';
+import { languageField, tr } from './i18n.ts';
 
 type Supa = NonNullable<ReturnType<typeof useSupabaseClient>>;
 /** A food the picker can log: a catalog Food (has id) or a bundled FoodDef (no id).
@@ -157,7 +158,7 @@ async function findOrCreateMeal(
   if (found) return { id: found, created: false };
   const { data: created, error } = await supabase
     .from('meals').insert({ meal_type: mealType, logged_at: loggedAt }).select('id').single();
-  if (error || !created) return { error: error?.message ?? 'Could not create the meal', cause: error };
+  if (error || !created) return { error: error?.message ?? tr('Could not create the meal'), cause: error };
   return { id: (created as any).id, created: true };
 }
 
@@ -345,7 +346,7 @@ export function hostFoodOutbox(supabase: Supa | null, userId: string | null, onL
  *  the write runs behind and is tried again until it lands. */
 function logRows(mealType: MealType, date: Date, rows: Record<string, unknown>[]): { ref?: LoggedSectionRef; error?: string } {
   const entryIds = foodOutbox.add({ dayIso: ymd(date), loggedAt: loggedAtFor(date), mealType }, rows);
-  return entryIds ? { ref: { mealType, mealId: '', entryIds, createdMeal: false } } : { error: 'Sign in to log food' };
+  return entryIds ? { ref: { mealType, mealId: '', entryIds, createdMeal: false } } : { error: tr('Sign in to log food') };
 }
 
 /** `byMeal`, read from the database at `at`, plus the food it may not hold yet. */
@@ -1088,10 +1089,10 @@ export type ParseMealResult =
 /** Drona's line for a cap result. Shared so every parse call site says the same
  *  thing: this copy was written three times and a fourth site would drift. */
 export function capNotice(cap: { scope: 'free' | 'pro'; limit?: number }): string {
-  if (cap.scope === 'pro') return 'That one is Overload Pro. Your logging stays free.';
+  if (cap.scope === 'pro') return tr('That one is Overload Pro. Your logging stays free.');
   return cap.limit != null
-    ? `That is your ${cap.limit} free logs for today. Pro logs as much as you eat.`
-    : 'That is your free logs for today. Pro logs as much as you eat.';
+    ? tr('That is your {limit} free logs for today. Pro logs as much as you eat.', { limit: cap.limit })
+    : tr('That is your free logs for today. Pro logs as much as you eat.');
 }
 
 /** Which paywall a cap result opens. */
@@ -1125,7 +1126,7 @@ function toParsedItem(i: any, fallbackMeal: MealType | null): ParsedMealItem {
     // downstream, so the inheritance chain reads naturally.
     meal_type: isMealType(i.meal_type) ? i.meal_type : (fallbackMeal as MealType),
     food_id: typeof i.food_id === 'string' && i.food_id ? i.food_id : null,
-    food_name: String(i.food_name ?? 'Food'),
+    food_name: String(i.food_name ?? tr('Food')),
     quantity: amount.quantity,
     serving_label: amount.serving_label,
     grams: num(i.grams),
@@ -1204,7 +1205,7 @@ function toParseResult(data: any): ParseMealResult {
       // guessing here (the default is 'snack') would re-file a breakfast item
       // the moment the user accepted better numbers for it. onAcceptProposal
       // does the inheriting; a null section is how it knows to.
-      ? { items: (p.items as any[]).map((i) => toParsedItem(i, null)), note: String(p.note ?? 'Use these numbers') }
+      ? { items: (p.items as any[]).map((i) => toParsedItem(i, null)), note: String(p.note ?? tr('Use these numbers')) }
       : null;
     return {
       kind: 'declined',
@@ -1226,7 +1227,7 @@ function toParseResult(data: any): ParseMealResult {
   }
   const parsed = data?.parsed;
   if (!parsed || !Array.isArray(parsed.items) || parsed.items.length === 0) {
-    return { kind: 'error', message: 'Drona AI could not read that one. Give it another shot.' };
+    return { kind: 'error', message: tr('Drona AI could not read that one. Give it another shot.') };
   }
   const mealType: MealType =
     parsed.meal_type === 'breakfast' || parsed.meal_type === 'lunch' ||
@@ -1256,7 +1257,7 @@ function toParseResult(data: any): ParseMealResult {
     meal: {
       meal_type: mealType,
       items: (parsed.items as any[]).map((i) => toParsedItem(i, mealType)),
-      drona_line: String(parsed.drona_line ?? 'Here it is. Keep the protein coming.'),
+      drona_line: String(parsed.drona_line ?? tr('Here it is. Keep the protein coming.')),
       corrects_previous: parsed.corrects_previous === true,
       continued_pending: parsed.continued_pending === true,
     },
@@ -1306,7 +1307,7 @@ function autoLogFields(auto: { clientId: string; logDate: string } | null | unde
  *  pending list settles it on the next look at the diary. */
 const sentResult = (): ParseMealResult => ({
   kind: 'sent',
-  message: 'Sent. Drona AI is adding it to your diary; give it a moment.',
+  message: tr('Sent. Drona AI is adding it to your diary; give it a moment.'),
 });
 
 /** The stream dropped and the user stayed away past RESEND_MAX_WAIT_MS
@@ -1355,7 +1356,7 @@ export async function parseMealStreaming(
   onStatus?: (label: string) => void,
 ): Promise<ParseMealResult> {
   const text = args.text.trim();
-  if (!text) return { kind: 'error', message: 'Type what you ate first.' };
+  if (!text) return { kind: 'error', message: tr('Type what you ate first.') };
 
   // A correction, question or removal must NOT take the fast path: it needs the
   // full pipeline to read intent. Same rule the server enforces; checked here
@@ -1397,6 +1398,7 @@ export async function parseMealStreaming(
       signal,
       body: JSON.stringify({
         mode: 'parse_meal',
+        ...languageField(),
         // `mode` dispatches the handler; `speed` picks the tier inside it. They
         // are separate fields on purpose - folding the tier into `mode` is what
         // made streaming unreachable, since `mode` is always 'parse_meal' here.
@@ -1611,7 +1613,7 @@ type ParseMealArgs = {
 async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<ParseMealResult> {
   const text = args.text.trim();
   const images = args.images && args.images.length > 0 ? args.images : null;
-  if (!text && !images) return { kind: 'error', message: 'Type what you ate first.' };
+  if (!text && !images) return { kind: 'error', message: tr('Type what you ate first.') };
 
   const now = new Date();
   const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -1627,6 +1629,7 @@ async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<Parse
       region: FunctionRegion.UsEast1,
       body: {
         mode: 'parse_meal',
+        ...languageField(),
         // A caller that can't draw a save card claims only what it sends.
         ...(args.canCreate ? { supports: supportsOf(args.coachCards) } : images ? { supports: [FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY] } : {}),
         text,
@@ -1710,7 +1713,7 @@ async function parseMealOnce(supabase: Supa, args: ParseMealArgs): Promise<Parse
   } catch (e) {
     return {
       kind: 'error',
-      message: 'No connection. Type it again when you are back online.',
+      message: tr('No connection. Type it again when you are back online.'),
       detail: `Network error: ${String((e as { message?: string })?.message ?? e)}`,
     };
   }
@@ -1769,7 +1772,7 @@ export function logParsedMeal(
   for (const section of sectionsOf(meal)) {
     const lines = meal.items.filter((it) => (it.meal_type ?? meal.meal_type) === section);
     const r = logSection(section, lines, date);
-    if (!r.ref) return { error: r.error ?? 'Could not add that' };
+    if (!r.ref) return { error: r.error ?? tr('Could not add that') };
     done.push(r.ref);
   }
   noteFoodLogged();
@@ -1825,7 +1828,7 @@ export async function undoEntries(supabase: Supa, ids: string[]): Promise<{ erro
     await deleteRows(supabase, saved);
   } catch (e) {
     foodOutbox.putBack(saved);
-    return { error: (e as { message?: string } | null)?.message ?? 'Could not remove that' };
+    return { error: (e as { message?: string } | null)?.message ?? tr('Could not remove that') };
   }
   return {};
 }
@@ -2270,7 +2273,7 @@ export async function createSavedMeal(
   args: { name: string; kind: 'meal' | 'recipe'; servings: number; serving_label: string | null; items: ParsedMealItem[] },
 ): Promise<{ id?: string; error?: string }> {
   const items = args.items;
-  if (items.length === 0) return { error: 'Nothing to save' };
+  if (items.length === 0) return { error: tr('Nothing to save') };
   const sum = items.reduce(
     (a, it) => ({
       kcal: a.kcal + num(it.kcal), protein: a.protein + num(it.protein_g),
@@ -2285,7 +2288,7 @@ export async function createSavedMeal(
     serving_label: args.kind === 'recipe' ? (args.serving_label?.trim().slice(0, 40) || 'serving') : null,
     kcal: r0(sum.kcal), protein_g: r1(sum.protein), carb_g: r1(sum.carb), fat_g: r1(sum.fat),
   }).select('id').single();
-  if (error || !created) return { error: error?.message ?? 'Could not save' };
+  if (error || !created) return { error: error?.message ?? tr('Could not save') };
   const savedId = (created as any).id as string;
 
   const rows = items.map((it, i) => ({
@@ -2409,7 +2412,7 @@ export async function updateSavedMeal(
   args: { name: string; items: ParsedMealItem[] },
 ): Promise<{ error?: string }> {
   const items = args.items;
-  if (items.length === 0) return { error: 'Nothing to save' };
+  if (items.length === 0) return { error: tr('Nothing to save') };
   const sum = items.reduce(
     (a, it) => ({
       kcal: a.kcal + num(it.kcal), protein: a.protein + num(it.protein_g),
@@ -2464,7 +2467,7 @@ export function editEntry(entry: LoggedEntry, item: ParsedMealItem, date: Date):
   const problem = editProblem(item);
   if (problem) return { error: problem };
   const payload: EditPayload = { entry, item, dayIso: ymd(date) };
-  return foodOutbox.edit(entry.id, editedLook(entry, item), payload) ? {} : { error: 'Reconnect before saving this food.' };
+  return foodOutbox.edit(entry.id, editedLook(entry, item), payload) ? {} : { error: tr('Reconnect before saving this food.') };
 }
 
 /** How long an edit waits for its line to reach the database. */
@@ -2476,7 +2479,7 @@ export async function updateLoggedEntry(
 ): Promise<{ error?: string }> {
   // Logged a moment ago and still on its way: the edit needs the row itself.
   if (!(await foodOutbox.settled([entry.id], EDIT_WAIT_MS))) {
-    return { error: 'You seem to be offline. This food is logged. Try the change again when you are back online.' };
+    return { error: tr('You seem to be offline. This food is logged. Try the change again when you are back online.') };
   }
   let mealId = entry.meal_id || foodOutbox.mealIdOf(entry.id) || '';
   if (!mealId) {
@@ -2484,7 +2487,7 @@ export async function updateLoggedEntry(
     mealId = (data as { meal_id?: string } | null)?.meal_id ?? '';
   }
   const row = { ...entry, meal_id: mealId };
-  if (!row.meal_id) return { error: 'This food could not be updated. Try again.' };
+  if (!row.meal_id) return { error: tr('This food could not be updated. Try again.') };
   return persistLoggedEntryEdit(supabase, row, item, date,
     (meal, day) => findOrCreateMeal(supabase, meal, day), moveDate);
 }
@@ -2529,7 +2532,7 @@ export async function moveEntry(
 ): Promise<{ error?: string }> {
   if (target === entry.meal_type) return {};
   const m = await findOrCreateMeal(supabase, target, date);
-  if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal' };
+  if (m.error || !m.id) return { error: m.error ?? tr('Could not create the meal') };
   const targetMealId = m.id;
   const { error } = await supabase.from('meal_entries').update({ meal_id: targetMealId }).eq('id', entry.id);
   if (error) return { error: error.message };
@@ -2580,7 +2583,7 @@ export async function logFood(
 // the typed numbers are the numbers, forever.
 
 /** The title a quick add falls back to when the user names nothing. */
-export const QUICK_ADD_NAME = 'Quick add';
+export const QUICK_ADD_NAME = tr('Quick add');
 
 /** Quick adds carry no weight, so the portion is one abstract serving. That keeps
  *  the entry rescalable (quantity × the snapshot) without inventing grams. */
@@ -2658,7 +2661,7 @@ export async function logQuickAdd(
 ): Promise<{ error?: string }> {
   const { mealType, draft } = args;
   const kcal = num(draft.kcal);
-  if (!(kcal > 0)) return { error: 'Enter the calories first' };
+  if (!(kcal > 0)) return { error: tr('Enter the calories first') };
 
   // Core macros are NOT NULL on meal_entries (0069: kcal/protein/carb/fat are
   // "always known" and the day-total trigger sums them), so a macro the user

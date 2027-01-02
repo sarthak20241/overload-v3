@@ -7,6 +7,7 @@
  */
 import type { StillOpen } from '../supabase/functions/_shared/stillOpen';
 import type { CoachTopic } from './coachTopic';
+import { tr } from './i18n.ts';
 
 export { stillOpen, type StillOpen } from '../supabase/functions/_shared/stillOpen';
 
@@ -24,7 +25,7 @@ export interface StillOpenSeen {
  *  trains less than the plan asks must not see it after every session. */
 export const QUIET_DAYS = 7;
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = [tr('Sunday'), tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday')];
 const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const weekday = (iso: string) => WEEKDAYS[new Date(dayMs(iso)).getUTCDay()];
 
@@ -37,18 +38,18 @@ export function showStillOpen(open: StillOpen, seen: StillOpenSeen | null, today
 
 export function stillOpenWords(open: StillOpen, name: string): { title: string; body: string } {
   const why = open.rested
-    ? (open.late === 1 ? 'You rested yesterday.' : `You rested ${open.late} days.`)
-    : (open.late === 1 ? 'It was up yesterday.' : `It was up on ${weekday(open.due)}.`);
-  return { title: `${name} is still open`, body: `${why} What now?` };
+    ? (open.late === 1 ? tr('You rested yesterday.') : tr('You rested {late} days.', { late: open.late }))
+    : (open.late === 1 ? tr('It was up yesterday.') : tr('It was up on {due}.', { due: weekday(open.due) }));
+  return { title: tr('{name} is still open', { name }), body: tr('{why} What now?', { why }) };
 }
 
 /** "Replan my week": a request, so Drona answers with the change card at once. */
 export function replanTopic(open: StillOpen, name: string, exerciseCount: number, today: string): CoachTopic {
   const left = (7 - new Date(dayMs(today)).getUTCDay()) % 7;
-  const said = `Replan my week so ${name} still fits in.`;
+  const said = tr('Replan my week so {name} still fits in.', { name });
   return {
     source: 'still_open',
-    title: `Replan the week: ${name}`,
+    title: tr('Replan the week: {name}', { name }),
     facts: [
       `${name} (${exerciseCount} exercises) was due on ${weekday(open.due)} ${open.due}. ${open.rested ? 'They chose to rest.' : 'It was not trained.'}`,
       `With no change it is today's session, and every session after it moves on by the same number of days.`,

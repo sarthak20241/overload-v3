@@ -21,6 +21,7 @@ import {
   trustDistanceUnit,
   type RoutineTargets,
 } from './routineTargets';
+import { tr } from './i18n.ts';
 
 export type { NewExerciseDef };
 
@@ -111,7 +112,7 @@ export function planRepsAndNote(
 ): PlanRoutineRow {
   const target = (reps ?? '').trim();
   const cue = (note ?? '').trim();
-  const withTarget = cue ? `Aim for ${target}. ${cue}` : `Aim for ${target}.`;
+  const withTarget = cue ? tr('Aim for {target}. {cue}', { target, cue }) : tr('Aim for {target}.', { target });
   if (!target) return { reps_min: 8, reps_max: 12, note: cue || null };
   // Time and distance first: "5km" and "400m" also start with a number, and
   // the rep reading below would take them for 5 and 400 reps.

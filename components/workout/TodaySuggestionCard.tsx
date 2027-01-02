@@ -10,6 +10,7 @@ import { OrbStage } from '@/components/coach/OrbStage';
 import { BodyHologram } from '@/components/workout/BodyHologram';
 import { hologramBody, hologramGlow } from '@/lib/bodyHologram';
 import { muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
+import { tr } from '@/lib/i18n';
 
 // Element 2: the coach's suggestion for today, and the dashboard's PRIMARY action
 // (it leads above the coach card). A session to do (planned | new) is the
@@ -53,18 +54,18 @@ interface Props {
 /** The offer to save the split from history as routines: one quiet line, like the custom start above it. */
 function SaveSplitLink({ days, onPress }: { days: number; onPress: () => void }) {
   const { C } = useTheme();
-  const what = days === 1 ? 'this day as a routine' : `these ${days} days as routines`;
+  const what = days === 1 ? tr('this day as a routine') : tr('these {days} days as routines', { days });
   return (
     <Pressable
       onPress={onPress}
       hitSlop={10}
       style={({ pressed }) => [s.customLink, pressed && { opacity: 0.5 }]}
       accessibilityRole="button"
-      accessibilityLabel={`Save ${what}`}
+      accessibilityLabel={tr('Save {what}', { what })}
     >
       <Icon name="layers" size={13} color={C.foreground} />
       <Text style={[s.customText, { color: C.foreground, fontWeight: FontWeight.semibold, marginLeft: 4 }]}>
-        Save {what}
+        {tr('Save {what}', { what })}
       </Text>
       <Icon name="chevron-right" size={14} color={colorWithAlpha(C.foreground, 0.6)} />
     </Pressable>
@@ -83,10 +84,10 @@ function CustomStart() {
       hitSlop={10}
       style={({ pressed }) => [s.customLink, pressed && { opacity: 0.5 }]}
       accessibilityRole="button"
-      accessibilityLabel="Start a custom workout"
+      accessibilityLabel={tr('Start a custom workout')}
     >
       <Text style={[s.customText, { color: colorWithAlpha(C.foreground, 0.6) }]}>
-        or start a <Text style={{ color: C.foreground, fontWeight: FontWeight.semibold }}>custom workout</Text>
+        {tr('or start a')}{' '}<Text style={{ color: C.foreground, fontWeight: FontWeight.semibold }}>{tr('custom workout')}</Text>
         {/* Inside the text and joined to its last word, so the arrow follows the
             words when the line wraps on a narrow phone or with big text. */}
         {'\u00A0'}
@@ -113,14 +114,14 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
     // plan just changed). The same hero shape as every other state, so the top
     // of the screen does not jump when the pick lands a second or two later.
     return (
-      <View style={s.hero} accessibilityLabel="Just a moment. Setting up today's session.">
+      <View style={s.hero} accessibilityLabel={tr("Just a moment. Setting up today's session.")}>
         <View style={s.heroText}>
-          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-          <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize('Just a moment', column, fontScale)]} allowFontScaling={false} numberOfLines={2}>Just a moment</Text>
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{tr('Today')}</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(tr('Just a moment'), column, fontScale)]} allowFontScaling={false} numberOfLines={2}>{tr('Just a moment')}</Text>
           <View style={s.heroDoneRow}>
             {/* Drona's orb, thinking: the pick is being made right now. */}
             <OrbStage size={20} state="thinking" />
-            <Text style={[s.heroMeta, { color: C.textSecondary, marginTop: 0 }]}>Setting up today's session</Text>
+            <Text style={[s.heroMeta, { color: C.textSecondary, marginTop: 0 }]}>{tr("Setting up today's session")}</Text>
           </View>
         </View>
         <View style={art}>
@@ -134,7 +135,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
     // The same hero as a session to do, so the top of the screen keeps its
     // shape all day: big type, the body with the trained area lit. Nothing is
     // asked of the user now, so the pill is a quiet outline, not the filled one.
-    const title = completedWorkout?.name?.trim() || 'Workout complete';
+    const title = completedWorkout?.name?.trim() || tr('Workout complete');
     const parts = splitTodayTitle(title);
     const oneLine = oneLineWithTick(parts.main, column + TICK_BLEED, fontScale);
     const counts = muscleSetCounts((completedWorkout?.sets ?? completedWorkout?.workout_sets) as SummarySet[] | null | undefined);
@@ -144,12 +145,12 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
         onPress={onPress}
         style={s.hero}
         accessibilityRole="button"
-        accessibilityLabel={`${title}, done for today. See the session and what is next.`}
+        accessibilityLabel={tr('{title}, done for today. See the session and what is next.', { title })}
       >
         <View style={s.heroText}>
           {/* The name is cut at its own marks (lib/todayTitle.ts): the day label
               joins "Today", the note in brackets goes under the name. */}
-          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? `Today · ${parts.lead}` : 'Today'}</Text>
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? tr('Today · {lead}', { lead: parts.lead }) : tr('Today')}</Text>
           {/* Done: a green tick right after the name says it, no extra line. */}
           {oneLine ? (
             // A short name: one line, the tick right after it.
@@ -172,7 +173,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
           {parts.note ? <Text style={[s.heroNote, { color: C.textSecondary }]} numberOfLines={2}>{parts.note}</Text> : null}
           <View style={s.actions}>
             <View style={[s.heroPill, s.heroPillQuiet, s.heroPillInRow, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
-              <Text style={[s.heroPillText, { color: C.foreground }]}>See session</Text>
+              <Text style={[s.heroPillText, { color: C.foreground }]}>{tr('See session')}</Text>
               <Icon name="chevron-right" size={14} color={C.foreground} />
             </View>
             <CustomStart />
@@ -191,26 +192,26 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
     const body = (
       <>
         <View style={s.heroText}>
-          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>Today</Text>
-          <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize('Rest day', column, fontScale)]} allowFontScaling={false}>Rest day</Text>
+          <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{tr('Today')}</Text>
+          <Text style={[s.heroTitle, { color: C.foreground }, todayTitleSize(tr('Rest day'), column, fontScale)]} allowFontScaling={false}>{tr('Rest day')}</Text>
           {reason ? (
             <Text
               style={[s.heroReason, { color: C.textSecondary }]}
               numberOfLines={reasonOpen ? undefined : 2}
               onPress={() => setReasonOpen((o) => !o)}
               suppressHighlighting
-              accessibilityHint="Shows the full note"
+              accessibilityHint={tr('Shows the full note')}
             >
               {reason}
             </Text>
           ) : (
-            <Text style={[s.heroMeta, { color: C.textSecondary }]}>Recover</Text>
+            <Text style={[s.heroMeta, { color: C.textSecondary }]}>{tr('Recover')}</Text>
           )}
           {line}
           {next ? (
             <View style={[s.heroPill, s.heroPillQuiet, { borderColor: colorWithAlpha(C.foreground, 0.25) }]}>
               {/* Its words nearly fill the column: big text or a 360 px phone cut them. */}
-              <Text style={[s.heroPillText, s.heroPillFit, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>See what is next</Text>
+              <Text style={[s.heroPillText, s.heroPillFit, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.3}>{tr('See what is next')}</Text>
               <Icon name="chevron-right" size={14} color={C.foreground} />
             </View>
           ) : null}
@@ -226,7 +227,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
         onPress={onPress}
         style={s.hero}
         accessibilityRole="button"
-        accessibilityLabel={`Rest day. ${reason ?? ''}`}
+        accessibilityLabel={tr('Rest day. {reason}', { reason: reason ?? '' })}
       >
         {body}
       </PressableScale>
@@ -235,7 +236,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
 
   const isNew = kind === 'new';
   const exercises: any[] = (routine?.routine_exercises ?? []).map((re: any) => re?.exercises).filter(Boolean);
-  const title = isNew ? 'Build a session' : (routine?.name || "Today's session");
+  const title = isNew ? tr('Build a session') : (routine?.name || tr("Today's session"));
   const parts = splitTodayTitle(title);
   // The picture: a spinning body with every area this session trains lit. A new
   // session (nothing planned) shows the body with nothing lit.
@@ -244,11 +245,11 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
     <PressableScale
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`Today: ${title}. ${reason ?? ''}`}
+      accessibilityLabel={tr('Today: {title}. {reason}', { title, reason: reason ?? '' })}
       style={s.hero}
     >
       <View style={s.heroText}>
-        <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? `Today · ${parts.lead}` : 'Today'}</Text>
+        <Text style={[s.heroEyebrow, { color: C.textSecondary }]}>{parts.lead ? tr('Today · {lead}', { lead: parts.lead }) : tr('Today')}</Text>
         {/* The whole name shows: lib/todayTitle.ts cuts it at its own marks and picks a size that fits. */}
         <Text
           style={[s.heroTitle, { color: C.foreground }, todayTitleSize(parts.main, column, fontScale)]}
@@ -266,7 +267,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
               numberOfLines={reasonOpen || reasonWhole ? undefined : 1}
               onPress={reasonWhole ? undefined : () => setReasonOpen((o) => !o)}
               suppressHighlighting
-              accessibilityHint={reasonWhole ? undefined : 'Shows the full note'}
+              accessibilityHint={reasonWhole ? undefined : tr('Shows the full note')}
             >
               {reasonOpen || reasonWhole ? reason : firstSentence(reason)}
             </Text>
@@ -276,7 +277,7 @@ export function TodaySuggestionCard({ suggestion, onPress, gender, saveSplit, li
         <View style={s.actions}>
           <View style={[s.heroPill, s.heroPillInRow, { backgroundColor: C.accent }]}>
             <Icon name={isNew ? 'plus' : 'play'} size={14} filled={!isNew} color={C.accentFg} />
-            <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? 'Build' : 'Start'}</Text>
+            <Text style={[s.heroPillText, { color: C.accentFg }]}>{isNew ? tr('Build') : tr('Start')}</Text>
           </View>
           {isNew ? null : <CustomStart />}
           {!isNew && saveSplit ? <SaveSplitLink days={saveSplit.days} onPress={saveSplit.onPress} /> : null}

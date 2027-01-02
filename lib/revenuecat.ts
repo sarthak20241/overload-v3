@@ -30,6 +30,7 @@ import { isPaymentPending } from './purchaseErrors';
 // so they are unit-tested without the native module).
 import { packageToPlanKey, type PlanKey } from './planKeys';
 import { QUICK_OFFERING_ID, quickPlan, type QuickPlan } from './quickOffer';
+import { tr } from './i18n.ts';
 
 type RCPackage = {
   identifier: string;
@@ -132,12 +133,12 @@ let configured = false;
 // Store words for purchase copy. An Android buyer pays through Google Play and
 // restores against their Google account, so "App Store" / "Apple ID" there
 // names a store they never touched.
-export const STORE_NAME: string = Platform.OS === 'android' ? 'Google Play' : 'App Store';
-export const STORE_ACCOUNT: string = Platform.OS === 'android' ? 'Google account' : 'Apple ID';
+export const STORE_NAME: string = Platform.OS === 'android' ? tr('Google Play') : tr('App Store');
+export const STORE_ACCOUNT: string = Platform.OS === 'android' ? tr('Google account') : tr('Apple ID');
 export const STORE_MANAGE_HINT: string =
   Platform.OS === 'android'
-    ? 'Cancel in Google Play → Payments & subscriptions.'
-    : 'Cancel in Settings → Apple ID.';
+    ? tr('Cancel in Google Play → Payments & subscriptions.')
+    : tr('Cancel in Settings → Apple ID.');
 
 function getApiKey(): string {
   if (Platform.OS === 'ios') return RC_IOS_KEY;
@@ -195,14 +196,14 @@ function enableAppleAdsToken(P: any): void {
 export async function ensureIdentity(userId: string, opts: { required?: boolean } = {}): Promise<void> {
   const P = loadPurchases();
   if (!P || !userId || !ensureConfigured()) {
-    if (opts.required) throw new Error('The store isn’t available for this account.');
+    if (opts.required) throw new Error(tr('The store isn’t available for this account.'));
     return;
   }
   try {
     await P.logIn(userId);
   } catch (e) {
     console.warn('[revenuecat] logIn failed:', e);
-    if (opts.required) throw new Error('The store couldn’t verify this account. Try again.');
+    if (opts.required) throw new Error(tr('The store couldn’t verify this account. Try again.'));
   }
 }
 
@@ -404,8 +405,8 @@ export async function purchaseCoachPackage(
   const P = loadPurchases();
   if (!P) {
     throw new PurchasesUnavailableError(
-      `In-app purchases need the ${STORE_NAME} version of Overload. ` +
-      'Install it from there to upgrade.',
+      tr('In-app purchases need the {STORE_NAME} version of Overload. ', { STORE_NAME }) +
+      tr('Install it from there to upgrade.'),
     );
   }
   try {

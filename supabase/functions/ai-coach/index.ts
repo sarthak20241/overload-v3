@@ -197,6 +197,7 @@ import { voyageRerank } from "./rerank.ts";
 import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
 import { sessionCap } from "./sessionTime.ts";
 import { unitsForContext } from "./userUnits.ts";
+import { requestLanguage, withLanguage } from "./userLanguage.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
 import { catalogFor, type CatalogRow } from "./planCatalog.ts";
@@ -4464,6 +4465,7 @@ async function handleParseMealRequest(args: {
       coach: o.coach,
       logUsage: (row) => void logTokenUsage(admin, row),
       userId,
+      language: requestLanguage(body),
       onStatus: o.onStatus,
       fbTrace,
     });
@@ -5199,11 +5201,12 @@ async function handleAnonOnboardingProgram(args: {
     sanitizeAnonIntake(intake as AnonIntake),
     new Date().toISOString().slice(0, 10),
   );
-  const { system, tools } = buildSystemPrompt({
+  const { system: prompt, tools } = buildSystemPrompt({
     userContext: null,
     retrievedResearch: [],
     mode: "generate_program",
   });
+  const system = withLanguage(prompt, requestLanguage(body));
 
   // Required, not forced (Sonnet rejects forced tool_choice): the tool is
   // named in a system note, and a text-only answer gets one second ask.
@@ -5336,7 +5339,8 @@ async function handleAnonProgramEdit(args: {
   // The patch names phases by number, so the model's list has to be the app's.
   const sentPhases = shown ? ((body.program as { phases?: unknown[] }).phases ?? []).length : 0;
   const message = buildAnonEditMessage(sane, shown, change, new Date().toISOString().slice(0, 10), history);
-  const { system, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
+  const { system: prompt, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
+  const system = withLanguage(prompt, requestLanguage(body));
 
   const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_edit_slot", { p_device_id: deviceId, p_ip: ip });
   if (gateErr) {
@@ -5375,7 +5379,7 @@ async function handleAnonProgramEdit(args: {
       const res = await callAnthropic({
         model: MODEL,
         max_tokens: ask.max_tokens,
-        system: ask.system,
+        system: withLanguage(ask.system, requestLanguage(body)),
         tools: ask.tools,
         messages: [{ role: "user", content: ask.user }, requireTool("edit_plan")],
         ...SONNET_SETTINGS,
@@ -5526,7 +5530,8 @@ async function handleAnonPhaseBuild(args: {
   // none (the brief's 45-60 line is guidance for the model, not a cap).
   const capMinutes = sessionCap({ profileMinutes: sane.sessionMinutes, preferences: sane.routinePrefs });
   const message = buildAnonPhaseMessage(sane, phase, capMinutes);
-  const { system } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_plan" });
+  const { system: prompt } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_plan" });
+  const system = withLanguage(prompt, requestLanguage(body));
 
   // Fail closed, like the program route: the app builds after sign-up instead.
   const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_phase_slot", {
@@ -6180,7 +6185,7 @@ function makeFoodCoach(a: {
         appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, appActionsV5: true, actionApprovalReceipts: false,
       });
       return {
-        system: a.freeTier ? [...(built.system as unknown[]), FREE_TIER_BLOCK] : built.system as unknown[],
+        system: withLanguage(a.freeTier ? [...(built.system as unknown[]), FREE_TIER_BLOCK] : built.system as unknown[], requestLanguage(a.body)),
         tools: a.freeTier
           ? (built.tools as { name?: string }[]).filter((t) => !TERMINAL_TOOLS.has(t.name ?? ""))
           : built.tools as unknown[],
@@ -6789,6 +6794,7 @@ Deno.serve(async (req) => {
     ] as typeof system;
   }
   // After every cached block, so the prompt-cache prefix is unchanged.
+  system = withLanguage(system, requestLanguage(body));
   if (voiceTurn) system = withVoiceBlock(system) as typeof system;
   trace.model = turnModel;
   // Record the resolved mode on EVERY turn. This was previously assigned only

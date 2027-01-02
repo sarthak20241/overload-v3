@@ -35,6 +35,7 @@ import {
   type StorePrice,
   type TrialStep,
 } from '@/lib/paywallPlans';
+import { tr } from '@/lib/i18n';
 
 /** This screen's highlight on dark. It was a lime; it is white now, like the app's main buttons. */
 export const PAYWALL_LIME = '#ffffff';
@@ -183,7 +184,7 @@ export function ExampleCard({ side, plan, roomy }: { side: PaywallSide; plan: Pl
       {side === 'drona' && plan ? (
         <>
           <View style={[s.goalRow, roomy && r.goalRow]}>
-            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>{plan.goal ? 'Your goal' : 'Your plan'}</Text>
+            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>{plan.goal ? tr('Your goal') : tr('Your plan')}</Text>
             <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>{plan.headline}</Text>
           </View>
           <View style={s.phaseBar}>
@@ -200,22 +201,22 @@ export function ExampleCard({ side, plan, roomy }: { side: PaywallSide; plan: Pl
           {/* An example of Drona's weekly card. It must stay true to the
               app: Drona proposes a change and the user approves it. */}
           <View style={[s.goalRow, roomy && r.goalRow]}>
-            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>Example goal</Text>
-            <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>{exampleGoal} by Mar 3</Text>
+            <Text style={[s.goalLabel, roomy && r.goalText, { color: g.C.textSecondary }]}>{tr('Example goal')}</Text>
+            <Text style={[s.goalValue, roomy && r.goalText, { color: g.C.foreground }]}>{tr('{exampleGoal} by Mar 3', { exampleGoal })}</Text>
           </View>
           <View style={[s.goalTrack, roomy && r.goalTrack, { backgroundColor: g.track }]}>
             <View style={[s.goalFill, { backgroundColor: g.lime }]} />
           </View>
           <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>Drona AI</Text>
-          <Bubble roomy={roomy} text={`You ate 900 calories extra this week. I drafted next week for you. Approve it and you still reach ${exampleGoal} by Mar 3.`} />
+          <Bubble roomy={roomy} text={tr('You ate 900 calories extra this week. I drafted next week for you. Approve it and you still reach {exampleGoal} by Mar 3.', { exampleGoal })} />
         </>
       ) : (
         <>
-          <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>In your ChatGPT</Text>
-          <Bubble roomy={roomy} mine text="I ate 2 eggs and toast" />
-          <Bubble roomy={roomy} text="Saved to Overload. 310 calories." />
-          <Bubble roomy={roomy} mine text="How was my protein this week?" />
-          <Bubble roomy={roomy} text="Low on 4 of 7 days." />
+          <Text style={[s.caption, roomy && r.caption, { color: g.C.textMuted }]}>{tr('In your ChatGPT')}</Text>
+          <Bubble roomy={roomy} mine text={tr('I ate 2 eggs and toast')} />
+          <Bubble roomy={roomy} text={tr('Saved to Overload. 310 calories.')} />
+          <Bubble roomy={roomy} mine text={tr('How was my protein this week?')} />
+          <Bubble roomy={roomy} text={tr('Low on 4 of 7 days.')} />
         </>
       )}
     </GlassCard>
@@ -233,7 +234,7 @@ export function Features({ side, roomy }: { side: PaywallSide; roomy?: boolean }
           key={f.label}
           style={[s.listRow, roomy && r.listRow]}
           accessible
-          accessibilityLabel={f.included ? f.label : `${f.label}, not included`}
+          accessibilityLabel={f.included ? f.label : tr('{label}, not included', { label: f.label })}
         >
           <View
             style={[
@@ -278,7 +279,7 @@ export function PriceBoxes({ periods, prices, selected, onSelect, disabled, room
         const said = [
           PERIOD_LABEL[p],
           box.struck ? `${box.main}, was ${box.struck}` : box.main,
-          box.note?.replace('/mo', ' a month'),
+          box.note?.replace(tr('/mo'), ` ${tr('a month')}`),
           box.tag?.toLowerCase(),
         ].filter(Boolean).join(', ');
         return (

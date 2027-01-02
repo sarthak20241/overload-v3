@@ -26,6 +26,7 @@ import { discardShots } from '@/lib/foodPhotoCapture';
 import { haptics } from '@/lib/haptics';
 import { lastOfPose, nextTimer, POSE_LABEL, POSES, type Pose, type ProgressPhoto } from '@/lib/progressPhotos';
 import { cameraShot, canPickPhoto, photoUri, pickProgressPhoto, type PickedShot } from '@/lib/progressPhotoStore';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   userId: string | null;
@@ -94,7 +95,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
       haptics.success();
     } catch {
       track('progress_photo_failed', { step: 'camera' });
-      setProblem("That one didn't come through. Try again.");
+      setProblem(tr("That one didn't come through. Try again."));
     } finally { setBusy(false); }
   };
   const press = () => {
@@ -110,7 +111,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
       if (shot) give(shot);
     } catch {
       track('progress_photo_failed', { step: 'pick' });
-      setProblem("That photo couldn't be opened. Try another one.");
+      setProblem(tr("That photo couldn't be opened. Try another one."));
     } finally { setBusy(false); }
   };
 
@@ -139,7 +140,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
     <View style={s.root} accessibilityViewIsModal>
       <StatusBar style="light" />
       <View style={[s.top, { paddingTop: insets.top + Spacing.sm }]}>
-        <Pressable onPress={onClose} hitSlop={12} style={s.close} accessibilityRole="button" accessibilityLabel="Close"><Icon name="x" size={20} color="#fff" /></Pressable>
+        <Pressable onPress={onClose} hitSlop={12} style={s.close} accessibilityRole="button" accessibilityLabel={tr('Close')}><Icon name="x" size={20} color="#fff" /></Pressable>
         <View style={s.poses}>
           {POSES.map((p) => (
             <Pressable key={p} onPress={() => { haptics.selection(); setPose(p); }} hitSlop={6} accessibilityRole="button" accessibilityState={{ selected: p === pose }} style={[s.pose, p === pose && s.poseOn]}>
@@ -152,7 +153,7 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
 
       <View style={s.middle}>
         <PostHogMaskView style={[s.frame, { width, height }]}>
-          {ready && <GatedCamera gate={gate} style={StyleSheet.absoluteFill} isActive={front && !paused} device={device} outputs={[output]} resizeMode="cover" onError={() => setProblem('The camera stopped. Close this and try again.')} />}
+          {ready && <GatedCamera gate={gate} style={StyleSheet.absoluteFill} isActive={front && !paused} device={device} outputs={[output]} resizeMode="cover" onError={() => setProblem(tr('The camera stopped. Close this and try again.'))} />}
           {ready && ghost && (
             <View style={[StyleSheet.absoluteFill, s.ghost, { opacity: last ? 0.35 : 0.22 }]} pointerEvents="none">
               {last && userId
@@ -164,11 +165,11 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
             <View style={s.none}>
               <Icon name={hasPermission || blocked ? 'camera-off' : 'camera'} size={28} color="#fff" />
               <Text style={s.noneText}>
-                {hasPermission ? 'No camera on this device.' : blocked ? 'The camera is off for Overload.' : 'Allow the camera to take your photo.'}
+                {hasPermission ? tr('No camera on this device.') : blocked ? tr('The camera is off for Overload.') : tr('Allow the camera to take your photo.')}
               </Text>
               {blocked && !hasPermission && (
                 <Pressable onPress={() => { void Linking.openSettings(); }} accessibilityRole="button" style={[s.settings, { backgroundColor: C.accent }]}>
-                  <Text style={[s.settingsText, { color: C.primaryFg }]}>Open Settings</Text>
+                  <Text style={[s.settingsText, { color: C.primaryFg }]}>{tr('Open Settings')}</Text>
                 </Pressable>
               )}
             </View>
@@ -180,16 +181,16 @@ function CameraScreen({ userId, photos, pose: first, paused = false, onShot, onC
 
       <View style={[s.foot, { paddingBottom: insets.bottom + Spacing.lg }]}>
         <Text style={[s.tip, problem && s.problem]} maxFontSizeMultiplier={1.2} numberOfLines={2}>
-          {problem ?? (!ready ? ' ' : last && ghost ? 'Match your last photo' : 'Fit your whole body in')}
+          {problem ?? (!ready ? ' ' : last && ghost ? tr('Match your last photo') : tr('Fit your whole body in'))}
         </Text>
         <View style={s.controls}>
-          {canPickPhoto() ? small('image', 'Choose a photo from your gallery', () => { void gallery(); }) : <View style={s.round} />}
-          {small('timer', timer ? `Timer: ${timer} seconds` : 'Timer off', () => { setCounting(false); setTimer((t) => (lastTimer = nextTimer(t))); }, { on: timer > 0, text: timer ? `${timer}s` : undefined })}
-          <Pressable onPress={press} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel={counting ? 'Stop the timer' : 'Take the photo'} style={({ pressed }) => [s.shutter, { opacity: !ready ? 0.3 : pressed ? 0.7 : 1 }]}>
+          {canPickPhoto() ? small('image', tr('Choose a photo from your gallery'), () => { void gallery(); }) : <View style={s.round} />}
+          {small('timer', timer ? tr('Timer: {timer} seconds', { timer }) : tr('Timer off'), () => { setCounting(false); setTimer((t) => (lastTimer = nextTimer(t))); }, { on: timer > 0, text: timer ? `${timer}s` : undefined })}
+          <Pressable onPress={press} disabled={!ready || busy} accessibilityRole="button" accessibilityLabel={counting ? tr('Stop the timer') : tr('Take the photo')} style={({ pressed }) => [s.shutter, { opacity: !ready ? 0.3 : pressed ? 0.7 : 1 }]}>
             {busy ? <OrbLoader size="small" color="#fff" /> : <View style={[s.shutterIn, counting && s.stop]} />}
           </Pressable>
-          {small('user', last ? 'Show my last photo over the camera' : 'Show a body over the camera', () => setGhost((g) => !g), { on: ghost })}
-          {small('switch-camera', side === 'back' ? 'Use the front camera' : 'Use the back camera', () => { setCounting(false); setSide((x) => (lastSide = x === 'back' ? 'front' : 'back')); })}
+          {small('user', last ? tr('Show my last photo over the camera') : tr('Show a body over the camera'), () => setGhost((g) => !g), { on: ghost })}
+          {small('switch-camera', side === 'back' ? tr('Use the front camera') : tr('Use the back camera'), () => { setCounting(false); setSide((x) => (lastSide = x === 'back' ? 'front' : 'back')); })}
         </View>
       </View>
     </View>

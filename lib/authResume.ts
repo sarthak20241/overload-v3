@@ -8,6 +8,7 @@
 // screen can ask Clerk and reopen the code step.
 
 /** The parts of Clerk's SignUpResource this file reads. */
+import { tr } from './i18n.ts';
 export type SignUpLike = {
   status?: string | null;
   unverifiedFields?: readonly string[] | null;
@@ -111,10 +112,10 @@ export function authModeSwitch(mode: string, code: string | undefined): { mode: 
   // Log in only: on Forgot, a not-found email is more often a typo of a real
   // account, so the error stays put there.
   if (code === 'form_identifier_not_found' && mode === 'login') {
-    return { mode: 'register', hint: "No account with this email yet. Add your name and a password to create one." };
+    return { mode: 'register', hint: tr('No account with this email yet. Add your name and a password to create one.') };
   }
   if (code === 'form_identifier_exists' && mode === 'register') {
-    return { mode: 'login', hint: 'You already have an account with this email. Sign in below.' };
+    return { mode: 'login', hint: tr('You already have an account with this email. Sign in below.') };
   }
   return null;
 }

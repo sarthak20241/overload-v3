@@ -14,7 +14,7 @@
  * Pure. Covered by lib/coachAffirm.test.ts.
  */
 
-/** The goal intake's Build it button sends this; it must stay a pure affirmative. */
+/** The goal intake's Build it button sends this; it must stay a pure affirmative. English in every language. */
 export const BUILD_IT = 'Build it';
 
 export function isPureAffirmative(text: string): boolean {
@@ -24,6 +24,7 @@ export function isPureAffirmative(text: string): boolean {
   const clean = text.trim().toLowerCase().replace(/[.!?,]+$/, '');
   if (clean.length === 0 || clean.length > 30) return false;
   const patterns: RegExp[] = [
+    /^(ja|jo|klar|gern|gerne|passt|genau|okay|mach das|los|leg los|ja,? bitte|ja,? mach das|erstell(e|en)?( es| ihn| den plan)?)$/,
     /^yes$/,
     /^yeah$/,
     /^yep$/,
@@ -92,5 +93,7 @@ export function asksToBuild(text: string | null | undefined): boolean {
   // or a question that only mentions building ("can I build it around your
   // race?") is not one. Drona's discuss rules phrase the offer this way.
   const offer = /\b(want me to|shall i|should i|ready for me to|happy for me to|ok for me to|okay for me to|go ahead and) build (it|this|that|the (program|plan|phases?))\b/i;
-  return questions.some((q) => offer.test(q));
+  // German: "Soll ich den Plan erstellen?", "Soll ich ihn so bauen?"
+  const angebot = /\bsoll ich (es|ihn|das|dies|den (plan|trainingsplan)|das programm|die phasen?)\b[^?]*\b(erstellen|bauen|aufbauen)\?/i;
+  return questions.some((q) => offer.test(q) || angebot.test(q));
 }

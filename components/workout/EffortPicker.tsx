@@ -7,6 +7,7 @@ import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { effortWord } from '@/lib/workoutEffort';
+import { tr } from '@/lib/i18n';
 
 const SCORES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -27,8 +28,8 @@ export function EffortPicker({ value, guessed, onChange }: {
       style={[s.card, { backgroundColor: C.muted }]}
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel="Workout effort"
-      accessibilityValue={value == null ? { text: 'Not set' } : { min: 1, max: 10, now: value, text: `${value} out of 10, ${effortWord(value)}` }}
+      accessibilityLabel={tr('Workout effort')}
+      accessibilityValue={value == null ? { text: tr('Not set') } : { min: 1, max: 10, now: value, text: tr('{value} out of 10, {value2}', { value, value2: effortWord(value) }) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => {
         const step = e.nativeEvent.actionName === 'increment' ? 1 : -1;
@@ -36,9 +37,9 @@ export function EffortPicker({ value, guessed, onChange }: {
       }}
     >
       <View style={s.head}>
-        <Text style={[s.title, { color: C.foreground }]}>Effort</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Effort')}</Text>
         <Text style={[s.value, { color: C.foreground }]}>
-          {value == null ? 'Not set' : `${value}/10 · ${effortWord(value)}`}
+          {value == null ? tr('Not set') : `${value}/10 · ${effortWord(value)}`}
         </Text>
       </View>
       <View style={s.bars}>
@@ -49,7 +50,7 @@ export function EffortPicker({ value, guessed, onChange }: {
         ))}
       </View>
       <Text style={[s.hint, { color: C.textMuted }]}>
-        {guessed && value != null ? 'My guess from your sets. Tap to change it.' : 'How hard was the whole workout?'}
+        {guessed && value != null ? tr('My guess from your sets. Tap to change it.') : tr('How hard was the whole workout?')}
       </Text>
     </View>
   );

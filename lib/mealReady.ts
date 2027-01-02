@@ -23,6 +23,7 @@
  * deno test lib/mealReady.test.ts
  */
 import { foodAmountIn, type FoodUnit } from './unitPrefs.ts';
+import { tr } from './i18n.ts';
 
 /** Same union as lib/foods MealType, kept local so this file stays import-free. */
 export type ReadyMealType = 'breakfast' | 'lunch' | 'dinner' | 'snack';
@@ -73,22 +74,22 @@ const MEAL_WORD: Record<ReadyMealType, string> = {
  *  it ("Your lunch"), more than one says meals. */
 export function readyLine(kind: ReadyKind, meals: ReadyMealType[]): string {
   const uniq = [...new Set(meals)];
-  const what = uniq.length === 1 ? `Your ${MEAL_WORD[uniq[0]]}` : uniq.length > 1 ? 'Your meals' : 'Your food';
+  const what = uniq.length === 1 ? tr('Your {x}', { x: tr(MEAL_WORD[uniq[0]]) }) : uniq.length > 1 ? tr('Your meals') : tr('Your food');
   switch (kind) {
-    case 'review': return `${what} ${uniq.length > 1 ? 'are' : 'is'} ready to check.`;
-    case 'logged': return `${what} ${uniq.length > 1 ? 'are' : 'is'} in your diary.`;
-    case 'reply': return 'Drona AI has a question about your food.';
-    case 'error': return 'Drona AI could not read that one.';
+    case 'review': return (uniq.length > 1 ? tr('{what} are ready to check.', { what }) : tr('{what} is ready to check.', { what }));
+    case 'logged': return (uniq.length > 1 ? tr('{what} are in your diary.', { what }) : tr('{what} is in your diary.', { what }));
+    case 'reply': return tr('Drona AI has a question about your food.');
+    case 'error': return tr('Drona AI could not read that one.');
   }
 }
 
 /** The toast's button. */
 export function readyAction(kind: ReadyKind): string {
   switch (kind) {
-    case 'review': return 'Check';
-    case 'logged': return 'View';
+    case 'review': return tr('Check');
+    case 'logged': return tr('View');
     case 'reply':
-    case 'error': return 'Open';
+    case 'error': return tr('Open');
   }
 }
 
@@ -150,7 +151,7 @@ export function packAdding<T extends ReadyShape>(flow: T, now: number = Date.now
 /** The note on a meal that was being added when the app closed. Its lines
  *  may be in the diary already, so Add is no longer a safe tap by itself. */
 export const MAYBE_ADDED_NOTICE =
-  'The app closed while this was going in, so it may already be in your diary. Check your meals before you add it again.';
+  tr('The app closed while this was going in, so it may already be in your diary. Check your meals before you add it again.');
 
 /** A stored result to show again, or null when there is none, it is too old,
  *  or it is not a shape this build can draw. Never throws. A meal stored
@@ -307,7 +308,7 @@ export function scaleLine<T extends AmountLine>(line: T, quantity: number): T {
 /** The Add button. A meal for any day but today says which day, so a meal
  *  restored the morning after is never added to yesterday silently. */
 export function addLabel(destination: string, dayLabel: string): string {
-  return dayLabel === 'Today' ? `Add to ${destination}` : `Add to ${destination} · ${dayLabel}`;
+  return dayLabel === tr('Today') ? tr('Add to {destination}', { destination }) : tr('Add to {destination} · {dayLabel}', { destination, dayLabel });
 }
 
 /** The account a restored meal belongs to, after the signed-in key changes.

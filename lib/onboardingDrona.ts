@@ -18,6 +18,7 @@
  */
 import type { OnboardingAnswers } from '@/lib/onboarding';
 import { selectedGoals } from '@/lib/fitnessGoals';
+import { languageField } from '@/lib/i18n';
 import { prefsWithPlace } from '@/lib/trainingPlace';
 
 // Generation can legitimately take 15-30 s (the build screen is elastic by
@@ -108,6 +109,7 @@ export async function requestAnonOnboardingProgram(args: {
       },
       body: JSON.stringify({
         mode: 'onboarding_plan',
+        ...languageField(),
         device_id: args.deviceId,
         intake: args.intake,
       }),

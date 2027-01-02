@@ -21,6 +21,7 @@ import { haptics } from '@/lib/haptics';
 import { MUSIC_APPS } from '@/lib/musicLinks';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 // Workout settings live here. This is the home for "complexity on tap" — the
 // table stays clean by default, and anything a power user wants to switch on
@@ -64,22 +65,22 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
 
             <View style={s.header}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.title, { color: C.foreground }]}>Workout settings</Text>
-                <Text style={[s.subtitle, { color: C.mutedFg }]}>Tune how logging works for you</Text>
+                <Text style={[s.title, { color: C.foreground }]}>{tr('Workout settings')}</Text>
+                <Text style={[s.subtitle, { color: C.mutedFg }]}>{tr('Tune how logging works for you')}</Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                 <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
             <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
-              <SectionLabel color={C.textMuted}>During workout</SectionLabel>
+              <SectionLabel color={C.textMuted}>{tr('During workout')}</SectionLabel>
 
               <ToggleRow
                 icon={<Icon name="flame" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Warm-up first"
-                subtitle="Open each workout with about 5 easy minutes."
+                title={tr('Warm-up first')}
+                subtitle={tr('Open each workout with about 5 easy minutes.')}
                 value={prefs.warmupBlock}
                 onValueChange={(v) => setPreference('warmupBlock', v)}
               />
@@ -87,8 +88,8 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
               <ToggleRow
                 icon={<Icon name="sun" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Keep screen awake"
-                subtitle="Stops your phone sleeping between sets."
+                title={tr('Keep screen awake')}
+                subtitle={tr('Stops your phone sleeping between sets.')}
                 value={prefs.keepAwake}
                 onValueChange={(v) => setPreference('keepAwake', v)}
               />
@@ -96,8 +97,8 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
               <ToggleRow
                 icon={<Icon name="clock" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Stopwatch for timed exercises"
-                subtitle="Tap to time planks, holds & cardio. Off = type the time."
+                title={tr('Stopwatch for timed exercises')}
+                subtitle={tr('Tap to time planks, holds & cardio. Off = type the time.')}
                 value={prefs.inlineTimerForDuration}
                 onValueChange={(v) => setPreference('inlineTimerForDuration', v)}
               />
@@ -105,8 +106,8 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
               <ToggleRow
                 icon={<Icon name="repeat" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Rest between sides"
-                subtitle="A short breather between left and right on unilateral sets."
+                title={tr('Rest between sides')}
+                subtitle={tr('A short breather between left and right on unilateral sets.')}
                 value={prefs.restBetweenSides}
                 onValueChange={(v) => setPreference('restBetweenSides', v)}
               />
@@ -114,19 +115,19 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
               <ToggleRow
                 icon={<Icon name="bell" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Rest ending heads-up"
-                subtitle={`Your music dips and the phone buzzes just before the next set.${glanceAvailable() ? ' With the phone locked, you get a notification.' : ''}`}
+                title={tr('Rest ending heads-up')}
+                subtitle={(glanceAvailable() ? tr('Your music dips and the phone buzzes just before the next set. With the phone locked, you get a notification.') : tr('Your music dips and the phone buzzes just before the next set.'))}
                 value={prefs.restEndCue}
                 onValueChange={(v) => setPreference('restEndCue', v)}
               />
 
-              <SectionLabel color={C.textMuted}>Music</SectionLabel>
+              <SectionLabel color={C.textMuted}>{tr('Music')}</SectionLabel>
 
               <ToggleRow
                 icon={<Icon name="music" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Music shortcut"
-                subtitle="A quiet button up top that jumps to your music app."
+                title={tr('Music shortcut')}
+                subtitle={tr('A quiet button up top that jumps to your music app.')}
                 value={prefs.musicApp !== 'off'}
                 onValueChange={(v) => setPreference('musicApp', v ? prefs.musicAppLast : 'off')}
               />
@@ -155,13 +156,13 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
                 </View>
               )}
 
-              <SectionLabel color={C.textMuted}>Intensity</SectionLabel>
+              <SectionLabel color={C.textMuted}>{tr('Intensity')}</SectionLabel>
 
               <ToggleRow
                 icon={<Icon name="activity" size={15} color={C.foreground} />}
                 tint={C.muted}
-                title="Track intensity"
-                subtitle="Adds an RPE / RIR column to every set."
+                title={tr('Track intensity')}
+                subtitle={tr('Adds an RPE / RIR column to every set.')}
                 value={prefs.intensityTrackingEnabled}
                 onValueChange={(v) => setPreference('intensityTrackingEnabled', v)}
               />
@@ -170,8 +171,8 @@ export function WorkoutSettingsSheet({ visible, onClose }: Props) {
                 <ChoiceRow
                   icon={<Icon name="sliders" size={15} color={C.foreground} />}
                   tint={C.muted}
-                  title="Scale"
-                  subtitle="RIR counts reps left in the tank; RPE rates effort out of 10."
+                  title={tr('Scale')}
+                  subtitle={tr('RIR counts reps left in the tank; RPE rates effort out of 10.')}
                   options={[{ value: 'rir', label: 'RIR' }, { value: 'rpe', label: 'RPE' }]}
                   value={prefs.intensityScale}
                   onChange={(v) => setPreference('intensityScale', v)}

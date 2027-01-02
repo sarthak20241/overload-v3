@@ -54,6 +54,7 @@ import {
   setPendingPhoto, toggleNoteChip, type PendingPhotoMeal, type PhotoShot,
 } from '@/lib/foodPhoto';
 import { canPickPhoto, discardShots, pickPhoto, preparePhoto } from '@/lib/foodPhotoCapture';
+import { tr } from '@/lib/i18n';
 
 type Step = 'camera' | 'review';
 
@@ -162,7 +163,7 @@ export default function FoodPhotoScreen() {
       setShots((prev) => [...prev, shot]);
       setStep('review');
     } catch {
-      setProblem('That one did not come through. Try again.');
+      setProblem(tr('That one did not come through. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -171,7 +172,7 @@ export default function FoodPhotoScreen() {
   // When a build lacks the gallery picker, pickPhoto uses the system file picker.
   // Both select only the photo the user chooses, even when camera access is off.
   const pickPhotoLabel = useMemo(() => canPickPhoto()
-    ? 'Choose a photo from your gallery' : 'Choose a photo file', []);
+    ? tr('Choose a photo from your gallery') : tr('Choose a photo file'), []);
   const choosePhoto = useCallback(async () => {
     if (busy) return;
     setBusy(true);
@@ -187,7 +188,7 @@ export default function FoodPhotoScreen() {
       setShots((prev) => [...prev, shot]);
       setStep('review');
     } catch {
-      setProblem('I could not open that photo. Try another one, or take it now.');
+      setProblem(tr('I could not open that photo. Try another one, or take it now.'));
     } finally {
       setBusy(false);
     }
@@ -264,10 +265,10 @@ export default function FoodPhotoScreen() {
         {allowed === false && (
           <View style={styles.centered}>
             <Icon name="camera-off" size={28} color="#fff" />
-            <Text style={styles.centerLead}>Meal photos aren't on in this version yet.</Text>
-            <Text style={styles.centerSub}>Type what you ate in the food box and I'll log it.</Text>
+            <Text style={styles.centerLead}>{tr("Meal photos aren't on in this version yet.")}</Text>
+            <Text style={styles.centerSub}>{tr("Type what you ate in the food box and I'll log it.")}</Text>
             <Pressable onPress={close} style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}>
-              <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>Back</Text>
+              <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{tr('Back')}</Text>
             </Pressable>
           </View>
         )}
@@ -282,28 +283,28 @@ export default function FoodPhotoScreen() {
       <View style={[styles.root, { backgroundColor: '#000' }]}>
         <StatusBar style="light" />
         {hasPermission && device ? (
-          <GatedCamera gate={gate} style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem('The camera stopped. Close this and try again.')} />
+          <GatedCamera gate={gate} style={StyleSheet.absoluteFill} isActive={appActive} device={device} outputs={[photoOutput]} onError={() => setProblem(tr('The camera stopped. Close this and try again.'))} />
         ) : (
           <View style={styles.centered}>
             <Icon name={hasPermission ? 'camera-off' : 'camera'} size={28} color="#fff" />
             <Text style={styles.centerLead}>
               {!hasPermission
-                ? 'I need the camera to see your meal.'
-                : 'Camera unavailable on this device.'}
+                ? tr('I need the camera to see your meal.')
+                : tr('Camera unavailable on this device.')}
             </Text>
             <Text style={styles.centerSub}>
               {!hasPermission
                 ? permissionBlocked
-                  ? 'Camera access is off for Overload. Open Settings to switch it on, then come back.'
-                  : 'The photo goes to Drona AI to read the food. I keep it to check and improve my reading. Nothing is saved to your gallery.'
-                : 'Choose an existing photo to log your meal.'}
+                  ? tr('Camera access is off for Overload. Open Settings to switch it on, then come back.')
+                  : tr('The photo goes to Drona AI to read the food. I keep it to check and improve my reading. Nothing is saved to your gallery.')
+                : tr('Choose an existing photo to log your meal.')}
             </Text>
             {!hasPermission && (
               <Pressable
                 onPress={permissionBlocked ? () => void Linking.openSettings() : () => void askForCamera()}
                 style={({ pressed }) => [[styles.primaryBtn, { backgroundColor: C.accent }], pressed && { opacity: 0.85 }]}
               >
-                <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{permissionBlocked ? 'Open Settings' : 'Allow camera'}</Text>
+                <Text style={[styles.primaryLabel, { color: C.primaryFg }]}>{permissionBlocked ? tr('Open Settings') : tr('Allow camera')}</Text>
               </Pressable>
             )}
             {/* With no camera, a photo already on the phone still works. */}
@@ -315,26 +316,26 @@ export default function FoodPhotoScreen() {
         )}
 
         {hasPermission && device && (
-          <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'rgba(0,0,0,0)']} style={[styles.photoShade, { height: insets.top + 96 }]} />
+          <LinearGradient pointerEvents="none" colors={[tr('rgba(0,0,0,0.6)'), tr('rgba(0,0,0,0)')]} style={[styles.photoShade, { height: insets.top + 96 }]} />
         )}
         <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]}>
-          <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
+          <Pressable onPress={close} hitSlop={12} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel={tr('Close')}>
             <Icon name="x" size={20} color="#fff" />
           </Pressable>
-          <Text style={styles.title}>{shots.length ? 'Second angle' : 'Snap your meal'}</Text>
+          <Text style={styles.title}>{shots.length ? tr('Second angle') : tr('Snap your meal')}</Text>
           <View style={styles.closeBtn} />
         </View>
 
         {hasPermission && device && (
           <View style={[styles.cameraFoot, { paddingBottom: insets.bottom + Spacing.xl }]}>
             {/* A soft shade, not a band: the food stays the picture. */}
-            <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.65)', 'rgba(0,0,0,0.85)']} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
+            <LinearGradient pointerEvents="none" colors={[tr('rgba(0,0,0,0)'), tr('rgba(0,0,0,0.65)'), tr('rgba(0,0,0,0.85)')]} locations={[0, 0.4, 1]} style={StyleSheet.absoluteFill} />
             <View style={styles.tipBox}>
               <Text style={styles.tip}>
-                {shots.length ? 'Now from the side' : 'From above, whole plate in frame'}
+                {shots.length ? tr('Now from the side') : tr('From above, whole plate in frame')}
               </Text>
               <Text style={styles.tipSub}>
-                {shots.length ? 'So I can see how deep it is.' : 'A fork or your hand beside it shows me the size.'}
+                {shots.length ? tr('So I can see how deep it is.') : tr('A fork or your hand beside it shows me the size.')}
               </Text>
             </View>
             {problem && <Text style={styles.problem}>{problem}</Text>}
@@ -356,7 +357,7 @@ export default function FoodPhotoScreen() {
                 disabled={busy}
                 style={({ pressed }) => [styles.shutter, (pressed || busy) && { opacity: 0.7 }]}
                 accessibilityRole="button"
-                accessibilityLabel="Take the photo"
+                accessibilityLabel={tr('Take the photo')}
               >
                 {busy ? <ActivityIndicator color="#000" /> : <View style={styles.shutterInner} />}
               </Pressable>
@@ -364,7 +365,7 @@ export default function FoodPhotoScreen() {
             </View>
             {shots.length > 0 && (
               <Pressable onPress={() => setStep('review')} disabled={busy} hitSlop={8}>
-                <Text style={styles.link}>Skip the second angle</Text>
+                <Text style={styles.link}>{tr('Skip the second angle')}</Text>
               </Pressable>
             )}
           </View>
@@ -409,10 +410,10 @@ export default function FoodPhotoScreen() {
                   hitSlop={8}
                   style={({ pressed }) => [styles.photoPill, pressed && { opacity: 0.7 }]}
                   accessibilityRole="button"
-                  accessibilityLabel={shots.length > 1 ? `Remove photo ${i + 1}` : 'Retake the photo'}
+                  accessibilityLabel={shots.length > 1 ? tr('Remove photo {i}', { i: i + 1 }) : tr('Retake the photo')}
                 >
                   <Icon name={shots.length > 1 ? 'x' : 'rotate-ccw'} size={14} color="#fff" />
-                  <Text style={styles.photoPillText}>{shots.length > 1 ? 'Remove' : 'Retake'}</Text>
+                  <Text style={styles.photoPillText}>{shots.length > 1 ? tr('Remove') : tr('Retake')}</Text>
                 </Pressable>
                 {shots.length < PHOTO_MAX_IMAGES && (
                   <Pressable
@@ -420,10 +421,10 @@ export default function FoodPhotoScreen() {
                     hitSlop={8}
                     style={({ pressed }) => [styles.photoPill, pressed && { opacity: 0.7 }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Add a side angle"
+                    accessibilityLabel={tr('Add a side angle')}
                   >
                     <Icon name="plus" size={14} color="#fff" />
-                    <Text style={styles.photoPillText}>Side angle</Text>
+                    <Text style={styles.photoPillText}>{tr('Side angle')}</Text>
                   </Pressable>
                 )}
               </View>
@@ -432,7 +433,7 @@ export default function FoodPhotoScreen() {
         </View>
 
         <PageSheet style={styles.sheet}>
-        <Text style={[styles.noteLabel, { color: C.foreground }]}>Anything I can't see?</Text>
+        <Text style={[styles.noteLabel, { color: C.foreground }]}>{tr("Anything I can't see?")}</Text>
         <View style={styles.chips}>
           {PHOTO_NOTE_CHIPS.map((chip) => {
             const on = noteHasChip(note, chip);
@@ -459,7 +460,7 @@ export default function FoodPhotoScreen() {
           value={note}
           onChangeText={setNote}
           onFocus={showNote}
-          placeholder="Or tell me: a weight, a count, what's inside"
+          placeholder={tr("Or tell me: a weight, a count, what's inside")}
           placeholderTextColor={C.textDim}
           multiline
           maxLength={PHOTO_NOTE_MAX}
@@ -471,11 +472,11 @@ export default function FoodPhotoScreen() {
           the page scrolls under it when the keyboard is up. */}
       <LinearGradient
         pointerEvents="none"
-        colors={['rgba(0,0,0,0.5)', 'rgba(0,0,0,0)']}
+        colors={[tr('rgba(0,0,0,0.5)'), tr('rgba(0,0,0,0)')]}
         style={[styles.photoShade, { height: insets.top + 72 }]}
       />
       <View style={[styles.header, { paddingTop: insets.top + Spacing.sm }]} pointerEvents="box-none">
-        <Pressable onPress={close} hitSlop={12} style={styles.closeOnPhoto} accessibilityRole="button" accessibilityLabel="Close">
+        <Pressable onPress={close} hitSlop={12} style={styles.closeOnPhoto} accessibilityRole="button" accessibilityLabel={tr('Close')}>
           <Icon name="x" size={18} color="#fff" />
         </Pressable>
       </View>
@@ -487,9 +488,9 @@ export default function FoodPhotoScreen() {
           onPress={send}
           style={({ pressed }) => [styles.primaryBtn, styles.sendBtn, { backgroundColor: C.accent }, pressed && { opacity: 0.85 }]}
           accessibilityRole="button"
-          accessibilityLabel="Send to Drona AI"
+          accessibilityLabel={tr('Send to Drona AI')}
         >
-          <Text style={[styles.primaryLabel, styles.sendLabel, { color: C.primaryFg }]}>Send to Drona AI</Text>
+          <Text style={[styles.primaryLabel, styles.sendLabel, { color: C.primaryFg }]}>{tr('Send to Drona AI')}</Text>
         </Pressable>
       </View>
     </KeyboardAvoidingView>

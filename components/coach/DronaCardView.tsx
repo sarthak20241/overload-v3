@@ -7,6 +7,7 @@ import { textInUnits } from '@/lib/unitPrefs';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { DronaMark } from '@/components/coach/DronaMark';
 import type { SavedDronaCard } from '@/lib/dronaCard';
+import { tr } from '@/lib/i18n';
 
 // The weekly card from Drona, under the TODAY card on the dashboard. Three
 // kinds, all CALM: a request (do this, it is worth it), a notice (I am
@@ -38,8 +39,8 @@ export function DronaCardView({ card, onAct, onDismiss, onUndo }: Props) {
   const isNotice = card.kind === 'notice';
   // A notice about a change Drona already made: the way back is Undo.
   const undoable = isNotice && card.payload.action === 'undo_swap' && !!onUndo;
-  const actionLabel = isNotice ? 'Got it' : labelFor(card.payload);
-  const secondLabel = undoable ? 'Undo' : card.kind === 'act' ? 'Keep the plan' : 'Skip this week';
+  const actionLabel = isNotice ? tr('Got it') : labelFor(card.payload);
+  const secondLabel = undoable ? tr('Undo') : card.kind === 'act' ? tr('Keep the plan') : tr('Skip this week');
   const onSecond = undoable ? onUndo : onDismiss;
 
   return (
@@ -99,28 +100,28 @@ export function DronaCardView({ card, onAct, onDismiss, onUndo }: Props) {
 function labelFor(payload: SavedDronaCard['payload']): string {
   switch (payload.action) {
     case 'apply_targets':
-      return payload.to_kcal ? `Set ${payload.to_kcal} kcal` : 'Set the new target';
+      return payload.to_kcal ? tr('Set {to_kcal} kcal', { to_kcal: payload.to_kcal }) : tr('Set the new target');
     case 'log_weight':
-      return 'Log a weigh-in';
+      return tr('Log a weigh-in');
     case 'log_food':
-      return 'Log food';
+      return tr('Log food');
     case 'start_session':
-      return 'See what is due';
+      return tr('See what is due');
     case 'apply_swap':
-      return 'Make it the plan';
+      return tr('Make it the plan');
     case 'talk':
-      return 'Talk it through';
+      return tr('Talk it through');
     default:
-      return 'Open';
+      return tr('Open');
   }
 }
 
 /** What Drona is doing, in two words, above the title. */
 function kickerFor(card: SavedDronaCard, undoable: boolean): string {
-  if (undoable) return 'DRONA ADJUSTED';
-  if (card.kind === 'act') return 'DRONA SUGGESTS';
-  if (card.kind === 'notice') return 'DRONA NOTICED';
-  return 'DRONA ASKS';
+  if (undoable) return tr('DRONA ADJUSTED');
+  if (card.kind === 'act') return tr('DRONA SUGGESTS');
+  if (card.kind === 'notice') return tr('DRONA NOTICED');
+  return tr('DRONA ASKS');
 }
 
 const s = StyleSheet.create({

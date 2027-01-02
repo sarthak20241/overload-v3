@@ -13,6 +13,7 @@ import { textInUnits } from '@/lib/unitPrefs';
 import { Portal } from '@/components/ui/Portal';
 import { OrbStage } from '@/components/coach/OrbStage';
 import type { SavedDronaCard } from '@/lib/dronaCard';
+import { tr } from '@/lib/i18n';
 
 // The week's card from Drona, as a centred popup over the dashboard.
 //
@@ -68,18 +69,18 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
   const isNotice = card.kind === 'notice';
   const undoable = isNotice && card.payload.action === 'undo_swap';
   const primary = {
-    label: primaryLabel ?? (isNotice ? 'Got it' : primaryLabelFor(card.payload)),
+    label: primaryLabel ?? (isNotice ? tr('Got it') : primaryLabelFor(card.payload)),
     press: isNotice ? onDismiss : onAct,
   };
   const second = secondary !== undefined
     ? secondary
     : undoable
-      ? { label: 'Undo', press: onUndo }
+      ? { label: tr('Undo'), press: onUndo }
       : card.kind === 'act'
-        ? { label: 'Keep the plan', press: onDismiss }
+        ? { label: tr('Keep the plan'), press: onDismiss }
         : isNotice
           ? null
-          : { label: 'Skip this week', press: onDismiss };
+          : { label: tr('Skip this week'), press: onDismiss };
   const evidence = card.evidence.slice(0, 3);
 
   // Later: the card shrinks into the bell, the bell bumps, then it is gone.
@@ -251,8 +252,8 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
             </Pressable>
           )}
 
-          <Pressable onPress={later} style={s.later} hitSlop={8} accessibilityRole="button" accessibilityLabel="Later">
-            <Text style={[s.laterText, { color: C.mutedFg }]}>Later</Text>
+          <Pressable onPress={later} style={s.later} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Later')}>
+            <Text style={[s.laterText, { color: C.mutedFg }]}>{tr('Later')}</Text>
           </Pressable>
         </Animated.View>
         </Animated.View>
@@ -264,28 +265,28 @@ export function DronaCardPopup({ card, onAct, onDismiss, onUndo, onLater, kicker
 function primaryLabelFor(payload: SavedDronaCard['payload']): string {
   switch (payload.action) {
     case 'apply_targets':
-      return payload.to_kcal ? `Set ${payload.to_kcal} kcal` : 'Set the new target';
+      return payload.to_kcal ? tr('Set {to_kcal} kcal', { to_kcal: payload.to_kcal }) : tr('Set the new target');
     case 'log_weight':
-      return 'Log a weigh-in';
+      return tr('Log a weigh-in');
     case 'log_food':
-      return payload.focus === 'ai' ? 'Try it' : 'Log food';
+      return payload.focus === 'ai' ? tr('Try it') : tr('Log food');
     case 'start_session':
-      return 'See what is due';
+      return tr('See what is due');
     case 'apply_swap':
-      return 'Make it the plan';
+      return tr('Make it the plan');
     case 'talk':
-      return 'Talk it through';
+      return tr('Talk it through');
     default:
-      return 'Open';
+      return tr('Open');
   }
 }
 
 /** What Drona is doing, in two words, above the title. */
 function kickerFor(card: SavedDronaCard, undoable: boolean): string {
-  if (undoable) return 'DRONA ADJUSTED';
-  if (card.kind === 'act') return 'DRONA SUGGESTS';
-  if (card.kind === 'notice') return 'DRONA NOTICED';
-  return 'DRONA ASKS';
+  if (undoable) return tr('DRONA ADJUSTED');
+  if (card.kind === 'act') return tr('DRONA SUGGESTS');
+  if (card.kind === 'notice') return tr('DRONA NOTICED');
+  return tr('DRONA ASKS');
 }
 
 const BUTTON_HEIGHT = 50;

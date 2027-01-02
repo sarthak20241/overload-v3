@@ -15,6 +15,7 @@
  * `deno test` reaches it. The entry shapes below mirror lib/syncQueue's
  * PendingWorkout; the caller's assignment to that type keeps them in step.
  */
+import { locale } from './i18n.ts';
 import { CARDIO_METRIC_TYPES, CARDIO_MUSCLE_GROUP, type CardioSetRow } from "./activityGoals";
 
 /** A cardio exercise as the sheet offers it. id is null for an offline fallback row. */
@@ -117,7 +118,7 @@ export function cardioDays(now: Date): CardioDay[] {
       ? "Today"
       : i === 1
       ? "Yesterday"
-      : d.toLocaleDateString("en-US", { weekday: "short" });
+      : d.toLocaleDateString(locale('en-US'), { weekday: "short" });
     days.push({ iso: ymd(d), label });
   }
   return days;

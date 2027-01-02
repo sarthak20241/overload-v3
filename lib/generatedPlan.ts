@@ -5,6 +5,7 @@
  * (lib/phaseDraft.ts), which keeps a built phase plan until it is saved.
  */
 import { parseNewExercise, type NewExerciseDef } from '@/lib/planExercise';
+import { tr } from './i18n.ts';
 
 export interface GeneratedExercise {
   name: string;
@@ -74,7 +75,7 @@ export function structuredToPlan(input: Record<string, unknown>): GeneratedPlan 
       }))
     : [];
   return {
-    name: String(input.name ?? 'New Plan'),
+    name: String(input.name ?? tr('New Plan')),
     rationale: String(input.rationale ?? ''),
     split_type: typeof input.split_type === 'string' ? input.split_type : undefined,
     days_per_week: typeof input.days_per_week === 'number' ? input.days_per_week : undefined,

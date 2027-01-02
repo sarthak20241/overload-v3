@@ -120,6 +120,7 @@ import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { useMicDraft } from '@/components/voice/useMicDraft';
 import { roundSlot } from '@/lib/foodBoxRow';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { lc, locale, tr } from '@/lib/i18n';
 
 /** The AI-logging flow state driving the bar + the ParsedMealCard above it.
  *  'review' holds a parsed-but-UNLOGGED meal: nothing is written until the user
@@ -248,8 +249,8 @@ async function savedMealOffer(
       const swapped = savedMealAsItems(meal, items[at].meal_type);
       const kcal = Math.round(swapped.reduce((a, it) => a + it.kcal, 0));
       return {
-        notice: `You have ${meal.name} saved, ${kcal} kcal with your own numbers. Want that instead of ${items[at].food_name}?`,
-        proposal: { items: [...items.slice(0, at), ...swapped, ...items.slice(at + 1)], note: 'Use my saved meal' },
+        notice: tr('You have {name} saved, {kcal} kcal with your own numbers. Want that instead of {food_name}?', { name: meal.name, kcal, food_name: items[at].food_name }),
+        proposal: { items: [...items.slice(0, at), ...swapped, ...items.slice(at + 1)], note: tr('Use my saved meal') },
       };
     }
   } catch {
@@ -258,9 +259,9 @@ async function savedMealOffer(
   return null;
 }
 
-const fmtK = (n: number) => Math.round(n).toLocaleString();
+const fmtK = (n: number) => Math.round(n).toLocaleString(locale());
 const calCaption = (eaten: number, goal: number) =>
-  `${fmtK(eaten)} / ${fmtK(goal)} kcal`;
+  tr('{eaten} / {goal} kcal', { eaten: fmtK(eaten), goal: fmtK(goal) });
 
 /** The meal a quick-add should default to when opened from the global logger
  *  (not a specific meal row). Infer from the clock instead of always seeding
@@ -277,9 +278,9 @@ function mealForNow(): MealType {
 function dayLabel(date: Date): string {
   const today = new Date();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (ymd(date) === ymd(today)) return 'Today';
-  if (ymd(date) === ymd(yesterday)) return 'Yesterday';
-  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  if (ymd(date) === ymd(today)) return tr('Today');
+  if (ymd(date) === ymd(yesterday)) return tr('Yesterday');
+  return date.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 /** Open the full-screen food search targeting a meal (MFP model, not a drawer).
@@ -305,10 +306,10 @@ const COMMIT_MS = UNDO_MS + 400;
 interface MealDef { type: MealType; label: string; icon: IconName }
 
 const MEALS: MealDef[] = [
-  { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
-  { type: 'lunch', label: 'Lunch', icon: 'sun' },
-  { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'apple' },
+  { type: 'breakfast', label: tr('Breakfast'), icon: 'sunrise' },
+  { type: 'lunch', label: tr('Lunch'), icon: 'sun' },
+  { type: 'dinner', label: tr('Dinner'), icon: 'sunset' },
+  { type: 'snack', label: tr('Snacks'), icon: 'apple' },
 ];
 
 const round = (n: number) => Math.round(n);
@@ -657,7 +658,7 @@ export default function NutritionScreen() {
     // toast below is this screen's own banner.
     announceReady({
       title: readyLine(kind, meals),
-      body: kind === 'review' ? 'Tap to check it and add it.' : 'Tap to open it.',
+      body: kind === 'review' ? tr('Tap to check it and add it.') : tr('Tap to open it.'),
       failed: kind === 'error',
       target: { route: '/nutrition' },
       // On this tab with the app open, the meal is right here: nothing to
@@ -910,7 +911,7 @@ export default function NutritionScreen() {
   const runningSpeed = effectiveParseSpeed(parseSpeed, canUsePrecise, canUseAuto);
   const [savedListOpen, setSavedListOpen] = useState(false);
   const nowMeal = mealForNow();
-  const nowMealLabel = MEALS.find((m) => m.type === nowMeal)?.label ?? 'this meal';
+  const nowMealLabel = MEALS.find((m) => m.type === nowMeal)?.label ?? tr('this meal');
 
   // ── Usual foods + copy the day before ──────────────────────────────────────
   // The diary's recent weeks, refetched whenever the day on screen changes
@@ -934,9 +935,9 @@ export default function NutritionScreen() {
   const prevDate = new Date(viewDate.getFullYear(), viewDate.getMonth(), viewDate.getDate() - 1);
   const prevIso = ymd(prevDate);
   const prevLines = useDayMealLines(history, prevIso);
-  const prevLabel = dayLabel(prevDate) === 'Yesterday' ? 'Yesterday' : prevDate.toLocaleDateString(undefined, { weekday: 'long' });
+  const prevLabel = dayLabel(prevDate) === tr('Yesterday') ? tr('Yesterday') : prevDate.toLocaleDateString(locale(), { weekday: 'long' });
   // "yesterday" mid-sentence; a weekday keeps its capital.
-  const prevWord = prevLabel === 'Yesterday' ? 'yesterday' : prevLabel;
+  const prevWord = prevLabel === tr('Yesterday') ? tr('yesterday') : prevLabel;
   // A meal with no habit yet starts from the day before's food for it.
   const suggestions = useMemo(
     () => mealsToSuggest(withPreviousDay(patterns, prevLines), byMeal),
@@ -1029,7 +1030,7 @@ export default function NutritionScreen() {
       return;
     }
     haptics.success();
-    rememberRelog(ref, fromPrev ? `Copied from ${prevWord}` : all ? 'Your usual' : 'From your usual');
+    rememberRelog(ref, fromPrev ? tr('Copied from {prevWord}', { prevWord }) : all ? tr('Your usual') : tr('From your usual'));
   }, [supabase, viewDate, isToday, rememberRelog, prevWord]);
 
   // Once the diary shows the line, mealsToSuggest drops the suggestion and its
@@ -1053,8 +1054,8 @@ export default function NutritionScreen() {
         meal_type: meal,
         items: [lineAsItem(item, meal)],
         drona_line: item.reason === 'previous_day'
-          ? `From ${prevWord}. Change the portion if today was different.`
-          : 'Your usual. Change the portion if today was different.',
+          ? tr('From {prevWord}. Change the portion if today was different.', { prevWord })
+          : tr('Your usual. Change the portion if today was different.'),
       },
       mealType: meal, mealTypePicked: true,
       origin: item.reason === 'previous_day' ? 'copy_day' : 'pattern',
@@ -1072,7 +1073,7 @@ export default function NutritionScreen() {
     const { ref, error } = relogLines(supabase, lines, meal, viewDate, 'copy_day');
     track('meal_copied', {
       meal_type: meal, item_count: lines.length, of_count: prevLines[meal].length,
-      from_yesterday: prevLabel === 'Yesterday', is_today: isToday, write_failed: !!error,
+      from_yesterday: prevLabel === tr('Yesterday'), is_today: isToday, write_failed: !!error,
     });
     if (error || !ref) {
       copiedRef.current = false;
@@ -1081,7 +1082,7 @@ export default function NutritionScreen() {
       return;
     }
     haptics.success();
-    rememberRelog(ref, `Copied from ${prevLabel === 'Yesterday' ? 'yesterday' : prevLabel}`);
+    rememberRelog(ref, tr('Copied from {x}', { x: prevWord }));
   }, [supabase, copyMeal, viewDate, prevLines, prevLabel, isToday, rememberRelog]);
 
   const onUndoRelog = useCallback(async (ref: LoggedParseRef) => {
@@ -1358,7 +1359,7 @@ export default function NutritionScreen() {
     /** A card this message left on screen remembers the card before it. */
     const stamp = (f: ParseFlow & { status: 'review' }): ParseFlow & { status: 'review' } => (back ? withBack(f, back) : f);
     setFlow(photo
-      ? { status: 'analysing', raw: photoShownText(t), auto: false, statusLabel: 'Reading your photo' }
+      ? { status: 'analysing', raw: photoShownText(t), auto: false, statusLabel: tr('Reading your photo') }
       : { status: 'analysing', raw: t, auto: !!auto });
     // Every send gets the calm wait, a follow-up typed on the result screen
     // too: the sheet paints over the result (declared after it), and the
@@ -1528,12 +1529,12 @@ export default function NutritionScreen() {
       // A photo meant for a card: the card stays, and says so. The return
       // arrow brings the note back.
       if (photo && prevReview) {
-        setFlow(stamp({ ...prevReview, notice: 'I could not read that photo. Take it again, or type what you ate.', proposal: null }));
+        setFlow(stamp({ ...prevReview, notice: tr('I could not read that photo. Take it again, or type what you ate.'), proposal: null }));
         return;
       }
       if (photo && !photo.retried) {
         setFlow({
-          status: 'error', raw: photoShownText(t), message: 'I could not read that photo. Try it again.',
+          status: 'error', raw: photoShownText(t), message: tr('I could not read that photo. Try it again.'),
           photo: { images: photo.images, note: t, mealHint: args.mealHint, day: logDay },
         });
         return;
@@ -1541,7 +1542,7 @@ export default function NutritionScreen() {
       if (photo) {
         // The note goes back in the box, so typing the meal costs no retyping.
         if (t) setText((cur) => cur.trim() ? cur : t);
-        setFlow({ status: 'declined', raw: photoShownText(t), message: 'I could not read that photo. Take it again, or type what you ate.' });
+        setFlow({ status: 'declined', raw: photoShownText(t), message: tr('I could not read that photo. Take it again, or type what you ate.') });
         return;
       }
       // Clear any standing proposal: it answered the previous message, and
@@ -1562,7 +1563,7 @@ export default function NutritionScreen() {
     if (res.kind === 'create') {
       const create = parseCoachFoodCreate(res.tool, res.input);
       if (!create) {
-        const line = 'I could not put that one together. Give me the name and the calories and I will save it.';
+        const line = tr('I could not put that one together. Give me the name and the calories and I will save it.');
         if (photo) turnsRef.current = withoutPhotoTurn(turnsRef.current);
         if (prevReview) setFlow(stamp({ ...prevReview, notice: line, proposal: null }));
         else setFlow({ status: 'declined', raw: photo ? photoShownText(t) : t, message: line });
@@ -1576,7 +1577,7 @@ export default function NutritionScreen() {
         estimated: create.estimated.length > 0 || create.lines.some((l) => l.estimated),
       });
       settleThread('unchanged');
-      pushTurn('drona', create.summary || `Save ${create.name}?`);
+      pushTurn('drona', create.summary || tr('Save {name}?', { name: create.name }));
       // The save card goes BESIDE the meal card. The meal card comes back as
       // it was, with its words and turns, so a Discard or a Save on the save
       // card leaves the lunch the user was logging right where it was.
@@ -1649,9 +1650,9 @@ export default function NutritionScreen() {
       track('meal_auto_log_skipped', { reason: res.autoLogSkipped, tier, item_count: res.meal.items.length });
     }
     const skippedNotice = auto && res.autoLogSkipped === 'implausible'
-      ? 'One of these numbers looked off to Drona AI, so it left the line for you to check before it goes in.'
+      ? tr('One of these numbers looked off to Drona AI, so it left the line for you to check before it goes in.')
       : auto && res.autoLogSkipped === 'write_error'
-      ? 'Drona AI could not write that to your diary. Check it and tap Add.'
+      ? tr('Drona AI could not write that to your diary. Check it and tap Add.')
       : null;
     // The user's own section pick outranks a guess made from the follow-up
     // text alone; without a pick we take the server's.
@@ -1882,20 +1883,20 @@ export default function NutritionScreen() {
             )
             ?? (res.meal.items.length === sentCount ? res.meal.items[sentAt] ?? null : null)
             ?? (res.meal.items.length === 1 ? res.meal.items[0] : null);
-          if (!found) return { ...cur, notice: 'I could not improve that one.' };
+          if (!found) return { ...cur, notice: tr('I could not improve that one.') };
           const items = cur.meal.items.map((it, idx) => (idx === i ? found : it));
           return { ...cur, meal: { ...cur.meal, items }, notice: res.meal.drona_line };
         }
         if (res.kind === 'error') {
           // Fire-and-forget still owes the user a word. Without this the
           // spinner just vanishes and the tap looks like it did nothing.
-          return { ...cur, notice: 'Could not reach the web just now. Your numbers are unchanged.' };
+          return { ...cur, notice: tr('Could not reach the web just now. Your numbers are unchanged.') };
         }
         if (res.kind === 'create') {
           // A Precise check now says it can take agent answers, so a save card
           // is possible in theory. A check has nowhere to draw one; say the
           // line is unchanged rather than let the tap look like it did nothing.
-          return { ...cur, notice: 'I could not improve that one.' };
+          return { ...cur, notice: tr('I could not improve that one.') };
         }
         return cur;
       });
@@ -2066,7 +2067,7 @@ export default function NutritionScreen() {
     reload();
     if (failed) {
       haptics.warning();
-      toastRef.current.error('That did not undo. The food is still in your diary.');
+      toastRef.current.error(tr('That did not undo. The food is still in your diary.'));
       return;
     }
     haptics.tap();
@@ -2091,7 +2092,7 @@ export default function NutritionScreen() {
       haptics.success();
       clearCard();
       // Long enough to read: it explains why the diary did not change.
-      toast.success('That was an example, so I did not save it. Now log your own.', { durationMs: 4500 });
+      toast.success(tr('That was an example, so I did not save it. Now log your own.'), { durationMs: 4500 });
       return;
     }
     const review = flow;
@@ -2106,8 +2107,8 @@ export default function NutritionScreen() {
     const day = review.dayIso ? dateFromYmd(review.dayIso) : viewDate;
     const sections = sectionsOf(meal);
     const destination = sections.length > 1
-      ? `${sections.length} meals`
-      : (MEALS.find((m) => m.type === sections[0])?.label ?? 'your diary').toLowerCase();
+      ? tr('{n} meals', { n: sections.length })
+      : lc(MEALS.find((m) => m.type === sections[0])?.label ?? tr('your diary'));
     // The lines are in their meals from this call on, and kept on the phone
     // until the database has them (lib/foodOutbox): nothing here waits.
     const { ref, error } = logParsedMeal(supabase, meal, day, review.origin ?? 'ai');
@@ -2132,7 +2133,7 @@ export default function NutritionScreen() {
       addedReviewRef.current = null;
       haptics.warning();
       // Keep the reviewed meal so Retry re-attempts the write (see onRetry).
-      setFlow({ status: 'error', raw: review.raw, message: 'Could not add that. Try again.', meal: review.meal, mealType: review.mealType, words: review.words, origin: review.origin, dayIso: review.dayIso, tier: review.tier, photos: review.photos, name: review.name });
+      setFlow({ status: 'error', raw: review.raw, message: tr('Could not add that. Try again.'), meal: review.meal, mealType: review.mealType, words: review.words, origin: review.origin, dayIso: review.dayIso, tier: review.tier, photos: review.photos, name: review.name });
       return;
     }
     editCountRef.current = 0;
@@ -2154,7 +2155,7 @@ export default function NutritionScreen() {
       void named.then((r) => {
         if (r.error) {
           // After Undo the food is out again, so there is nothing to report.
-          if (!undone) toastRef.current.error('The food is in your diary, but I could not save the name.');
+          if (!undone) toastRef.current.error(tr('The food is in your diary, but I could not save the name.'));
           return;
         }
         setNameMealCloses(0);
@@ -2163,8 +2164,8 @@ export default function NutritionScreen() {
     }
     toastRef.current.show({
       type: 'success',
-      text: name ? `Added to ${destination}. ${sayNextTime(name)}` : `Added to ${destination}`,
-      action: { label: 'Undo', onPress: () => { undone = true; void onUndoAdd(ref, review, named); } },
+      text: name ? tr('Added to {destination}. {name}', { destination, name: sayNextTime(name) }) : tr('Added to {destination}', { destination }),
+      action: { label: tr('Undo'), onPress: () => { undone = true; void onUndoAdd(ref, review, named); } },
       durationMs: UNDO_MS,
     });
   }, [flow, supabase, viewDate, viewIso, isToday, onUndoAdd]);
@@ -2296,7 +2297,7 @@ export default function NutritionScreen() {
       haptics.warning();
       // A newer swipe's Undo bar may be up. Replacing it would leave those
       // rows to delete with no Undo, and the failed rows reappearing say enough.
-      if (!pendingRemoves.current.length) toastRef.current.error(failed.length === 1 ? 'That food did not delete. It is back on the list.' : `${failed.length} foods did not delete. They are back on the list.`);
+      if (!pendingRemoves.current.length) toastRef.current.error(failed.length === 1 ? tr('That food did not delete. It is back on the list.') : tr('{n} foods did not delete. They are back on the list.', { n: failed.length }));
     }
     reload();
   }, [supabase, reload]);
@@ -2325,8 +2326,8 @@ export default function NutritionScreen() {
     const n = pendingRemoves.current.length;
     toastRef.current.show({
       type: 'success',
-      text: n === 1 ? `Removed ${e.food_name}` : `Removed ${n} foods`,
-      action: { label: 'Undo', onPress: undoRemoves },
+      text: n === 1 ? tr('Removed {food_name}', { food_name: e.food_name }) : tr('Removed {n} foods', { n }),
+      action: { label: tr('Undo'), onPress: undoRemoves },
       durationMs: UNDO_MS,
     });
     if (removeTimer.current) clearTimeout(removeTimer.current);
@@ -2389,7 +2390,7 @@ export default function NutritionScreen() {
       discardShots(p.images);
       // Said, not dropped in silence. A card or reply already on screen stays.
       setFlow((f) => (f.status === 'idle'
-        ? { status: 'declined', raw: photoShownText(p.note), message: "Meal photos aren't on in this version yet. Type what you ate and I'll log it." }
+        ? { status: 'declined', raw: photoShownText(p.note), message: tr("Meal photos aren't on in this version yet. Type what you ate and I'll log it.") }
         : f));
       return;
     }
@@ -2479,15 +2480,15 @@ export default function NutritionScreen() {
   // A day still ahead holds a plan, not food eaten, so it gets its own line.
   const dronaLine = viewIso > todayIso
     ? surplus > 0
-      ? `That plan runs ${fmtK(surplus)} over. Trim it now and the day lands on target.`
-      : 'Planning ahead. Build the day here and keep the ring inside your goal.'
+      ? tr('That plan runs {surplus} over. Trim it now and the day lands on target.', { surplus: fmtK(surplus) })
+      : tr('Planning ahead. Build the day here and keep the ring inside your goal.')
     : surplus > 0
-    ? `You're ${fmtK(surplus)} over today. Ease up at dinner and the week still balances.`
+    ? tr("You're {surplus} over today. Ease up at dinner and the week still balances.", { surplus: fmtK(surplus) })
     : !viewDayHasFood
     ? viewIso < todayIso
-      ? 'No food logged on this day.'
-      : "Nothing logged yet today. Tell me what you ate and I'll add it up."
-    : "Good start. Get one more protein hit in at lunch and you're on pace.";
+      ? tr('No food logged on this day.')
+      : tr("Nothing logged yet today. Tell me what you ate and I'll add it up.")
+    : tr("Good start. Get one more protein hit in at lunch and you're on pace.");
 
   const s = makeStyles(C);
 
@@ -2658,20 +2659,20 @@ export default function NutritionScreen() {
           </Pressable>
           <View style={s.dayNavWrap} pointerEvents="box-none">
             <View style={s.dayNav}>
-              <Pressable onPress={() => stepDay(-1)} hitSlop={8} style={s.dayArrow} accessibilityLabel="Previous day">
+              <Pressable onPress={() => stepDay(-1)} hitSlop={8} style={s.dayArrow} accessibilityLabel={tr('Previous day')}>
                 <Icon name="chevron-left" size={18} color={C.textSecondary} />
               </Pressable>
-              <Pressable onPress={() => setCalendarOpen(true)} hitSlop={6} style={s.dayLabelBtn} accessibilityLabel="Pick a day">
+              <Pressable onPress={() => setCalendarOpen(true)} hitSlop={6} style={s.dayLabelBtn} accessibilityLabel={tr('Pick a day')}>
                 <Text style={s.title}>{dayLabel(viewDate)}</Text>
                 <Icon name="calendar" size={13} color={C.textMuted} />
               </Pressable>
-              <Pressable onPress={() => stepDay(1)} disabled={atLatest} hitSlop={8} style={[s.dayArrow, { opacity: atLatest ? 0.3 : 1 }]} accessibilityLabel="Next day">
+              <Pressable onPress={() => stepDay(1)} disabled={atLatest} hitSlop={8} style={[s.dayArrow, { opacity: atLatest ? 0.3 : 1 }]} accessibilityLabel={tr('Next day')}>
                 <Icon name="chevron-right" size={18} color={C.textSecondary} />
               </Pressable>
             </View>
           </View>
           <View style={{ flex: 1 }} />
-          <Pressable onPress={() => setSavedListOpen(true)} hitSlop={10} style={s.headerBtn} accessibilityLabel="Saved meals">
+          <Pressable onPress={() => setSavedListOpen(true)} hitSlop={10} style={s.headerBtn} accessibilityLabel={tr('Saved meals')}>
             <Icon name="bookmark" size={17} color={C.foreground} />
           </Pressable>
           {streak > 0 && (
@@ -2736,8 +2737,8 @@ export default function NutritionScreen() {
                     disabled={locked}
                     style={[s.weekDay, locked && { opacity: 0.35 }]}
                     accessibilityLabel={over
-                      ? `Go to ${dayLabel(d)}, ${round(kcal - goal)} calories over`
-                      : `Go to ${dayLabel(d)}`}
+                      ? tr('Go to {d}, {kcal} calories over', { d: dayLabel(d), kcal: round(kcal - goal) })
+                      : tr('Go to {d}', { d: dayLabel(d) })}
                   >
                     {/* The picked day: its letter sits on the accent gradient. */}
                     {selected ? (
@@ -2748,13 +2749,13 @@ export default function NutritionScreen() {
                         style={s.weekDayChip}
                       >
                         <Text style={[s.weekDayName, s.weekDayNameSelected]}>
-                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                          {d.toLocaleDateString(locale(), { weekday: 'narrow' })}
                         </Text>
                       </LinearGradient>
                     ) : (
                       <View style={s.weekDayChip}>
                         <Text style={s.weekDayName}>
-                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                          {d.toLocaleDateString(locale(), { weekday: 'narrow' })}
                         </Text>
                       </View>
                     )}
@@ -2817,16 +2818,16 @@ export default function NutritionScreen() {
             setSummaryBottom(y + height);
           }}
         >
-          <Pressable onPress={() => setGoalOpen(true)} hitSlop={8} style={s.goalBtn} accessibilityLabel="Edit daily goal">
+          <Pressable onPress={() => setGoalOpen(true)} hitSlop={8} style={s.goalBtn} accessibilityLabel={tr('Edit daily goal')}>
             <Icon name="sliders" size={12} color={isCustom ? C.textDim : C.accentText} />
-            <Text style={[s.goalBtnTxt, { color: isCustom ? C.textDim : C.accentText }]}>{isCustom ? 'Goal' : 'Set goal'}</Text>
+            <Text style={[s.goalBtnTxt, { color: isCustom ? C.textDim : C.accentText }]}>{isCustom ? tr('Goal') : tr('Set goal')}</Text>
           </Pressable>
           {dayFailed ? <DayLoadFailed onRetry={reload} /> : dayLoading ? <DaySummaryLoading /> : (
           <View style={s.summaryRow}>
             <MacroRing
               value={eaten.kcal} target={targets.kcal} color={C.foreground} valueColor={C.foreground}
               trackColor={colorWithAlpha(C.foreground, 0.16)}
-              display="remaining" overshoot plain name="Calories" size={136} thickness={12} centerFontSize={30}
+              display="remaining" overshoot plain name={tr('Calories')} size={136} thickness={12} centerFontSize={30}
             />
             <View style={s.macroRailSide}>
               <Text style={s.kcalLine}>{calCaption(eaten.kcal, targets.kcal)}</Text>
@@ -2836,17 +2837,17 @@ export default function NutritionScreen() {
                   hitSlop={6}
                   style={s.fuelTag}
                   accessibilityRole="button"
-                  accessibilityLabel={`${viewFuel.label ?? 'Fuel'} day, ${viewFuel.kcal} extra calories. Edit fuel days`}
+                  accessibilityLabel={tr('{label} day, {kcal} extra calories. Edit fuel days', { label: viewFuel.label ?? tr('Fuel'), kcal: viewFuel.kcal })}
                 >
                   <Icon name="zap" size={10} color={C.accentText} />
                   <Text style={[s.fuelTagTxt, { color: C.accentText }]} numberOfLines={1}>
-                    {`${viewFuel.label ?? 'Fuel'} day · +${viewFuel.kcal}`}
+                    {tr('{label} day · +{kcal}', { label: viewFuel.label ?? tr('Fuel'), kcal: viewFuel.kcal })}
                   </Text>
                 </Pressable>
               )}
-              <MacroBar label="P" name="Protein" value={eaten.protein} target={targets.protein} color={C.foreground} delayMs={0} valueMinWidth={52} />
-              <MacroBar label="C" name="Carbs" value={eaten.carb} target={targets.carb} color={C.foreground} delayMs={70} valueMinWidth={52} />
-              <MacroBar label="F" name="Fat" value={eaten.fat} target={targets.fat} color={C.foreground} delayMs={140} valueMinWidth={52} />
+              <MacroBar label="P" name={tr('Protein')} value={eaten.protein} target={targets.protein} color={C.foreground} delayMs={0} valueMinWidth={52} />
+              <MacroBar label="C" name={tr('Carbs')} value={eaten.carb} target={targets.carb} color={C.foreground} delayMs={70} valueMinWidth={52} />
+              <MacroBar label="F" name={tr('Fat')} value={eaten.fat} target={targets.fat} color={C.foreground} delayMs={140} valueMinWidth={52} />
             </View>
           </View>
           )}
@@ -2876,11 +2877,11 @@ export default function NutritionScreen() {
         {lostSends.map((p) => (
           <View key={p.client_id} style={s.lost}>
             <Icon name="alert-circle" size={12} color={C.textSecondary} style={{ marginTop: 2 }} />
-            <Text style={s.lostTxt} numberOfLines={2}>{`Drona AI didn't get: '${p.text}'`}</Text>
-            <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry sending this to Drona AI">
-              <Text style={s.lostAction}>Retry</Text>
+            <Text style={s.lostTxt} numberOfLines={2}>{tr("Drona AI didn't get: '{text}'", { text: p.text })}</Text>
+            <Pressable onPress={() => onRetryLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Retry sending this to Drona AI')}>
+              <Text style={s.lostAction}>{tr('Retry')}</Text>
             </Pressable>
-            <Pressable onPress={() => void onForgetLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Forget this one">
+            <Pressable onPress={() => void onForgetLost(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Forget this one')}>
               <Icon name="x" size={13} color={C.textMuted} />
             </Pressable>
           </View>
@@ -2915,7 +2916,7 @@ export default function NutritionScreen() {
                     hitSlop={10}
                     style={s.copyBtn}
                     accessibilityRole="button"
-                    accessibilityLabel={`Copy ${prevLabel.toLowerCase() === 'yesterday' ? "yesterday's" : `${prevLabel}'s`} ${m.label.toLowerCase()}`}
+                    accessibilityLabel={(prevWord === prevLabel ? tr("Copy {day}'s {meal}", { day: prevLabel, meal: lc(m.label) }) : tr("Copy yesterday's {meal}", { meal: lc(m.label) }))}
                   >
                     <Icon name="clipboard" size={13} color={C.textMuted} />
                   </Pressable>
@@ -2959,9 +2960,9 @@ export default function NutritionScreen() {
                       style={({ pressed }) => [s.entry, { backgroundColor: pressed ? C.washFill : 'transparent' }]}
                       onPress={() => setEditEntry(e)}
                       accessibilityRole="button"
-                      accessibilityHint="Edit this food"
+                      accessibilityHint={tr('Edit this food')}
                       // Screen readers get Remove from the actions rotor, no swipe needed.
-                      accessibilityActions={[{ name: 'delete', label: 'Remove' }]}
+                      accessibilityActions={[{ name: 'delete', label: tr('Remove') }]}
                       onAccessibilityAction={(ev) => {
                         if (ev.nativeEvent.actionName === 'delete') onRemoveEntry(e);
                       }}
@@ -2971,7 +2972,7 @@ export default function NutritionScreen() {
                           {e.food_name} <Text style={s.serving}>· {formatServing(e.quantity, e.serving_unit, foodUnit, e.grams_logged)}</Text>
                         </Text>
                         <View style={s.macros}>
-                          <Text style={[s.macroNum, { color: C.foreground }]}>{round(e.kcal)} cal</Text>
+                          <Text style={[s.macroNum, { color: C.foreground }]}>{tr('{kcal} cal', { kcal: round(e.kcal) })}</Text>
                           <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.protein_g)}g P</Text>
                           <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.carb_g)}g C</Text>
                           <Text style={[s.macroNum, { color: C.textSecondary }]}>{formatMacroGrams(e.fat_g)}g F</Text>
@@ -2983,15 +2984,15 @@ export default function NutritionScreen() {
                     {dronaRef && (
                       <View style={s.dronaChip}>
                         <DronaMark size={9} state="static" />
-                        <Text style={s.dronaChipTxt}>Added by Drona AI</Text>
+                        <Text style={s.dronaChipTxt}>{tr('Added by Drona AI')}</Text>
                         <Text style={s.dronaChipTxt}>·</Text>
                         <Pressable
                           onPress={() => { void onUndoRow(dronaRef); }}
                           hitSlop={8}
                           accessibilityRole="button"
-                          accessibilityLabel={`Undo ${e.food_name}, added by Drona AI`}
+                          accessibilityLabel={tr('Undo {food_name}, added by Drona AI', { food_name: e.food_name })}
                         >
-                          <Text style={s.dronaChipUndo}>Undo</Text>
+                          <Text style={s.dronaChipUndo}>{tr('Undo')}</Text>
                         </Pressable>
                       </View>
                     )}
@@ -3004,9 +3005,9 @@ export default function NutritionScreen() {
                           onPress={() => { void onUndoRelog(relog.ref); }}
                           hitSlop={8}
                           accessibilityRole="button"
-                          accessibilityLabel={relogCount > 1 ? `Undo all ${relogCount} foods added together` : `Undo ${e.food_name}`}
+                          accessibilityLabel={relogCount > 1 ? tr('Undo all {relogCount} foods added together', { relogCount }) : tr('Undo {food_name}', { food_name: e.food_name })}
                         >
-                          <Text style={s.dronaChipUndo}>{relogCount > 1 ? 'Undo all' : 'Undo'}</Text>
+                          <Text style={s.dronaChipUndo}>{relogCount > 1 ? tr('Undo all') : tr('Undo')}</Text>
                         </Pressable>
                       </View>
                     )}
@@ -3025,9 +3026,9 @@ export default function NutritionScreen() {
               />
 
               {/* "Add": the card already says which meal. The screen reader still hears it. */}
-              <Pressable style={s.add} hitSlop={8} onPress={() => openSearch(m.type)} accessibilityRole="button" accessibilityLabel={`Add to ${m.label.toLowerCase()}`}>
+              <Pressable style={s.add} hitSlop={8} onPress={() => openSearch(m.type)} accessibilityRole="button" accessibilityLabel={tr('Add to {label}', { label: lc(m.label) })}>
                 <Icon name="plus" size={14} color={C.textSecondary} />
-                <Text style={s.addTxt}>Add</Text>
+                <Text style={s.addTxt}>{tr('Add')}</Text>
               </Pressable>
             </View>
           );
@@ -3076,18 +3077,18 @@ export default function NutritionScreen() {
                   onPress={() => { haptics.tap(); setWaitOpen(true); }}
                   style={s.waitStripMain}
                   accessibilityRole="button"
-                  accessibilityLabel="Drona AI is working on your meal. Show it."
+                  accessibilityLabel={tr('Drona AI is working on your meal. Show it.')}
                 >
                   <OrbLoader size="small" />
                   <Text style={s.waitStripTxt} numberOfLines={1}>
                     {flow.status === 'analysing' && flow.statusLabel
                       ? `${flow.statusLabel}...`
-                      : flow.auto ? 'Adding it to your diary...' : 'Working out the macros...'}
+                      : flow.auto ? tr('Adding it to your diary...') : tr('Working out the macros...')}
                   </Text>
                   <Icon name="chevron-up" size={15} color={C.textMuted} />
                 </Pressable>
                 {!flow.auto && (
-                  <Pressable onPress={onDismiss} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel this meal">
+                  <Pressable onPress={onDismiss} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Cancel this meal')}>
                     <Icon name="x" size={14} color={C.textMuted} />
                   </Pressable>
                 )}
@@ -3119,7 +3120,7 @@ export default function NutritionScreen() {
             {/* No search icon here: each meal's "Add to ..." row opens search.
                 The row keeps to three controls (lib/foodBoxRow). */}
             {showPhoto && (
-              <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel={flow.status === 'review' ? 'Add a photo to this meal' : 'Log a meal photo'}>
+              <Pressable onPress={openPhoto} hitSlop={8} style={s.iconBox} accessibilityRole="button" accessibilityLabel={flow.status === 'review' ? tr('Add a photo to this meal') : tr('Log a meal photo')}>
                 <Icon name="camera" size={16} color={C.textSecondary} />
               </Pressable>
             )}
@@ -3130,7 +3131,7 @@ export default function NutritionScreen() {
               onChangeText={draft.onChangeText}
               // "Just log it" changes what send DOES, and the placeholder is the
               // honest always-visible signal of that: send now commits.
-              placeholder={autoLog ? 'What did you eat? It goes straight in' : 'What did you eat?'}
+              placeholder={autoLog ? tr('What did you eat? It goes straight in') : tr('What did you eat?')}
               placeholderTextColor={C.textSecondary}
               returnKeyType="send"
               onSubmitEditing={() => { if (!draft.drafting) onSend(); }}
@@ -3155,7 +3156,7 @@ export default function NutritionScreen() {
               }}
               hitSlop={12}
               accessibilityRole="button"
-              accessibilityLabel={`Logging mode: ${PARSE_SPEED_COPY[runningSpeed].title}`}
+              accessibilityLabel={tr('Logging mode: {title}', { title: PARSE_SPEED_COPY[runningSpeed].title })}
               style={s.modeBtn}
             >
               <Text style={s.modeTxt} numberOfLines={1} maxFontSizeMultiplier={1.15}>{PARSE_SPEED_COPY[runningSpeed].title}</Text>
@@ -3184,7 +3185,7 @@ export default function NutritionScreen() {
                 // this bar as the place to log. Dimmed only while a parse runs.
                 style={[s.send, { opacity: parseInFlight ? 0.4 : 1 }]}
                 // Says what a tap does now: with nothing typed it only opens the field.
-                accessibilityLabel={!text.trim() ? 'Type what you ate' : autoLog ? 'Log it' : 'Send to Drona AI'}
+                accessibilityLabel={!text.trim() ? tr('Type what you ate') : autoLog ? tr('Log it') : tr('Send to Drona AI')}
               >
                 <Icon name={autoLog ? 'check' : 'arrow-up'} size={16} color={C.background} />
               </Pressable>
@@ -3193,7 +3194,7 @@ export default function NutritionScreen() {
         ) : (
           <Pressable style={s.input} onPress={() => openSearch(mealForNow())}>
             <Icon name="plus-circle" size={16} color={C.accentText} />
-            <Text style={[s.inputText, { color: C.textDim }]}>Add what you ate</Text>
+            <Text style={[s.inputText, { color: C.textDim }]}>{tr('Add what you ate')}</Text>
           </Pressable>
         )}
       </View>
@@ -3265,7 +3266,7 @@ export default function NutritionScreen() {
         onName={(name) => setFlow((f) => (f.status === 'review' ? { ...f, name } : f))}
         checkingIndex={flow.status === 'review' ? checkingIndex : null}
         updating={parseInFlight
-          ? flow.status === 'analysing' && flow.statusLabel ? `${flow.statusLabel}...` : 'Updating your meal...'
+          ? flow.status === 'analysing' && flow.statusLabel ? `${flow.statusLabel}...` : tr('Updating your meal...')
           : null}
         onClose={closeResult}
         onDiscard={onDismiss}
@@ -3316,7 +3317,7 @@ export default function NutritionScreen() {
           setSaveItems(null);
           setNameOffer(null);
           setNameMealCloses(0);
-          toast.success(`Saved. ${sayNextTime(name)}`, { durationMs: 4500 });
+          toast.success(tr('Saved. {name}', { name: sayNextTime(name) }), { durationMs: 4500 });
         }}
       />
 
@@ -3342,8 +3343,8 @@ export default function NutritionScreen() {
       {/* Copy one meal from the day before into the day on screen. */}
       <CopyMealSheet
         open={copyMeal != null}
-        title={copyMeal ? `${prevLabel}'s ${MEALS.find((x) => x.type === copyMeal)?.label.toLowerCase()}` : ''}
-        subtitle={copyMeal ? `Copies into ${isToday ? "today's" : `${dayLabel(viewDate)}'s`} ${MEALS.find((x) => x.type === copyMeal)?.label.toLowerCase()}` : ''}
+        title={copyMeal ? tr("{day}'s {meal}", { day: prevLabel, meal: lc(MEALS.find((x) => x.type === copyMeal)?.label ?? '') }) : ''}
+        subtitle={copyMeal ? (isToday ? tr("Copies into today's {meal}", { meal: lc(MEALS.find((x) => x.type === copyMeal)?.label ?? '') }) : tr("Copies into {day}'s {meal}", { day: dayLabel(viewDate), meal: lc(MEALS.find((x) => x.type === copyMeal)?.label ?? '') })) : ''}
         lines={copyMeal ? prevLines[copyMeal] : NO_LINES}
         current={copyMeal ? byMeal[copyMeal] : NO_LINES}
         onClose={() => setCopyMeal(null)}

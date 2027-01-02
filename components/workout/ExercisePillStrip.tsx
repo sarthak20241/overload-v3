@@ -28,6 +28,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { haptics } from '@/lib/haptics';
 import { dropStillValid, pillKeys } from '@/lib/exerciseOrder';
 import type { ActiveWorkoutExercise } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 const GAP = 8;
 const PAD = Spacing.xl;
@@ -125,7 +126,7 @@ function Pill({
         onLayout={(e) => onWidth(item.key, e.nativeEvent.layout.width)}
         accessibilityRole="button"
         accessibilityLabel={item.name}
-        accessibilityHint="Hold, then drag, to change the exercise order"
+        accessibilityHint={tr('Hold, then drag, to change the exercise order')}
         style={[
           styles.pill,
           {
@@ -321,7 +322,7 @@ export const ExercisePillStrip = forwardRef<ExercisePillStripHandle, Props>(func
         style={[styles.addPill, { borderColor: C.border }]}
         hitSlop={10}
         accessibilityRole="button"
-        accessibilityLabel="Add exercise"
+        accessibilityLabel={tr('Add exercise')}
       >
         <Icon name="plus" size={13} color={C.textMuted} />
       </TouchableOpacity>
@@ -370,7 +371,7 @@ export const ExercisePillStrip = forwardRef<ExercisePillStripHandle, Props>(func
               style={[styles.donePill, { backgroundColor: C.primary }]}
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Done with the exercise order"
+              accessibilityLabel={tr('Done with the exercise order')}
             >
               <Icon name="check" size={14} color={C.primaryFg} />
             </TouchableOpacity>

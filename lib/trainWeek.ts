@@ -17,6 +17,7 @@ import { isHubImport, pickToday, resolveToday, type PickProgram, type PickRoutin
 import { splitTodayTitle } from '@/lib/todayTitle';
 import { shortDayLabel } from '@/lib/weekPattern';
 import { plannedFor, type DayWorkout, type PlannedDay } from '../supabase/functions/_shared/plannedDays';
+import { tr } from './i18n.ts';
 
 export interface TrainWeekDay {
   /** done: a finished session. today: not done yet. none: nothing to say about the day. */
@@ -36,8 +37,8 @@ export interface TrainWeekInput {
   now?: Date;
 }
 
-const REST_DAY = 'Rest';
-const SESSION = 'Session';
+const REST_DAY = tr('Rest');
+const SESSION = tr('Session');
 
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

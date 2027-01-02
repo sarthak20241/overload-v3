@@ -33,14 +33,15 @@ import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 import { useKeyboardAwareScroll } from '@/hooks/useKeyboardAwareScroll';
+import { tr } from '@/lib/i18n';
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
-  { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
-  { type: 'lunch', label: 'Lunch', icon: 'sun' },
-  { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'apple' },
+  { type: 'breakfast', label: tr('Breakfast'), icon: 'sunrise' },
+  { type: 'lunch', label: tr('Lunch'), icon: 'sun' },
+  { type: 'dinner', label: tr('Dinner'), icon: 'sunset' },
+  { type: 'snack', label: tr('Snacks'), icon: 'apple' },
 ];
-const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
+const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? tr('Meal');
 const r0 = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -63,7 +64,7 @@ export default function FoodDetailScreen() {
   // No accuracy caveat in the UI (the exact source is still recorded internally,
   // migration 0076); once logged it appears in Recents for one-tap re-logging.
   const aiSource = (params.source as 'off' | 'web' | 'estimate' | undefined) || null;
-  const savedNote = aiSource ? 'Saved for easy logging next time' : null;
+  const savedNote = aiSource ? tr('Saved for easy logging next time') : null;
 
   const [meal, setMeal] = useState<MealType>(getLogMeal());
   // Sync the target meal from the store on focus (params go stale on this retained
@@ -122,7 +123,7 @@ export default function FoodDetailScreen() {
         <Pressable onPress={() => router.navigate('/food-search')} style={{ padding: Spacing.xl }}>
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
-        <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>Food not found.</Text>
+        <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 40 }}>{tr('Food not found.')}</Text>
       </View>
     );
   }
@@ -187,7 +188,7 @@ export default function FoodDetailScreen() {
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.back}>
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
-        <Text style={s.headerTitle}>Add Food</Text>
+        <Text style={s.headerTitle}>{tr('Add Food')}</Text>
         <View style={s.back} />
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
@@ -217,7 +218,7 @@ export default function FoodDetailScreen() {
 
         {/* Serving size */}
         <View style={s.labelRow}>
-          <Text style={s.eyebrow}>Serving size</Text>
+          <Text style={s.eyebrow}>{tr('Serving size')}</Text>
           <UnitSwitch kind="food" surface="food_detail" style={s.labelSwitch} />
         </View>
         {loadingServ ? (
@@ -240,14 +241,14 @@ export default function FoodDetailScreen() {
         )}
 
         {/* Number of servings */}
-        <Text style={[s.eyebrow, { marginTop: Spacing.lg }]}>Number of servings</Text>
+        <Text style={[s.eyebrow, { marginTop: Spacing.lg }]}>{tr('Number of servings')}</Text>
         <View style={s.qtyRow}>
           <Pressable onPress={() => step(-0.5)} style={[s.stepBtn, { borderColor: C.border }]} hitSlop={6}>
             <Icon name="minus" size={18} color={C.textSecondary} />
           </Pressable>
           <TextInput
             value={qty}
-            onChangeText={(t) => setQty(t.replace(/[^0-9.]/g, ''))}
+            onChangeText={(t) => setQty(t.replace(/,/g, '.').replace(/[^0-9.]/g, ''))}
             keyboardType="decimal-pad"
             style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]}
             selectTextOnFocus
@@ -260,7 +261,7 @@ export default function FoodDetailScreen() {
         </View>
 
         {/* Meal */}
-        <Text style={[s.eyebrow, { marginTop: Spacing.lg }]}>Meal</Text>
+        <Text style={[s.eyebrow, { marginTop: Spacing.lg }]}>{tr('Meal')}</Text>
         <View style={s.mealChips}>
           {MEALS.map((m) => {
             const active = m.type === meal;
@@ -278,7 +279,7 @@ export default function FoodDetailScreen() {
         </View>
 
         {/* Nutrition facts */}
-        <Text style={[s.eyebrow, { marginTop: Spacing.xl }]}>Nutrition facts</Text>
+        <Text style={[s.eyebrow, { marginTop: Spacing.xl }]}>{tr('Nutrition facts')}</Text>
         <NutritionFactsPanel n={n} C={C} />
       </ScrollView>
       </BackSwipeScroll>
@@ -286,7 +287,7 @@ export default function FoodDetailScreen() {
       {/* Commit */}
       <View style={[s.footer, { paddingBottom: insets.bottom + 12, backgroundColor: C.background, borderTopColor: C.borderSubtle }]}>
         <Pressable onPress={add} disabled={busy || qtyNum <= 0} style={[s.addBtn, { opacity: busy || qtyNum <= 0 ? 0.5 : 1 }]}>
-          <Text style={s.addBtnTxt}>{busy ? 'Adding…' : `Add to ${labelOf(meal)}`}</Text>
+          <Text style={s.addBtnTxt}>{busy ? tr('Adding…') : tr('Add to {meal}', { meal: labelOf(meal) })}</Text>
         </Pressable>
       </View>
       </PageSheet>

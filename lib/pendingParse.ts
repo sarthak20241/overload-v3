@@ -18,6 +18,7 @@
  */
 
 /** Same union as lib/foods MealType, kept local so this file stays import-free. */
+import { tr } from './i18n.ts';
 export type PendingParseMeal = 'breakfast' | 'lunch' | 'dinner' | 'snack';
 
 export interface PendingParse {
@@ -66,6 +67,6 @@ export function takePendingParse(now: number = Date.now()): PendingParse | null 
  *  first thing a user tries; the catalog rows under it stay one tap away. A
  *  guest's parse would be refused, so a guest keeps the plain search words. */
 export function searchPlaceholder(tab: 'all' | 'meals', canAskDrona: boolean): string {
-  if (tab === 'meals') return 'Search for a meal';
-  return canAskDrona ? 'What did you eat?' : 'Search foods';
+  if (tab === 'meals') return tr('Search for a meal');
+  return canAskDrona ? tr('What did you eat?') : tr('Search foods');
 }

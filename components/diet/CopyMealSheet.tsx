@@ -19,6 +19,7 @@ import { formatServing } from '@/lib/foods';
 import { copyableFromDay, type HistoryEntry } from '@/lib/foodPatterns';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -86,7 +87,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, onClose, 
                   <Text style={[s.title, { color: C.foreground }]}>{title}</Text>
                   <Text style={[s.subtitle, { color: C.mutedFg }]}>{subtitle}</Text>
                 </View>
-                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
+                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel={tr('Close')}>
                   <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
@@ -102,7 +103,7 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, onClose, 
                       style={[s.row, { borderColor: C.borderSubtle }]}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: on }}
-                      accessibilityLabel={`${l.food_name}, ${formatServing(l.quantity, l.serving_unit, foodUnit)}, ${Math.round(l.kcal)} calories${already ? ', already in this meal' : ''}`}
+                      accessibilityLabel={(already ? tr('{food_name}, {quantity}, {round} calories, already in this meal', { food_name: l.food_name, quantity: formatServing(l.quantity, l.serving_unit, foodUnit), round: Math.round(l.kcal) }) : tr('{food_name}, {quantity}, {round} calories', { food_name: l.food_name, quantity: formatServing(l.quantity, l.serving_unit, foodUnit), round: Math.round(l.kcal) }))}
                     >
                       <View style={[s.check, on
                         ? { backgroundColor: C.primary, borderColor: C.primary }
@@ -115,8 +116,8 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, onClose, 
                           {l.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(l.quantity, l.serving_unit, foodUnit)}</Text>
                         </Text>
                         <Text style={[s.meta, { color: C.textMuted }]}>
-                          {`${Math.round(l.kcal)} cal · ${Math.round(l.protein_g)}g P`}
-                          {already ? '  ·  already in' : ''}
+                          {tr('{round} cal · {round2}g P', { round: Math.round(l.kcal), round2: Math.round(l.protein_g) })}
+                          {already ? tr('  ·  already in') : ''}
                         </Text>
                       </View>
                     </Pressable>
@@ -133,8 +134,8 @@ export function CopyMealSheet({ open, title, subtitle, lines, current, onClose, 
                 <Icon name="copy" size={15} color={C.primaryFg} />
                 <Text style={[s.copyTxt, { color: C.primaryFg }]}>
                   {chosen.length === 0
-                    ? 'Pick what you had'
-                    : `Copy ${chosen.length} · ${kcal} kcal · ${protein}g P`}
+                    ? tr('Pick what you had')
+                    : tr('Copy {n} · {kcal} kcal · {protein}g P', { n: chosen.length, kcal, protein })}
                 </Text>
               </Pressable>
             </Pressable>

@@ -25,6 +25,7 @@ import { track } from '@/lib/analytics';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import type { Insight } from '@/lib/insights';
+import { tr } from '@/lib/i18n';
 
 // Keys are per-user (mirrors `coach_access_v1::${userId}` in useCoachAccess).
 // Un-namespaced keys leaked one Apple ID's "Not now" snooze onto whoever
@@ -102,27 +103,26 @@ export function MilestoneUpsellCard({ insights }: { insights: Insight[] }) {
       entering={FadeInDown.duration(400)}
       style={[m.card, { backgroundColor: C.primaryMuted, borderColor: C.primaryBorder }]}
     >
-      <Text style={[m.eyebrow, { color: C.accentText }]}>COACH DRONA</Text>
-      <Text style={[m.title, { color: C.foreground }]}>I saw that. {victory.title}</Text>
+      <Text style={[m.eyebrow, { color: C.accentText }]}>{tr('COACH DRONA')}</Text>
+      <Text style={[m.title, { color: C.foreground }]}>{tr('I saw that. {title}', { title: victory.title })}</Text>
       <Text style={[m.body, { color: C.textSecondary }]}>
-        Want your next four weeks programmed around it? I'll rebalance your
-        volume and set new targets.
+        {tr("Want your next four weeks programmed around it? I'll rebalance your volume and set new targets.")}
       </Text>
       <View style={m.actions}>
         <TouchableOpacity
           onPress={handleShowMe}
           style={[m.cta, { backgroundColor: C.accent }]}
           accessibilityRole="button"
-          accessibilityLabel="Show me Overload Pro"
+          accessibilityLabel={tr('Show me Overload Pro')}
         >
-          <Text style={[m.ctaText, { color: C.primaryFg }]}>Show me</Text>
+          <Text style={[m.ctaText, { color: C.primaryFg }]}>{tr('Show me')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={handleNotNow}
           accessibilityRole="button"
-          accessibilityLabel="Not now"
+          accessibilityLabel={tr('Not now')}
         >
-          <Text style={[m.dismissText, { color: C.textMuted }]}>Not now</Text>
+          <Text style={[m.dismissText, { color: C.textMuted }]}>{tr('Not now')}</Text>
         </TouchableOpacity>
       </View>
     </Animated.View>

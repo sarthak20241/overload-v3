@@ -1,5 +1,6 @@
 // The app's themes by name. `dark` (white on black) is the default. `volt` is
 // a choice: black screens, an electric blue sky, lime for each main button.
+import { tr } from './i18n.ts';
 export const THEME_NAMES = ['dark', 'light', 'volt'] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
 
@@ -15,5 +16,5 @@ export function themeMode(theme: ThemeName): 'dark' | 'light' {
 
 /** The word the Appearance row shows for a theme. */
 export function themeLabel(theme: ThemeName): string {
-  return theme === 'dark' ? 'Dark' : theme === 'light' ? 'Light' : 'Volt';
+  return theme === 'dark' ? tr('Dark') : theme === 'light' ? tr('Light') : tr('Volt');
 }

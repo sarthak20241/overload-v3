@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/Icon';
 import { FontSize, FontWeight, Radius, Shadow, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { mealGist } from '@/lib/nameMeal';
+import { tr } from '@/lib/i18n';
 
 const KEY = 'name_meal_closes_v1';
 let closes = 0;
@@ -32,16 +33,16 @@ export function NameMealRow({ items, onName, onClose }: {
         onPress={onName}
         style={s.main}
         accessibilityRole="button"
-        accessibilityLabel={`Name this meal: ${mealGist(items)}`}
-        accessibilityHint="Next time, say the name to log it"
+        accessibilityLabel={tr('Name this meal: {items}', { items: mealGist(items) })}
+        accessibilityHint={tr('Next time, say the name to log it')}
       >
         <Icon name="bookmark" size={16} color={C.accentText} />
         <View style={s.words}>
-          <Text style={[s.title, { color: C.foreground }]}>Name this meal</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('Name this meal')}</Text>
           <Text style={[s.sub, { color: C.textMuted }]} numberOfLines={1}>{mealGist(items)}</Text>
         </View>
       </Pressable>
-      <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Not now">
+      <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Not now')}>
         <Icon name="x" size={14} color={C.textMuted} />
       </Pressable>
     </View>

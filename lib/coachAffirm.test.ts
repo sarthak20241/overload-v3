@@ -31,3 +31,10 @@ Deno.test('Build it shows only under a question about building', () => {
   assertEquals(asksToBuild('Want me to build it?\n\nActually, first: any injuries I should know about?'), false);
   assertEquals(asksToBuild(null), false);
 });
+
+Deno.test('German: a plain yes builds, a yes with more in it does not, and the offer is seen', () => {
+  for (const yes of ['Ja', 'ja, bitte', 'Mach das', 'Passt!']) assertEquals(isPureAffirmative(yes), true, yes);
+  for (const no of ['Nein', 'Ja, aber mit 4 Tagen', 'Ändere die Tage']) assertEquals(isPureAffirmative(no), false, no);
+  assertEquals(asksToBuild('Drei Blöcke, 10 Wochen. Soll ich den Plan erstellen?'), true);
+  assertEquals(asksToBuild('Soll ich mehr Beintraining einplanen?'), false);
+});

@@ -1,5 +1,6 @@
 import type { ActiveSet, Exercise } from './types';
 import { CARDIO_METRIC_TYPES, CARDIO_MUSCLE_GROUP } from '../supabase/functions/_shared/activityGoals.ts';
+import { tr } from './i18n.ts';
 
 /**
  * One effort score for the whole workout, 1 (very easy) to 10 (all out), filled
@@ -94,10 +95,10 @@ export function guessEffort(exercises: EffortExercise[]): number | null {
 
 /** What a score means, in words. */
 export function effortWord(score: number): string {
-  if (score <= 3) return 'Easy';
-  if (score <= 6) return 'Moderate';
-  if (score <= 8) return 'Hard';
-  return 'All out';
+  if (score <= 3) return tr('Easy');
+  if (score <= 6) return tr('Moderate');
+  if (score <= 8) return tr('Hard');
+  return tr('All out');
 }
 
 /** A whole number from 1 to 10, or null: what workouts.effort accepts. */

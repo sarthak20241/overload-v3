@@ -31,6 +31,7 @@
  * hand-off from the other screen is already parsing.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { tr } from './i18n.ts';
 
 export type ParseSpeed = 'quick' | 'auto' | 'precise';
 
@@ -49,9 +50,9 @@ export const DEFAULT_PARSE_SPEED: ParseSpeed = 'auto';
  *  the same mode in different words. A mode is shown by its name, never by an
  *  icon: no symbol says "Auto" on its own (owner, 2026-12-19). */
 export const PARSE_SPEED_COPY: Record<ParseSpeed, { title: string; sub: string }> = {
-  quick: { title: 'Quick', sub: 'Fast estimate from your words.' },
-  auto: { title: 'Auto', sub: 'Quick for plain food. Reads the label for brands.' },
-  precise: { title: 'Precise', sub: 'Reads the label. Best for packaged food.' },
+  quick: { title: tr('Quick'), sub: tr('Fast estimate from your words.') },
+  auto: { title: tr('Auto'), sub: tr('Quick for plain food. Reads the label for brands.') },
+  precise: { title: tr('Precise'), sub: tr('Reads the label. Best for packaged food.') },
 };
 
 /** The tiers to offer, the default first. */

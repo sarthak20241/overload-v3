@@ -10,6 +10,7 @@
 import { GOAL_LABELS, type CoachGoal } from './fitnessGoals';
 import { paceBand, paceDurationText } from './paceBand';
 import type { Units } from './unitPrefs';
+import { dec, locale, tr } from './i18n.ts';
 
 export type IntakeGoal = CoachGoal | 'other';
 export type IntakeTimeline = '8w' | '12w' | '16w' | 'none';
@@ -76,7 +77,7 @@ export const TIMELINE_LABELS: Record<IntakeTimeline, string> = {
   '8w': '8 weeks',
   '12w': '12 weeks',
   '16w': '16 weeks',
-  none: 'Let Drona AI pick',
+  none: tr('Let Drona AI pick'),
 };
 
 /** The weeks each choice stands for. 'none' has none: Drona AI picks. */
@@ -88,9 +89,9 @@ export const TIMELINE_WEEKS: Record<Exclude<IntakeTimeline, 'none'>, number> = {
 export const TIMELINE_CHOICES: IntakeTimeline[] = ['none', '8w', '12w', '16w'];
 
 export const PLACE_LABELS: Record<IntakePlace, string> = {
-  gym: 'Full gym',
-  home: 'Home, with some weights',
-  bodyweight: 'Bodyweight only',
+  gym: tr('Full gym'),
+  home: tr('Home, with some weights'),
+  bodyweight: tr('Bodyweight only'),
 };
 
 export const DAY_CHOICES = [2, 3, 4, 5, 6] as const;
@@ -122,7 +123,7 @@ export function isWeightGoal(goal: IntakeGoal | null): boolean {
 export function formatWeight(kg: number, unit: WeightUnit): string {
   const v = unit === 'lbs' ? kg * LBS_PER_KG : kg;
   const r = Math.round(v * 10) / 10;
-  return `${Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)} ${unit}`;
+  return `${Number.isInteger(r) ? r.toFixed(0) : dec(r.toFixed(1))} ${unit}`;
 }
 
 /**
@@ -154,7 +155,7 @@ function addDays(d: Date, days: number): Date {
 function shortDate(d: Date, today: Date): string {
   const opts: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
   if (d.getFullYear() !== today.getFullYear()) opts.year = 'numeric';
-  return d.toLocaleDateString('en-US', opts);
+  return d.toLocaleDateString(locale('en-US'), opts);
 }
 
 function isoDate(d: Date): string {
@@ -218,22 +219,22 @@ export function planIntakeAnswers(a: GoalIntakeAnswers, rateKg: number | null): 
 /** The pace card's coach line, against the recommended pace (onboarding's words). */
 export function paceLine(rate: number, recommended: number): string {
   const band = paceBand(rate, recommended);
-  if (band === 'slow') return 'A gentler pace. Easier to hold on hard weeks.';
-  if (band === 'fast') return 'Aggressive. Protein and sleep stop being optional.';
-  return 'The balanced pace most people can keep.';
+  if (band === 'slow') return tr('A gentler pace. Easier to hold on hard weeks.');
+  if (band === 'fast') return tr('Aggressive. Protein and sleep stop being optional.');
+  return tr('The balanced pace most people can keep.');
 }
 
 /** The second line under a timeline choice (no weight to pace): the end date. */
 export function timelineDetail(t: IntakeTimeline, today: Date): string {
-  if (t === 'none') return 'Drona AI sets the weeks from your goal';
-  return `by ${shortDate(addDays(today, TIMELINE_WEEKS[t] * 7), today)}`;
+  if (t === 'none') return tr('Drona AI sets the weeks from your goal');
+  return tr('by {today}', { today: shortDate(addDays(today, TIMELINE_WEEKS[t] * 7), today) });
 }
 
 /** "0.4 kg a week · by Mar 1": the pace answer in one line, or null. */
 function paceText(a: GoalIntakeAnswers, today: Date): string | null {
   const date = paceDateText(a, today);
   if (date == null) return null;
-  return `${formatRate(a.weeklyRateKg!, a.unit)} a week · by ${date}`;
+  return tr('{weeklyRateKg} a week · by {date}', { weeklyRateKg: formatRate(a.weeklyRateKg!, a.unit), date });
 }
 
 /** The text the target field asks for, per goal. */
@@ -241,13 +242,13 @@ export function targetPrompt(goal: IntakeGoal | null, units: Pick<Units, 'lift' 
   switch (goal) {
     case 'fat_loss':
     case 'hypertrophy':
-      return { question: 'What weight are you aiming for?', placeholder: '' };
+      return { question: tr('What weight are you aiming for?'), placeholder: '' };
     case 'strength':
-      return { question: 'Which lift, and what number?', placeholder: units.lift === 'lbs' ? 'e.g. 225 lbs bench, 315 lbs squat' : 'e.g. 100 kg bench, 140 kg squat' };
+      return { question: tr('Which lift, and what number?'), placeholder: units.lift === 'lbs' ? tr('e.g. 225 lbs bench, 315 lbs squat') : tr('e.g. 100 kg bench, 140 kg squat') };
     case 'endurance':
-      return { question: 'Is there a race or a time to beat?', placeholder: units.distance === 'mi' ? 'e.g. 3 miles under 25 min' : 'e.g. 5 km under 25 min' };
+      return { question: tr('Is there a race or a time to beat?'), placeholder: units.distance === 'mi' ? tr('e.g. 3 miles under 25 min') : tr('e.g. 5 km under 25 min') };
     default:
-      return { question: 'Is there a number to hit?', placeholder: units.body === 'lbs' ? 'e.g. 10 pull-ups, or 160 lbs' : 'e.g. 10 pull-ups, or 72 kg' };
+      return { question: tr('Is there a number to hit?'), placeholder: units.body === 'lbs' ? tr('e.g. 10 pull-ups, or 160 lbs') : tr('e.g. 10 pull-ups, or 72 kg') };
   }
 }
 
@@ -291,7 +292,7 @@ export function firstOpenStep(a: GoalIntakeAnswers): IntakeStep {
 
 function oneGoalText(g: IntakeGoal, note: string): string {
   if (g === 'other') return clean(note, 200);
-  const label = GOAL_LABELS[g];
+  const label = tr(GOAL_LABELS[g]);
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
 
@@ -303,7 +304,7 @@ export function goalText(a: GoalIntakeAnswers): string {
 
 /** The target as the user sees it: the weight, the words, or no number. */
 export function targetText(a: GoalIntakeAnswers): string {
-  if (!a.hasTarget) return 'No set number';
+  if (!a.hasTarget) return tr('No set number');
   if (isWeightGoal(a.goal)) return a.targetKg != null ? formatWeight(a.targetKg, a.unit) : '';
   return clean(a.target, 120);
 }
@@ -312,16 +313,16 @@ export function targetText(a: GoalIntakeAnswers): string {
 export function reviewRows(a: GoalIntakeAnswers, today: Date = new Date()): { step: IntakeStep; label: string; value: string }[] {
   // A pace goal with no pace (the calorie floor left none) falls to the
   // timeline answer, which is then 'none': Drona picks the weeks.
-  const listed = a.timeline === 'none' ? 'Drona AI picks' : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  const listed = a.timeline === 'none' ? tr('Drona AI picks') : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
   const timeline = usesPace(a) ? paceText(a, today) ?? listed : listed;
   return [
-    { step: 'goal', label: 'Goal', value: goalText(a) },
-    { step: 'target', label: 'Target', value: targetText(a) },
-    { step: 'timeline', label: usesPace(a) ? 'Pace' : 'Timeline', value: timeline },
-    { step: 'days', label: 'Training days', value: a.days ? `${a.days} a week` : '' },
-    { step: 'minutes', label: 'Session length', value: a.minutes ? `${a.minutes} min` : '' },
-    { step: 'place', label: 'Where', value: a.place ? PLACE_LABELS[a.place] : '' },
-    { step: 'constraints', label: 'Work around', value: clean(a.constraints, 300) || 'Nothing' },
+    { step: 'goal', label: tr('Goal'), value: goalText(a) },
+    { step: 'target', label: tr('Target'), value: targetText(a) },
+    { step: 'timeline', label: usesPace(a) ? tr('Pace') : tr('Timeline'), value: timeline },
+    { step: 'days', label: tr('Training days'), value: a.days ? `${a.days} a week` : '' },
+    { step: 'minutes', label: tr('Session length'), value: a.minutes ? `${a.minutes} min` : '' },
+    { step: 'place', label: tr('Where'), value: a.place ? PLACE_LABELS[a.place] : '' },
+    { step: 'constraints', label: tr('Work around'), value: clean(a.constraints, 300) || tr('Nothing') },
   ];
 }
 
@@ -414,36 +415,36 @@ export function wheelStartKg(a: GoalIntakeAnswers): number {
 export function dronaLead(step: IntakeStep, a: GoalIntakeAnswers): string | null {
   switch (step) {
     case 'goal':
-      return "Let's set this up together. A few quick questions, then I'll plan it.";
+      return tr("Let's set this up together. A few quick questions, then I'll plan it.");
     case 'target':
       switch (a.goal) {
-        case 'fat_loss': return "Fat loss. We'll keep your muscle on the way down.";
-        case 'hypertrophy': return "Building muscle. A target helps me set your surplus.";
-        case 'strength': return 'Strength. Tell me the lift you care about most.';
-        case 'endurance': return 'Endurance. A race or a time gives us a finish line.';
-        default: return 'Got it. A number gives us something to check against.';
+        case 'fat_loss': return tr("Fat loss. We'll keep your muscle on the way down.");
+        case 'hypertrophy': return tr('Building muscle. A target helps me set your surplus.');
+        case 'strength': return tr('Strength. Tell me the lift you care about most.');
+        case 'endurance': return tr('Endurance. A race or a time gives us a finish line.');
+        default: return tr('Got it. A number gives us something to check against.');
       }
     case 'timeline':
       return usesPace(a)
-        ? `${formatWeight(a.targetKg!, a.unit)}. Faster gets you there sooner, slower is easier to keep.`
-        : 'How long should this block run?';
+        ? tr('{targetKg}. Faster gets you there sooner, slower is easier to keep.', { targetKg: formatWeight(a.targetKg!, a.unit) })
+        : tr('How long should this block run?');
     case 'days':
-      return a.timeline === 'none' && !usesPace(a) ? "I'll set the length. Now your week." : 'Good. Now your week.';
+      return a.timeline === 'none' && !usesPace(a) ? tr("I'll set the length. Now your week.") : tr('Good. Now your week.');
     case 'minutes':
-      return a.days ? `${a.days} days. How long do you get each time?` : null;
+      return a.days ? tr('{days} days. How long do you get each time?', { days: a.days }) : null;
     case 'place':
-      return 'Almost there.';
+      return tr('Almost there.');
     case 'constraints':
-      return 'Last one.';
+      return tr('Last one.');
     case 'review':
-      return "That's everything I need.";
+      return tr("That's everything I need.");
   }
 }
 
 /** The short line the chat shows for the answers (the full message is sent). */
 export function goalIntakeSummary(a: GoalIntakeAnswers): string {
   return reviewRows(a)
-    .filter((r) => r.value && !(r.step === 'constraints' && r.value === 'Nothing') && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === 'Drona AI picks'))
-    .map((r) => (r.step === 'days' ? `${a.days} days a week` : r.value))
+    .filter((r) => r.value && !(r.step === 'constraints' && r.value === tr('Nothing')) && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === tr('Drona AI picks')))
+    .map((r) => (r.step === 'days' ? tr('{days} days a week', { days: a.days }) : r.value))
     .join(' · ');
 }

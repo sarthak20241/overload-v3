@@ -15,6 +15,7 @@
 // PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR from
 // @revenuecat/purchases-typescript-internal. Inlined so this module stays
 // loadable without the native package (Expo Go, Deno tests).
+import { tr } from './i18n.ts';
 export const PAYMENT_PENDING_CODE = '20';
 
 /**
@@ -93,4 +94,4 @@ export function cancelProps(
  * the way to try again if the bank declined it.
  */
 export const PENDING_STILL_WAITING =
-  "Your bank is still approving this. Pro unlocks on its own when it does, so don't pay again. If it gets declined, reopen this and try again.";
+  tr("Your bank is still approving this. Pro unlocks on its own when it does, so don't pay again. If it gets declined, reopen this and try again.");

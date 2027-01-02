@@ -47,6 +47,7 @@ import { revealSurface } from '@/components/program/ProgramRoad';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 // ─── Header: back chevron + continuous progress bar ─────────────────────────
 
@@ -77,7 +78,7 @@ export function OnboardingHeader({
         onPress={onBack}
         style={k.backBtn}
         accessibilityRole="button"
-        accessibilityLabel="Back"
+        accessibilityLabel={tr('Back')}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       >
         <Icon name="chevron-left" size={IconSize.lg} color={C.textMuted} />

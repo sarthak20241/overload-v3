@@ -7,6 +7,7 @@
  */
 
 /** `noun` follows "a" in "A swim or ride fits today". Order = the order they are offered in. */
+import { tr } from './i18n.ts';
 const CARDIO: [re: RegExp, noun: string][] = [
   [/\bswim\w*\b/g, 'swim'],
   [/(?<!\b(?:carb|calorie|macro|menstrual) )\b(?:cycling|cyclist|biking|bikes?|bicycle)\b/g, 'ride'],
@@ -82,19 +83,21 @@ export const namedCardio = (texts: readonly (string | null | undefined)[]): stri
 /** The sport line. Two sports at most; none named = a walk, which anyone can do. `too` = beside a session. */
 export function cardioLine(sports: readonly string[], too = false): string {
   const [a = 'walk', b] = sports;
-  return `A ${b ? `${a} or ${b}` : a} fits ${too ? 'too' : 'today'}.`;
+  const sport = b ? tr('{a} or {b}', { a: tr(a), b: tr(b) }) : tr(a);
+  return too ? tr('A {sport} fits too.', { sport }) : tr('A {sport} fits today.', { sport });
 }
 
 /** The line when yoga is on offer too. "game" goes, so it stays short: "Add yoga, tennis or run". */
 export function yogaAndCardioLine(sports: readonly string[], rest: boolean): string {
   const [a = 'walk', b] = sports;
-  const others = b ? `, ${a.replace(' game', '')} or ${b.replace(' game', '')}` : ` or a ${a}`;
-  return rest ? `Yoga${others} today` : `Add yoga${others}`;
+  const short = (x: string) => tr(x.replace(' game', ''));
+  if (b) return rest ? tr('Yoga, {a} or {b} today', { a: short(a), b: short(b) }) : tr('Add yoga, {a} or {b}', { a: short(a), b: short(b) });
+  return rest ? tr('Yoga or a {a} today', { a: tr(a) }) : tr('Add yoga or a {a}', { a: tr(a) });
 }
 
 /** "Swim, ride or walk": up to three of them, for the sheet. */
 export function sportsTitle(sports: readonly string[]): string {
-  const names = (sports.length ? sports : ['walk']).slice(0, 3).map((x) => x.replace(' game', ''));
-  const text = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0];
+  const names = (sports.length ? sports : ['walk']).slice(0, 3).map((x) => tr(x.replace(' game', '')));
+  const text = names.length > 1 ? tr('{a} or {b}', { a: names.slice(0, -1).join(', '), b: names[names.length - 1] }) : names[0];
   return text[0].toUpperCase() + text.slice(1);
 }

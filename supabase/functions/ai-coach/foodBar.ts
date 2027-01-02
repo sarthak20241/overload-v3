@@ -55,6 +55,7 @@ import { type FoodAgentWarm, type RecallFood, recallFoods } from "./foodWarmMemo
 import type { MemoryEntry } from "./userFoodMemory.ts";
 import { type FoodOneInput, type FoodOneMode, type FoodOneOutcome, ownFoodsFrom, runFoodOne } from "./foodOne.ts";
 import type { AppTopic } from "./foodOneApp.ts";
+import { withLanguage } from "./userLanguage.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import type { ThreadHit, ThreadLine, ThreadTurn, WarmThread } from "./foodThreads.ts";
 import { ASK_COACH, asksBesideFood, besideFoodQuestion, ASK_COACH_RULE, ASK_COACH_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach } from "./askCoach.ts";
@@ -1201,6 +1202,8 @@ export async function runOneMessage(args: {
   coach?: FoodBarCoach | null;
   logUsage: (row: FoodBarUsageRow) => void;
   userId: string;
+  /** The app's language when it is not English (userLanguage.ts). */
+  language?: string | null;
   onStatus?: (label: string) => void;
   fbTrace?: FoodBarTraceCollector;
 }): Promise<{ outcome: FoodBarOutcome; result: ParseMealResult; firstParse: null; one: FoodOneOutcome } | null> {
@@ -1245,7 +1248,7 @@ export async function runOneMessage(args: {
         model: env().parseModel,
         callModel: async (b) => {
           const c0 = Date.now();
-          const res = await env().callAnthropic(b, ONE_AGENT_CALL_MS);
+          const res = await env().callAnthropic({ ...b, system: withLanguage(b.system, args.language ?? null) }, ONE_AGENT_CALL_MS);
           if (fb) callEnds.push(Date.now() - fb.t0);
           recordAnthropicCall(fb, "agent", b, res, Date.now() - c0, { turns: args.recentTurns.length > 0, card: cardOpen });
           return res;
