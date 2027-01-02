@@ -438,6 +438,20 @@ export const CLIP_OTHER_NAMES: Record<string, string[]> = {
   'Russian Twist': ['Russian Twist (Bodyweight)'],
   'Dumbbell Shrug': ['Shrug (Dumbbell)'],
   'Cable Lateral Raise': ['Lateral Raise (Cable)'],
+  'Machine Lateral Raise': ['Lateral Raise (Machine)', 'Lateral Raise Machine', 'Seated Machine Lateral Raise'],
+  'Assisted Dip (Machine)': ['Assisted Dip', 'Machine Assisted Dip', 'Assisted Dip Machine', 'Dip (Assisted)', 'Triceps Dip (Assisted)', 'Chest Dip (Assisted)'],
+  'Pendulum Squat': ['Pendulum Squat (Machine)', 'Pendulum Squat Machine'],
+  'Smith Machine Romanian Deadlift': ['Romanian Deadlift (Smith Machine)', 'Smith Machine RDL', 'Smith RDL'],
+  'Barbell Reverse Lunge': ['Reverse Lunge (Barbell)'],
+  'Dumbbell Hip Thrust': ['Hip Thrust (Dumbbell)'],
+  'Cable Y Raise': ['Y Raise (Cable)', 'Cable Y-Raise'],
+  'Band Row': ['Seated Band Row', 'Resistance Band Row', 'Banded Row', 'Banded Seated Row'],
+  'Band Biceps Curl': ['Band Curl', 'Banded Biceps Curl', 'Resistance Band Curl', 'Resistance Band Biceps Curl', 'Bicep Curl (Band)'],
+  'Band Lat Pulldown': ['Banded Lat Pulldown', 'Resistance Band Lat Pulldown', 'Lat Pulldown (Band)', 'Kneeling Band Lat Pulldown'],
+  'Band Triceps Pushdown': ['Band Pushdown', 'Banded Triceps Pushdown', 'Resistance Band Triceps Pushdown', 'Triceps Pushdown (Band)'],
+  'Cossack Squat': ['Bodyweight Cossack Squat'],
+  'Wall Ball': ['Wall Ball Shot', 'Medicine Ball Wall Ball'],
+  'Deficit Push-Up': ['Deep Push-Up'],
 };
 
 const OTHER_NAMES = new Map(
