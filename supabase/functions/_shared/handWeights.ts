@@ -26,7 +26,9 @@ export function handWeight(ex: HandExercise): 'dumbbell' | 'kettlebell' | null {
 // The name itself says two.
 const TWO = /\b(two|double|2)[- ](dumb-?bells?|kettle ?bells?|dbs?|kbs?|arm)\b|with (dumb-?bells|kettle ?bells)\b/i;
 // One weight: one side at a time, or one weight in both hands.
-const ONE = /\b(one|single|1)[- ](arm|hand|dumb-?bell|kettle ?bell|db|kb|leg|legged)|goblet|pullover|concentration|side bend|windmill|swing|get-?up|halo|russian twist|\bpass\b|suitcase|waiter|bottoms-?up|^dumb-?bell preacher|sumo|plie|bent press|leg-over|on a dumbbell|off of a|box jump|close-grip|calf raise on|(overhead|standing|seated) (dumbbell )?triceps? (extension|press)/i;
+const ONE = /\bunilateral\b|\b(one|single|1)[- ](arm|hand|dumb-?bell|kettle ?bell|db|kb|leg|legged)|goblet|pullover|concentration|side bend|windmill|swing|get-?up|halo|russian twist|\bpass\b|suitcase|waiter|bottoms-?up|^dumb-?bell preacher|sumo|plie|bent press|leg-over|on a dumbbell|off of a|box jump|close-grip|calf raise on|(overhead|standing|seated) (dumbbell )?triceps? (extension|press)/i;
+// One leg at a time, a dumbbell in each hand: as its clip and its steps show it.
+const ONE_LEG_PAIR = /^single[- ]leg romanian deadlift$/i;
 const PAIR_MOVE = /press|fly|flye|curl|raise|lateral|delt|shrug|lunge|split squat|step[- ]?up|squat|deadlift|\brdl\b|clean|thruster|kickback|renegade|scaption|skull|around the world|iron cross|power partial|spell caster|farmer/i;
 
 /** How many of them the person lifts on each rep. Unsure = 1, so volume is never made up. */
@@ -36,6 +38,7 @@ export function weightsHeld(ex: HandExercise): 1 | 2 {
   const name = spelled(ex.name);
   // "Two-arm overhead extension" is two hands on one dumbbell.
   if (TWO.test(name)) return /\b(two|2)[- ]arm\b.*overhead.*extension/i.test(name) ? 1 : 2;
+  if (kind === 'dumbbell' && ONE_LEG_PAIR.test(name.trim())) return 2;
   if (ONE.test(name)) return 1;
   if (kind === 'kettlebell') return /alternating|see-?saw/i.test(name) ? 2 : 1;
   if (/(lying|decline).*triceps? extension|triceps? extension.*pronated|palms facing in/i.test(name)) return 2;

@@ -9,7 +9,7 @@ Deno.test("a dumbbell in each hand counts as two", () => {
     "Double Kettlebell Push Press", "Front Squats With Two Kettlebells", "Lying Dumbbell Tricep Extension",
     "Standing Dumbbell Upright Row", "Dumbbell Tricep Extension -Pronated Grip",
     "Incline Dumbbell Bench With Palms Facing In", "Preacher Hammer Dumbbell Curl", "Two-Arm Dumbbell Preacher Curl",
-    "Two Dumbbell Overhead Extension", "Seal Row"]) assertEquals(held(n), 2, n);
+    "Two Dumbbell Overhead Extension", "Seal Row", "Single Leg Romanian Deadlift"]) assertEquals(held(n), 2, n);
   assertEquals(held("Dumbbell Shoulder Press", "Other"), 2);
 });
 
@@ -18,6 +18,7 @@ Deno.test("one dumbbell counts as one", () => {
     "Bent-Arm Dumbbell Pullover", "One-Arm Kettlebell Swings", "Kettlebell Thruster", "Plie Dumbbell Squat",
     "Single Dumbbell Raise", "Seated Triceps Press", "Dumbbell Side Bend", "Two-Arm Overhead Dumbbell Extension", "Dumbbell Preacher Curl",
     "Bottoms-Up Clean From The Hang Position", "One Arm Pronated Dumbbell Triceps Extension", "Waiter Curl",
+    "Unilateral Dumbbell Seal Row", "Single-Leg Dumbbell Hip Thrust", "One-Arm Single-Leg Romanian Deadlift",
   ]) assertEquals(held(n), 1, n);
 });
 

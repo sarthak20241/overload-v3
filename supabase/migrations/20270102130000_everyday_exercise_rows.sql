@@ -3,8 +3,8 @@
 -- of them by hand. Most already had a form clip, so the row takes the clip's id
 -- (uuid5 of "overload-move:<name>") and the same name: the clip shows at once.
 --
--- instructions is null where the app has its own steps for the name
--- (lib/exerciseSteps.ts). movement_pattern stays null (not yet classified).
+-- No steps (null here, stored as an empty list) where the app has its own for the
+-- name (lib/exerciseSteps.ts). movement_pattern stays null (not yet classified).
 --
 -- Re-runnable: a global row with the same name is left as it is. A person's own
 -- exercise with that name stays theirs.
@@ -12,7 +12,7 @@
 insert into public.exercises
   (id, name, muscle_group, category, metric_type, target_muscle, swap_pattern, equipment, instructions, created_by)
 select v.id::uuid, v.name, v.muscle_group, v.category, v.metric_type, v.target_muscle, v.swap_pattern,
-  v.equipment::text[], v.instructions, null
+  v.equipment::text[], coalesce(v.instructions, '{}'::text[]), null
 from (values
   ('0e27e497-1ad0-5e8c-a7dd-eb6306f1f3a1', 'Archer Push-Up', 'Chest', 'Bodyweight', 'bodyweight_reps', 'Mid Chest', 'horizontal_press', '{}',
     array['Start in a push-up with your hands much wider than your shoulders.', 'Bend one arm and move your chest to that hand. Keep the other arm straight.', 'Push back to the middle, then go to the other side.', 'Keep your body in one straight line.']),
