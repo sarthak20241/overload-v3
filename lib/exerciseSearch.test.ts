@@ -7,7 +7,7 @@
  */
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { EXERCISE_LIBRARY } from './exercises';
-import { searchExercises, trainsGroup, usesEquipment, type SearchableExercise } from './exerciseSearch';
+import { BODY_PARTS, OTHER_NAMES, searchExercises, stem, trainsGroup, usesEquipment, type SearchableExercise } from './exerciseSearch';
 
 const row = (line: string): SearchableExercise => {
   const [name, muscle_group, category, target_muscle, needs] = line.split('~');
@@ -100,6 +100,14 @@ Deno.test('words in any order, with the equipment as one of them', () => {
   top('single arm row', 'One-Arm Dumbbell Row');
   top('press ups', 'Push-up');
   top('farmers carry', "Farmer's Walk");
+});
+
+Deno.test('every other name can be reached: its key is in the form a typed word gets', () => {
+  for (const key of [...Object.keys(OTHER_NAMES), ...Object.keys(BODY_PARTS)]) {
+    assertEquals(key.split(' ').map(stem).join(' '), key);
+  }
+  const shrug = row('Barbell Shrug~Back~Barbell~Traps~barbell');
+  assertEquals(searchExercises('trapezius', [shrug]), { results: [shrug], closest: false });
 });
 
 Deno.test('a body part finds what trains it', () => {

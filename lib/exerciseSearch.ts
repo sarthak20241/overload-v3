@@ -49,7 +49,7 @@ const IRREGULAR: Record<string, string> = {
 };
 
 /** One form for a word and its plural: "crunches" -> "crunch", "triceps" -> "tricep". */
-function stem(w: string): string {
+export function stem(w: string): string {
   if (IRREGULAR[w]) return IRREGULAR[w];
   if (w.length < 3 || !w.endsWith('s') || /(?:ss|us|is)$/.test(w)) return w;
   if (/(?:ss|sh|ch|x)es$/.test(w)) return w.slice(0, -2);
@@ -75,7 +75,7 @@ const tokensOf = (text: string) => wordsOf(text).map(token);
 // Keys are in stem form. The words as typed are always tried too, so a line
 // here only adds results.
 
-const OTHER_NAMES: Record<string, string[]> = {
+export const OTHER_NAMES: Record<string, string[]> = {
   // Short names
   db: ['dumbbell'],
   bb: ['barbell'],
@@ -132,7 +132,7 @@ const OTHER_NAMES: Record<string, string[]> = {
   ham: ['hamstring'],
   bi: ['bicep'],
   tri: ['tricep'],
-  trapeziu: ['trap'],
+  trapezius: ['trap'],
   booty: ['glute'],
   butt: ['glute'],
   bum: ['glute'],
@@ -141,7 +141,7 @@ const OTHER_NAMES: Record<string, string[]> = {
 };
 
 /** A body part that is many muscles. Weaker, so "leg curl" stays about leg curls. */
-const BODY_PARTS: Record<string, string[]> = {
+export const BODY_PARTS: Record<string, string[]> = {
   leg: ['quad', 'hamstring', 'glute', 'calf'],
   arm: ['bicep', 'tricep', 'forearm'],
   thigh: ['quad', 'hamstring'],
