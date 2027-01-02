@@ -4357,8 +4357,8 @@ export default function ActiveWorkoutScreen() {
                 <FinishStats
                   items={[
                     { label: tr('Sets'), value: String(finishSetCount) },
-                    { label: tr('Time'), value: <ClockText clock={elapsedClock} format={(s) => String(Math.floor(s / 60))} />, unit: 'min' },
-                    ...(finishRest != null ? [{ label: tr('Rest||between sets'), value: String(Math.floor(finishRest / 60)), unit: 'min' }] : []),
+                    { label: tr('Time'), value: <ClockText clock={elapsedClock} format={(s) => String(Math.floor(s / 60))} />, unit: tr('min') },
+                    ...(finishRest != null ? [{ label: tr('Rest||between sets'), value: String(Math.floor(finishRest / 60)), unit: tr('min') }] : []),
                     { label: tr('Volume'), value: String(shownVolume), unit: units.lift },
                   ]}
                 />

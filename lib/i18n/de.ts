@@ -3637,6 +3637,7 @@ export const de: Record<string, string> = {
   "lunge||move": "Ausfallschritt",
   "max level": "höchstes Level",
   "miles": "Meilen",
+  "min": "Min.",
   "min avg": "Min. im Schnitt",
   "minutes": "Minuten",
   "mobility||move": "Mobilität",
