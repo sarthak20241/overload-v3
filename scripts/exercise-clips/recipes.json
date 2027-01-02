@@ -5607,15 +5607,15 @@
  "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
   "name": "Puppy Pose",
   "style": "gen",
-  "src": "gen/pairs/p-w-boat-pose_w-puppy-pose.mp4",
+  "src": "gen/pairs/p-w2-wide-fold_w2-puppy.mp4",
   "side": "R",
   "env": {
    "T0": "14",
-   "T1": "132",
-   "EASE": "0.35",
-   "CYCLES": "3",
+   "T1": "236",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "2e1de975-626a-5341-b9d0-aa19d1871fe1": {
@@ -6034,15 +6034,15 @@
  "ddd6aa6b-7254-5b22-8b46-5060abbbf912": {
   "name": "Wide-Leg Seated Fold",
   "style": "gen",
-  "src": "gen/pairs/p-w-camel-pose_w-wide-leg-fold.mp4",
-  "side": "R",
+  "src": "gen/pairs/p-w2-wide-fold_w2-puppy.mp4",
+  "side": "L",
   "env": {
-   "T0": "22",
-   "T1": "168",
-   "EASE": "0.35",
-   "CYCLES": "3",
+   "T0": "4",
+   "T1": "236",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "45ea86a2-17ca-5a62-93b4-1574623b7307": {
