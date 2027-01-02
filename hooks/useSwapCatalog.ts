@@ -14,7 +14,6 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { getLocalPreviousPerformance } from '@/lib/previousPerformance';
-import { EXERCISE_LIBRARY } from '@/lib/exercises';
 import type { SwapExercise } from '@/lib/exerciseSwaps';
 import { missingColumn } from '@/lib/missingColumn';
 import { useKit } from '@/hooks/useKit';
@@ -29,9 +28,6 @@ const WITH_KIT = `${COLUMNS}, equipment`;
 // exercise made today shows up on the next app start (untagged rows still
 // rank by their muscle group).
 const readThisRun = new Set<string>();
-
-/** Well-known names lead their tier (lib/exerciseSwaps commonNames). */
-export const COMMON_EXERCISE_NAMES: ReadonlySet<string> = new Set(EXERCISE_LIBRARY.map((e) => e.name.toLowerCase()));
 
 /**
  * `listOpen`: the swap list itself is on screen. "Done before" is worked out

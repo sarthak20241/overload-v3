@@ -20,7 +20,8 @@ import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import type { Kit } from '@/lib/exerciseKit';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
-import { COMMON_EXERCISE_NAMES, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
+import type { SwapCatalogRow } from '@/hooks/useSwapCatalog';
+import { COMMON_EXERCISE_NAMES } from '@/lib/exercises';
 
 const TIER_LABEL: Record<SwapTier, string> = {
   exact: 'Best match',
