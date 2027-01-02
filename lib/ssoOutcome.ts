@@ -17,6 +17,7 @@
 //
 // No imports, so Deno can test it directly (lib/ssoOutcome.test.ts).
 
+import { tr } from './i18n.ts';
 type VerificationLike = {
   status?: string | null;
   error?: { code?: string; message?: string; longMessage?: string } | null;
@@ -104,16 +105,16 @@ export function ssoErrorCopy(o: SSOOutcome, provider: 'Google' | 'Apple'): strin
     case 'second_factor':
       return null;
     case 'not_ready':
-      return 'Give me a second to get ready, then tap that again.';
+      return tr('Give me a second to get ready, then tap that again.');
     case 'missing_fields':
-      return `${provider} didn't share everything I need to set you up. Try signing up with your email instead.`;
+      return tr("{provider} didn't share everything I need to set you up. Try signing up with your email instead.", { provider });
     case 'browser_failed':
     case 'provider_error':
     case 'no_session':
-      return `That ${provider} sign-in didn't go through. Tap Continue with ${provider} to try again.`;
+      return tr("That {provider} sign-in didn't go through. Tap Continue with {provider} to try again.", { provider });
   }
 }
 
 // Password sign-in that came back unfinished for a reason we have no screen
 // for. Same voice as above; the status goes to analytics, not here.
-export const SIGN_IN_INCOMPLETE_COPY = "That sign-in didn't go through. Try again in a moment.";
+export const SIGN_IN_INCOMPLETE_COPY = tr("That sign-in didn't go through. Try again in a moment.");

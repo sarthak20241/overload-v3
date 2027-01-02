@@ -24,6 +24,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { createSentenceSpeaker, stopAllSpeakers } from '@/components/voice/sentenceSpeaker';
 import { readAloudStart, readAloudStep, readAloudTurnedOn } from '@/lib/readAloud';
+import { tr } from '@/lib/i18n';
 
 type ExpoSpeech = typeof import('expo-speech');
 type ExpoAudio = typeof import('expo-audio');
@@ -169,7 +170,7 @@ function ReadAloudLive({ speech, messages, loading, failed, style }: ToggleProps
       hitSlop={style ? 0 : 8}
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
-      accessibilityLabel="Read Drona's replies aloud"
+      accessibilityLabel={tr("Read Drona's replies aloud")}
       style={[{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: C.muted }, style]}
     >
       <Icon name={on ? 'volume-2' : 'volume-x'} size={18} color={on ? C.foreground : C.textMuted} />

@@ -13,6 +13,7 @@
  * it (lib/coachSchedule.test.ts).
  */
 import { addDaysISO, isISODay, MAX_PLAN_CHANGES, PLAN_DAYS_AHEAD } from '../supabase/functions/_shared/plannedDays';
+import { locale, tr } from './i18n.ts';
 
 export type ScheduleAction = 'session' | 'rest' | 'clear';
 
@@ -72,9 +73,9 @@ export function parseCoachSchedule(
     const name = typeof c.routine_name === 'string' ? c.routine_name.trim().slice(0, 80) : '';
     if (action === 'session' && !name) continue;
     const routine = action === 'session' ? matchRoutine(name, routines) : null;
-    if (action === 'session' && !routine) problems.push(`You have no saved routine called "${name}".`);
-    if (day < today) problems.push(`${dayLabel(day, today)} has passed.`);
-    else if (day > addDaysISO(today, PLAN_DAYS_AHEAD)) problems.push(`${dayLabel(day, today)} is more than four weeks away.`);
+    if (action === 'session' && !routine) problems.push(tr('You have no saved routine called "{name}".', { name }));
+    if (day < today) problems.push(tr('{day} has passed.', { day: dayLabel(day, today) }));
+    else if (day > addDaysISO(today, PLAN_DAYS_AHEAD)) problems.push(tr('{day} is more than four weeks away.', { day: dayLabel(day, today) }));
     byDay.set(day, {
       day,
       action,
@@ -99,19 +100,19 @@ const atNoon = (iso: string) => {
 
 /** "Today", "Tomorrow", else "Wed, Dec 10". */
 export function dayLabel(day: string, today: string): string {
-  if (day === today) return 'Today';
-  if (day === addDaysISO(today, 1)) return 'Tomorrow';
-  if (day === addDaysISO(today, -1)) return 'Yesterday';
-  return atNoon(day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  if (day === today) return tr('Today');
+  if (day === addDaysISO(today, 1)) return tr('Tomorrow');
+  if (day === addDaysISO(today, -1)) return tr('Yesterday');
+  return atNoon(day).toLocaleDateString(locale('en-US'), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 /** One row of the card: when, and what that day becomes. */
 export function scheduleLine(c: CoachScheduleChange, today: string): { when: string; what: string } {
   const what = c.action === 'session'
-    ? (c.routineName ?? 'Session')
+    ? (c.routineName ?? tr('Session'))
     : c.action === 'rest'
-    ? 'Rest day'
-    : 'Back to your rotation';
+    ? tr('Rest day')
+    : tr('Back to your rotation');
   return { when: dayLabel(c.day, today), what };
 }
 

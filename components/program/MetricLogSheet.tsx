@@ -26,6 +26,7 @@ import { haptics } from '@/lib/haptics';
 import { formatMetricValue, metricLabel, type PhaseMetricRow } from '@/lib/phaseMetrics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { lc, tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -106,18 +107,18 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
             <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
             <View style={s.header}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.title, { color: C.foreground }]}>Log {label.toLowerCase()}</Text>
+                <Text style={[s.title, { color: C.foreground }]}>{tr('Log {label}', { label: lc(label) })}</Text>
                 <Text style={[s.subtitle, { color: C.mutedFg }]}>
-                  Today's number. Target {formatMetricValue('custom', metric.target_value)}{metric.unit ? ` ${metric.unit}` : ''}.
+                  {tr("Today's number. Target {x}{x2}.", { x: formatMetricValue('custom', metric.target_value), x2: metric.unit ? ` ${metric.unit}` : '' })}
                 </Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                 <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
             <View style={s.valueRow}>
-              <TouchableOpacity onPress={() => bump(-step)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={`${step} less`}>
+              <TouchableOpacity onPress={() => bump(-step)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={tr('{step} less', { step })}>
                 <Icon name="minus" size={20} color={C.foreground} />
               </TouchableOpacity>
               <View style={s.readout}>
@@ -131,11 +132,11 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
                   maxLength={8}
                   selectTextOnFocus
                   autoFocus
-                  accessibilityLabel={`${label} value`}
+                  accessibilityLabel={tr('{label} value', { label })}
                 />
                 <Text style={[s.unit, { color: C.textMuted }]}>{metric.unit || label}</Text>
               </View>
-              <TouchableOpacity onPress={() => bump(step)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={`${step} more`}>
+              <TouchableOpacity onPress={() => bump(step)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={tr('{step} more', { step })}>
                 <Icon name="plus" size={20} color={C.foreground} />
               </TouchableOpacity>
             </View>
@@ -144,11 +145,11 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
               style={[s.note, { color: C.foreground, backgroundColor: C.muted }]}
               value={note}
               onChangeText={setNote}
-              placeholder="A note, if it helps (optional)"
+              placeholder={tr('A note, if it helps (optional)')}
               placeholderTextColor={C.textDim}
               maxLength={120}
               returnKeyType="done"
-              accessibilityLabel="Note"
+              accessibilityLabel={tr('Note')}
             />
 
             <TouchableOpacity
@@ -157,9 +158,9 @@ export function MetricLogSheet({ visible, metric, saving, onSave, onClose }: Pro
               style={[s.saveBtn, { backgroundColor: C.accent, opacity: saving || !valid ? 0.6 : 1 }]}
               activeOpacity={0.85}
               accessibilityRole="button"
-              accessibilityLabel="Save today's value"
+              accessibilityLabel={tr("Save today's value")}
             >
-              {saving ? <OrbLoader color={C.primaryFg} /> : <Text style={[s.saveText, { color: C.primaryFg }]}>Log it</Text>}
+              {saving ? <OrbLoader color={C.primaryFg} /> : <Text style={[s.saveText, { color: C.primaryFg }]}>{tr('Log it')}</Text>}
             </TouchableOpacity>
           </Pressable>
         </SheetView>

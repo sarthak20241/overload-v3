@@ -28,6 +28,7 @@ import { Colors, FontFamily, FontSize, FontWeight, Spacing } from '@/constants/t
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { PACE_GRID, bandRate, paceBand, paceTrackStops, paceValueText, type PaceBand } from '@/lib/paceBand';
+import { tr } from '@/lib/i18n';
 
 const THUMB = 30;
 const GRID = PACE_GRID;
@@ -42,9 +43,9 @@ const FIGURES: {
   stepMs: number;
   trails: number;
 }[] = [
-  { band: 'slow', label: 'Slow', icon: 'walk', stepMs: 1100, trails: 0 },
-  { band: 'rec', label: 'Recommended', icon: 'run', stepMs: 640, trails: 2 },
-  { band: 'fast', label: 'Fast', icon: 'run-fast', stepMs: 380, trails: 3 },
+  { band: 'slow', label: tr('Slow'), icon: 'walk', stepMs: 1100, trails: 0 },
+  { band: 'rec', label: tr('Recommended'), icon: 'run', stepMs: 640, trails: 2 },
+  { band: 'fast', label: tr('Fast'), icon: 'run-fast', stepMs: 380, trails: 3 },
 ];
 const UNITS = ['kg', 'lbs'] as const;
 
@@ -161,7 +162,7 @@ export function PaceSlider({
 
   return (
     <View>
-      <Text style={[p.caption, { color: C.textMuted }]}>{caption ?? 'Each week'}</Text>
+      <Text style={[p.caption, { color: C.textMuted }]}>{caption ?? tr('Each week')}</Text>
       <View style={p.valueRow}>
         <Text style={[p.valueBig, { color: C.foreground }]}>{paceValueText(value, unitLabel)}</Text>
         {onUnitChange ? (
@@ -180,7 +181,7 @@ export function PaceSlider({
                   style={[p.unitSeg, on && { backgroundColor: C.muted }]}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
-                  accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'}
+                  accessibilityLabel={u === 'kg' ? tr('Kilograms') : tr('Pounds')}
                 >
                   <Text style={[p.unitSegText, { color: on ? C.foreground : C.textDim }]}>{u}</Text>
                 </Pressable>
@@ -203,7 +204,7 @@ export function PaceSlider({
           style={p.sliderHit}
           onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
           accessibilityRole="adjustable"
-          accessibilityLabel="Weekly pace"
+          accessibilityLabel={tr('Weekly pace')}
           accessibilityValue={{ min, max, now: value }}
         >
           <View style={[p.sliderTrack, { backgroundColor: C.muted }]} />
@@ -266,7 +267,7 @@ function SpeedFigure({
       style={p.figure}
       accessibilityRole="button"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={`${label} pace`}
+      accessibilityLabel={tr('{label} pace', { label })}
     >
       <View style={p.tileBox}>
         <Animated.View style={[p.tile, { backgroundColor: C.muted }, tileStyle]} />

@@ -32,6 +32,7 @@ import { decodeMoveNet, letterboxFor } from '@/lib/form/keypoints';
 import { checkOutputShape, deriveInputSpec, viewOutput } from '@/lib/form/model';
 import { ensurePoseModel } from '@/lib/form/modelFile';
 import type { FormRuleSpec } from '@/lib/form/spec';
+import { tr } from '@/lib/i18n';
 
 /**
  * Cap the rate the rule engine is fed. The camera runs at 30 fps but rep
@@ -116,7 +117,7 @@ export function useFormSession({
    * one thing to render and the "I'm ready" button disables itself.
    */
   const reportFrameError = useCallback((message: string) => {
-    setModelError(`I could not read the camera. ${message}`);
+    setModelError(tr('I could not read the camera. {message}', { message }));
   }, []);
 
   const engineRef = useRef<FormEngine | null>(null);
@@ -169,12 +170,12 @@ export function useFormSession({
         // otherwise produce confident nonsense for every angle downstream.
         const derived = deriveInputSpec(loaded.inputs[0]);
         if (!derived.ok) {
-          setModelError(`This pose model will not work here: ${derived.reason}`);
+          setModelError(tr('This pose model will not work here: {reason}', { reason: derived.reason }));
           return;
         }
         const out = checkOutputShape(loaded.outputs[0]);
         if (!out.ok) {
-          setModelError(`This pose model will not work here: ${out.reason}`);
+          setModelError(tr('This pose model will not work here: {reason}', { reason: out.reason }));
           return;
         }
 
@@ -182,7 +183,7 @@ export function useFormSession({
         setModelError(null);
       } catch (e) {
         if (!cancelled) {
-          setModelError(`I could not load the pose model. ${(e as Error).message}`);
+          setModelError(tr('I could not load the pose model. {message}', { message: (e as Error).message }));
         }
       }
     })();
@@ -312,7 +313,7 @@ export function useFormSession({
         // screen to show like any other setup failure.
         frameFailed.value = true;
         runOnJS(reportFrameError)(
-          e instanceof Error && e.message ? e.message : 'Something went wrong reading the camera.'
+          e instanceof Error && e.message ? e.message : tr('Something went wrong reading the camera.')
         );
       } finally {
         // Always dispose, on every path. A leaked frame stalls the whole

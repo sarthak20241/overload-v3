@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   children: ReactNode;
@@ -40,7 +41,7 @@ export function SampleChart({ children, hint, action, pending }: Props) {
           {children}
         </View>
         <View style={[styles.tag, { backgroundColor: C.muted }]} pointerEvents="none">
-          <Text style={[styles.tagText, { color: C.textMuted }]} maxFontSizeMultiplier={1.3}>Example</Text>
+          <Text style={[styles.tagText, { color: C.textMuted }]} maxFontSizeMultiplier={1.3}>{tr('Example')}</Text>
         </View>
       </View>
       {(hint || action) && (

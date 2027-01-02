@@ -4,6 +4,7 @@ import { ShareCanvas } from '@/components/share/ShareCanvas';
 import { PhotoPane, type Cover } from '@/components/progress/PhotoPane';
 import { dayText, gapText, type ProgressPhoto } from '@/lib/progressPhotos';
 import { weightText, type WeightUnit } from '@/lib/unitPrefs';
+import { tr } from '@/lib/i18n';
 
 export function ProgressShareCard({ before, after, covers, showWeight, unit }: {
   before: { photo: ProgressPhoto; uri: string };
@@ -15,11 +16,11 @@ export function ProgressShareCard({ before, after, covers, showWeight, unit }: {
   const both = [before, after];
   return (
     <ShareCanvas
-      eyebrow="MY PROGRESS"
+      eyebrow={tr('MY PROGRESS')}
       headline={gapText(before.photo.day, after.photo.day)}
       footer=""
       statRow={both.map(({ photo }, i) => {
-        const side = i === 0 ? 'Before' : 'After';
+        const side = i === 0 ? tr('Before') : tr('After');
         return showWeight && photo.weightKg !== null
           ? { label: `${side}, ${dayText(photo.day)}`, value: weightText(photo.weightKg, unit, ' ') }
           : { label: side, value: dayText(photo.day) };

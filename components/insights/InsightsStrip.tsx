@@ -20,6 +20,7 @@ import { track } from '@/lib/analytics';
 import type { Insight } from '@/lib/insights';
 import { InsightCard } from './InsightCard';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { tr } from '@/lib/i18n';
 
 const DISMISS_KEY = 'insights:dismissed:v1';
 const GAP = 12;
@@ -86,7 +87,7 @@ export function InsightsStrip({
     <View style={styles.wrap}>
       <View style={styles.header}>
         <DronaMark size={14} state="static" />
-        <Text style={[styles.headerText, { color: C.accentText }]}>Coach noticed</Text>
+        <Text style={[styles.headerText, { color: C.accentText }]}>{tr('Coach noticed')}</Text>
         {visible.length > 1 && (
           <View style={[styles.countPill, { backgroundColor: C.primaryMuted }]}>
             <Text style={[styles.countText, { color: C.accentText }]}>{visible.length}</Text>

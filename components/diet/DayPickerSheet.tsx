@@ -16,6 +16,7 @@ import { ymd } from '@/lib/dietData';
 import { latestLogDay } from '@/lib/logDay';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -26,7 +27,7 @@ interface Props {
   latest?: Date;
 }
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS = [tr('January'), tr('February'), tr('March'), tr('April'), tr('May'), tr('June'), tr('July'), tr('August'), tr('September'), tr('October'), tr('November'), tr('December')];
 const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 export function DayPickerSheet({ open, date, onClose, onPick, latest: lastDay }: Props) {
@@ -125,7 +126,7 @@ export function DayPickerSheet({ open, date, onClose, onPick, latest: lastDay }:
               ))}
 
               <Pressable onPress={() => { haptics.selection(); onPick(new Date()); onClose(); }} style={s.todayBtn}>
-                <Text style={[s.todayTxt, { color: C.accentText }]}>Jump to today</Text>
+                <Text style={[s.todayTxt, { color: C.accentText }]}>{tr('Jump to today')}</Text>
               </Pressable>
             </Pressable>
           </View>

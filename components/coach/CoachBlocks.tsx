@@ -20,12 +20,13 @@ import { CLIP_STAGE, ClipStill, ExerciseClipLoop, clipStageColor, openExerciseDe
 import { exerciseClipId, exerciseClipName, exerciseClipPoster, useClipManifestVersion } from '@/lib/exerciseClips';
 import { openFormVideos } from '@/components/exercises/openFormSearch';
 import { formPictureUrl } from '@/lib/formPicture';
+import { locale, tr } from '@/lib/i18n';
 
 type Inline = (text: string) => React.ReactNode;
 
 const fmt = (v: number) => {
   const r = Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
-  return r.toLocaleString('en-US');
+  return r.toLocaleString(locale('en-US'));
 };
 
 // ─── Table ───────────────────────────────────────────────────────────────────
@@ -204,17 +205,17 @@ function XYChart({ chart }: { chart: ChartBlock }) {
         <View style={s.legend}>
           <View style={s.legendItem}>
             <View style={[s.legendSwatch, { backgroundColor: accent }]} />
-            <Text style={[s.legendText, { color: C.textSecondary }]} numberOfLines={1}>{chart.name ?? 'Now'}</Text>
+            <Text style={[s.legendText, { color: C.textSecondary }]} numberOfLines={1}>{chart.name ?? tr('Now')}</Text>
           </View>
           <View style={s.legendItem}>
             <View style={[s.legendSwatch, s.legendDash, { borderColor: C.foreground }]} />
-            <Text style={[s.legendText, { color: C.textSecondary }]} numberOfLines={1}>{compare.name || 'Before'}</Text>
+            <Text style={[s.legendText, { color: C.textSecondary }]} numberOfLines={1}>{compare.name || tr('Before')}</Text>
           </View>
         </View>
       )}
       {chart.kind === 'line' && !compare && points.length > 1 && delta !== 0 && (
         <Text style={[s.chartDelta, { color: C.textMuted }]}>
-          {delta > 0 ? '+' : '−'}{fmt(Math.abs(delta))}{unit ? ` ${unit}` : ''} since {first.label}
+          {delta > 0 ? tr('+{abs}{x} since {label}', { abs: fmt(Math.abs(delta)), x: unit ? ` ${unit}` : '', label: first.label }) : tr('−{abs}{x} since {label}', { abs: fmt(Math.abs(delta)), x: unit ? ` ${unit}` : '', label: first.label })}
         </Text>
       )}
       <View style={{ height: CHART_H, marginTop: Spacing.sm }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
@@ -249,7 +250,7 @@ function XYChart({ chart }: { chart: ChartBlock }) {
         ))}
         {goal != null && w > 0 && (
           <Text style={[s.goalLabel, { top: yOf(goal) - 16, color: C.textMuted }]}>
-            {chart.goalLabel ?? 'Goal'} {fmt(goal)}
+            {chart.goalLabel ?? tr('Goal')} {fmt(goal)}
           </Text>
         )}
       </View>
@@ -391,7 +392,7 @@ export function ProgressView({ items }: { items: ProgressItem[] }) {
               <View style={[s.progressFill, { width: `${pct * 100}%`, backgroundColor: C.accentText }]} />
             </View>
             <Text style={[s.progressNote, { color: C.textMuted }]}>
-              {over ? `${fmt(-left)}${u} over` : left === 0 ? 'Hit' : `${fmt(left)}${u} to go`}
+              {over ? tr('{x}{u} over', { x: fmt(-left), u }) : left === 0 ? tr('Hit') : tr('{left}{u} to go', { left: fmt(left), u })}
             </Text>
           </View>
         );
@@ -430,12 +431,12 @@ export function StatsView({ items }: { items: StatItem[] }) {
 // ─── Placeholder while a block streams in ────────────────────────────────────
 
 const PENDING_LABEL = {
-  chart: 'Drawing a chart',
-  stats: 'Pulling the numbers',
-  table: 'Building a table',
-  progress: 'Checking your progress',
-  picture: 'Drawing it for you',
-  choices: 'Putting your options together',
+  chart: tr('Drawing a chart'),
+  stats: tr('Pulling the numbers'),
+  table: tr('Building a table'),
+  progress: tr('Checking your progress'),
+  picture: tr('Drawing it for you'),
+  choices: tr('Putting your options together'),
 };
 
 export function PendingBlock({ what }: { what: keyof typeof PENDING_LABEL }) {
@@ -448,15 +449,15 @@ export function PendingBlock({ what }: { what: keyof typeof PENDING_LABEL }) {
 }
 
 const BROKEN_LABEL = {
-  chart: "Drona AI's chart didn't come through.",
-  stats: "Drona AI's numbers didn't come through.",
-  progress: "Drona AI's progress bars didn't come through.",
+  chart: tr("Drona AI's chart didn't come through."),
+  stats: tr("Drona AI's numbers didn't come through."),
+  progress: tr("Drona AI's progress bars didn't come through."),
 };
 
 function BrokenBlock({ what }: { what: keyof typeof BROKEN_LABEL }) {
   const { C } = useTheme();
   return (
-    <Text style={[s.brokenText, { color: C.textMuted }]}>{BROKEN_LABEL[what]} Ask him to show it again.</Text>
+    <Text style={[s.brokenText, { color: C.textMuted }]}>{tr('{x} Ask him to show it again.', { x: BROKEN_LABEL[what] })}</Text>
   );
 }
 
@@ -529,7 +530,7 @@ export function ClipsView({ names }: { names: string[] }) {
           <Pressable
             onPress={() => openExerciseDetails({ name }, { from: 'chat' })}
             accessibilityRole="button"
-            accessibilityLabel={clipId ? `See how to do ${name}, larger` : `See how to do ${name}`}
+            accessibilityLabel={clipId ? tr('See how to do {name}, larger', { name }) : tr('See how to do {name}', { name })}
             style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
           >
             {clipId ? (
@@ -559,7 +560,7 @@ export function ClipsView({ names }: { names: string[] }) {
           <Pressable
             onPress={() => openFormVideos(name, { from: 'chat', hasClip: clipId != null })}
             accessibilityRole="link"
-            accessibilityLabel={`Find videos of ${name} on YouTube`}
+            accessibilityLabel={tr('Find videos of {name} on YouTube', { name })}
             style={({ pressed }) => [s.clipVideo, { borderTopColor: C.borderSubtle, opacity: pressed ? 0.6 : 1 }]}
           >
             <Icon name="play-circle" size={13} color={C.foreground} />
@@ -593,14 +594,14 @@ export function PictureView({ id, caption }: { id: string; caption: string }) {
           onError={() => setFailed(true)}
           accessible
           accessibilityRole="image"
-          accessibilityLabel={caption || 'A drawing of the form point'}
+          accessibilityLabel={caption || tr('A drawing of the form point')}
         />
       ) : (
-        <Text style={[s.pictureNote, s.pictureFailed, { color: C.textMuted }]}>The picture did not load. Check your connection and open this chat again.</Text>
+        <Text style={[s.pictureNote, s.pictureFailed, { color: C.textMuted }]}>{tr('The picture did not load. Check your connection and open this chat again.')}</Text>
       )}
       <View style={s.pictureCaption}>
         {caption ? <Text style={[s.clipName, { flex: 0, color: C.foreground }]}>{caption}</Text> : null}
-        <Text style={[s.pictureNote, { color: C.textMuted }]}>Drawn by AI. If it differs from the words, follow the words.</Text>
+        <Text style={[s.pictureNote, { color: C.textMuted }]}>{tr('Drawn by AI. If it differs from the words, follow the words.')}</Text>
       </View>
     </View>
   );
@@ -627,7 +628,7 @@ export function ChoicesView({ block, onChoose }: { block: ChoicesBlock; onChoose
   return (
     <View style={[s.frame, s.choices, { borderColor: C.borderSubtle, backgroundColor: C.card }]}>
       {block.question ? <Text style={[s.choicesQuestion, { color: C.foreground }]}>{block.question}</Text> : null}
-      {block.multi && live ? <Text style={[s.choicesHint, { color: C.textMuted }]}>Pick any that fit</Text> : null}
+      {block.multi && live ? <Text style={[s.choicesHint, { color: C.textMuted }]}>{tr('Pick any that fit')}</Text> : null}
       <View style={s.choicesWrap}>
         {block.options.map((option) => {
           const on = picked.includes(option);
@@ -660,7 +661,7 @@ export function ChoicesView({ block, onChoose }: { block: ChoicesBlock; onChoose
           accessibilityRole="button"
           style={({ pressed }) => [s.choicesSend, { backgroundColor: C.accent, opacity: picked.length === 0 ? 0.35 : pressed ? 0.7 : 1 }]}
         >
-          <Text style={[s.choicesSendText, { color: C.accentFg }]}>{picked.length > 1 ? `Send ${picked.length}` : 'Send'}</Text>
+          <Text style={[s.choicesSendText, { color: C.accentFg }]}>{picked.length > 1 ? tr('Send {n}', { n: picked.length }) : tr('Send')}</Text>
         </Pressable>
       ) : null}
     </View>

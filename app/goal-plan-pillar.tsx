@@ -55,31 +55,32 @@ import { RoutineDetailSheet, type RoutineRaw } from '@/components/routines/Routi
 import { Colors, FontWeight } from '@/constants/theme';
 import { haptics } from '@/lib/haptics';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
+import { dec, lc, locale, tr, trMuscle } from '@/lib/i18n';
 
-const TITLE: Record<Pillar, string> = { train: 'Train', eat: 'Eat', recover: 'Recover' };
+const TITLE: Record<Pillar, string> = { train: tr('Train'), eat: tr('Eat'), recover: tr('Recover') };
 const SLEEP_TARGET_H = 7;
 
 /** A TARGETS row's name per kind; the ref carries the muscle, lift or custom name. */
 const ROW_NAME: Record<MetricKind, (m: PhaseMetricRow) => string> = {
-  steps: () => 'Steps',
-  cardio_sessions: () => 'Cardio',
-  sessions_per_week: () => 'Sessions',
-  protein_days: () => 'Protein days',
-  sleep_hours: () => 'Sleep',
-  sets_per_muscle: (m) => `${m.ref?.muscle ?? 'Muscle'} sets`,
-  lift_e1rm: (m) => `${m.ref?.exercise_name ?? 'Lift'} e1RM`,
-  custom: (m) => m.ref?.name ?? 'Your metric',
-  bodyweight: () => 'Weight',
-  distance: () => 'Distance',
-  duration: () => 'Duration',
+  steps: () => tr('Steps'),
+  cardio_sessions: () => tr('Cardio'),
+  sessions_per_week: () => tr('Sessions'),
+  protein_days: () => tr('Protein days'),
+  sleep_hours: () => tr('Sleep'),
+  sets_per_muscle: (m) => tr('{muscle} sets', { muscle: trMuscle(m.ref?.muscle ?? 'Muscle') }),
+  lift_e1rm: (m) => tr('{exercise_name} e1RM', { exercise_name: m.ref?.exercise_name ?? tr('Lift') }),
+  custom: (m) => m.ref?.name ?? tr('Your metric'),
+  bodyweight: () => tr('Weight'),
+  distance: () => tr('Distance'),
+  duration: () => tr('Duration'),
 };
 
 /** What a TARGETS row's value is of: "of 7", "of 7 h", "of 10,000", "of 80 kg". */
 function rowRest(m: PhaseMetricRow, target: string): string {
-  if (m.kind === 'protein_days') return 'of 7';
-  if (m.kind === 'sleep_hours') return `of ${target} h`;
+  if (m.kind === 'protein_days') return tr('of {target}', { target: 7 });
+  if (m.kind === 'sleep_hours') return tr('of {target} h', { target });
   const bare = m.kind === 'steps' || m.kind === 'sessions_per_week' || m.kind === 'cardio_sessions';
-  return `of ${target}${!bare && m.unit ? ` ${m.unit}` : ''}`;
+  return tr('of {target}', { target: !bare && m.unit ? `${target} ${m.unit}` : target });
 }
 
 /**
@@ -282,10 +283,10 @@ export default function GoalPlanPillarScreen() {
   };
   const weekText = (() => {
     if (!program || !phase) return '';
-    if (isCur && program.weekInPhase != null) return `Week ${program.weekInPhase} of ${phase.duration_weeks}`;
+    if (isCur && program.weekInPhase != null) return tr('Week {weekInPhase} of {duration_weeks}', { weekInPhase: program.weekInPhase, duration_weeks: phase.duration_weeks });
     const daysIn = daysBetweenISO(program.start_date, today);
-    if (daysIn < phase.start_offset_weeks * 7) return `Starts week ${phase.start_offset_weeks + 1}`;
-    return 'Done';
+    if (daysIn < phase.start_offset_weeks * 7) return tr('Starts week {start_offset_weeks}', { start_offset_weeks: phase.start_offset_weeks + 1 });
+    return tr('Done');
   })();
   const supporting = (ph: ActiveProgramPhaseRow) => {
     const hero = heroOf(ph.metrics);
@@ -303,13 +304,13 @@ export default function GoalPlanPillarScreen() {
         key={m.id}
         title={name}
         value={v ?? undefined}
-        valueRest={v == null ? (m.kind === 'custom' ? 'Not logged yet' : 'No reading yet') : rest}
+        valueRest={v == null ? (m.kind === 'custom' ? tr('Not logged yet') : tr('No reading yet')) : rest}
         status={status ? { label: STATUS_LABEL[status], tone: statusTone(status) } : null}
         minHeight={52}
         look={rowLook}
         first={i === 0}
         last={i === n - 1}
-        accessibilityLabel={`${name}, ${v ?? 'no reading'} ${v == null ? '' : rest}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
+        accessibilityLabel={`${name}, ${v ?? tr('no reading')} ${v == null ? '' : rest}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
       />
     );
   };
@@ -355,7 +356,7 @@ export default function GoalPlanPillarScreen() {
     // current phase the live count so far this week, else the plan.
     const h = sessionsMetric && (sessionsMetric.current_value != null || isCur) ? metricHeadline(sessionsMetric, live) : null;
     const heroNum = h?.num ? h.num : isCur ? String(live.sessionsThisWeek) : (planned != null ? String(planned) : '–');
-    const heroRest = h?.num ? h.rest : isCur ? `of ${target ?? '–'} sessions so far this week` : 'sessions a week in this phase';
+    const heroRest = h?.num ? h.rest : isCur ? tr('of {target} sessions so far this week', { target: target ?? '–' }) : tr('sessions a week in this phase');
     const status: MetricStatus | null = h?.status ?? null;
     // "Push / Pull / Legs", spaced as on the Goal screen.
     const split = ph.training_block?.split_type ? ph.training_block.split_type.replace(/\s*\/\s*/g, ' / ') : null;
@@ -369,10 +370,10 @@ export default function GoalPlanPillarScreen() {
     return (
       <>
         <Hero
-          label="Sessions"
+          label={tr('Sessions')}
           num={heroNum}
           unit={heroRest}
-          line={split ?? 'Your split'}
+          line={split ?? tr('Your split')}
           status={status}
           a11y={`${heroNum} ${heroRest}${status ? `, ${STATUS_LABEL[status]}` : ''}`}
         />
@@ -382,56 +383,56 @@ export default function GoalPlanPillarScreen() {
             yet, or a week that could not be read: its
             pattern, by day number, because a pattern has no weekdays. */}
         {pattern && isCur && ph.routines.length > 0 && (weekDays || !weekFailed) ? weekDays && (
-          <Section index={2} label="This week">
+          <Section index={2} label={tr('This week')}>
             {dayStrip(weekDays.map((d, i) => ({
               key: i, letter: DAY_LETTERS[i], name: stripName(d.name), kind: d.kind,
-              a11y: `${DAY_NAMES_LONG[i]}, ${d.kind === 'none' ? 'no workout' : d.kind === 'rest' ? 'rest' : `${d.name}, ${d.kind === 'upcoming' ? 'to come, can change' : d.kind}`}`,
+              a11y: `${DAY_NAMES_LONG[i]}, ${d.kind === 'none' ? tr('no workout') : d.kind === 'rest' ? tr('rest') : `${d.name}, ${d.kind === 'upcoming' ? tr('to come, can change') : tr(d.kind)}`}`,
             })))}
             {weekDays.some((d) => d.kind === 'upcoming') && (
-              <Text style={[styles.weekNote, { color: pal.muted }]}>Dotted days can change with how your week goes.</Text>
+              <Text style={[styles.weekNote, { color: pal.muted }]}>{tr('Dotted days can change with how your week goes.')}</Text>
             )}
           </Section>
         ) : pattern && (
-          <Section index={2} label="The week">
+          <Section index={2} label={tr('The week')}>
             {dayStrip(pattern.map((label, i) => {
               const rest = label === REST;
-              const name = rest ? 'Rest' : shortDayLabel(label);
-              return { key: i, letter: `D${i + 1}`, name, kind: rest ? 'rest' : 'plan', a11y: `Day ${i + 1}, ${name}` };
+              const name = rest ? tr('Rest') : shortDayLabel(label);
+              return { key: i, letter: `D${i + 1}`, name, kind: rest ? 'rest' : 'plan', a11y: tr('Day {i}, {name}', { i: i + 1, name }) };
             }))}
           </Section>
         )}
 
         {others.length > 0 && (
-          <Section index={3} label="Targets">
+          <Section index={3} label={tr('Targets')}>
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
 
-        <Section index={4} label="Workouts">
+        <Section index={4} label={tr('Workouts')}>
           {workoutRows.length > 0 ? (
             workoutRows.map((r, i) => (
               <Row
                 key={r.id}
                 title={r.name}
-                valueRest={r.exercises == null ? undefined : `${r.exercises} exercise${r.exercises === 1 ? '' : 's'}`}
+                valueRest={r.exercises == null ? undefined : (r.exercises === 1 ? tr('{exercises} exercise', { exercises: r.exercises }) : tr('{exercises} exercises', { exercises: r.exercises }))}
                 onPress={() => openRoutine(r.id)}
                 minHeight={52}
                 look={rowLook}
                 first={i === 0}
                 last={i === workoutRows.length - 1}
-                accessibilityLabel={r.exercises == null ? r.name : `${r.name}, ${r.exercises} exercises`}
+                accessibilityLabel={r.exercises == null ? r.name : tr('{name}, {exercises} exercises', { name: r.name, exercises: r.exercises })}
               />
             ))
           ) : (
             // The footer's "Build this phase's workouts" builds them.
             <Text style={[styles.bodyText, { color: pal.muted }]}>
               {isCur
-                ? `No sessions yet for ${ph.name}, and your next one depends on them. I build the split from this phase's plan, about a minute.`
-                : `No sessions yet for ${ph.name}. I build the split from this phase's plan, about a minute.`}
+                ? tr("No sessions yet for {name}, and your next one depends on them. I build the split from this phase's plan, about a minute.", { name: ph.name })
+                : tr("No sessions yet for {name}. I build the split from this phase's plan, about a minute.", { name: ph.name })}
             </Text>
           )}
         </Section>
-        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.training_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label={tr("Drona AI's tip")} text={ph.training_directive} /></Stagger>
       </>
     );
   };
@@ -454,48 +455,48 @@ export default function GoalPlanPillarScreen() {
     const lifted = WEEK_ORDER.map((dow) => fuelOn(fuel, dow)).filter((d): d is FuelDay => d != null);
     const todayDow = new Date().getDay();
     const macros = [
-      { name: 'Protein', g: ph.diet_protein_g },
-      { name: 'Carbs', g: ph.diet_carb_g },
-      { name: 'Fat', g: ph.diet_fat_g },
+      { name: tr('Protein'), g: ph.diet_protein_g },
+      { name: tr('Carbs'), g: ph.diet_carb_g },
+      { name: tr('Fat'), g: ph.diet_fat_g },
     ].filter((m) => m.g != null);
     const others = supporting(ph).filter((m) => m.kind !== 'protein_days');
     const line = proteinLine?.num
-      ? `Protein ${proteinLine.num} of 7 days last week`
-      : proteinLine ? `Protein days: ${proteinLine.rest.toLowerCase()}`
-      : ph.diet_protein_g != null ? `${ph.diet_protein_g} g protein a day` : 'Log your food and I hold the line.';
-    const kcalText = kcal != null ? kcal.toLocaleString('en-US') : '–';
+      ? tr('Protein {num} of 7 days last week', { num: proteinLine.num })
+      : proteinLine ? tr('Protein days: {rest}', { rest: lc(proteinLine.rest) })
+      : ph.diet_protein_g != null ? tr('{diet_protein_g} g protein a day', { diet_protein_g: ph.diet_protein_g }) : tr('Log your food and I hold the line.');
+    const kcalText = kcal != null ? kcal.toLocaleString(locale('en-US')) : '–';
     // "Thursday (Legs) and Saturday, +300 kcal as carbs": the day's own reason
     // only. The split's pattern has no weekdays, so it cannot name the session.
-    const dayName = (d: FuelDay) => (d.label ? `${DAY_NAMES[d.dow]} (${d.label})` : DAY_NAMES[d.dow]);
+    const dayName = (d: FuelDay) => (d.label ? `${tr(DAY_NAMES[d.dow])} (${d.label})` : tr(DAY_NAMES[d.dow]));
     const names = lifted.map(dayName);
-    const joined = names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const joined = names.length <= 1 ? names.join('') : tr('{join} and {x}', { join: names.slice(0, -1).join(', '), x: names[names.length - 1] });
     const kcals = lifted.map((d) => d.kcal);
-    const extra = kcals.length === 0 ? '' : Math.min(...kcals) === Math.max(...kcals) ? `+${kcals[0]}` : `+${Math.min(...kcals)} to +${Math.max(...kcals)}`;
-    const legend = lifted.length > 0 ? `Fuel days: ${joined}, ${extra} kcal as carbs` : null;
+    const extra = kcals.length === 0 ? '' : Math.min(...kcals) === Math.max(...kcals) ? `+${kcals[0]}` : tr('+{min} to +{max}', { min: Math.min(...kcals), max: Math.max(...kcals) });
+    const legend = lifted.length > 0 ? tr('Fuel days: {joined}, {extra} kcal as carbs', { joined, extra }) : null;
     return (
       <>
         <Hero
-          label="This phase"
+          label={tr('This phase')}
           num={kcalText}
-          unit="kcal a day"
+          unit={tr('kcal a day')}
           line={line}
           status={proteinLine?.status ?? null}
-          a11y={`${kcalText} kcal a day. ${line}${proteinLine?.status ? `, ${STATUS_LABEL[proteinLine.status]}` : ''}`}
+          a11y={`${tr('{kcalText} kcal a day. {line}', { kcalText, line })}${proteinLine?.status ? `, ${STATUS_LABEL[proteinLine.status]}` : ''}`}
         />
 
         {macros.length > 0 && (
-          <Section index={2} label="Daily targets">
+          <Section index={2} label={tr('Daily targets')}>
             {macros.map((m, i) => (
               <Row key={m.name} title={m.name} value={String(m.g)} valueRest="g" minHeight={52} look={rowLook}
-                first={i === 0} last={i === macros.length - 1} accessibilityLabel={`${m.name}, ${m.g} grams a day`} />
+                first={i === 0} last={i === macros.length - 1} accessibilityLabel={tr('{name}, {g} grams a day', { name: m.name, g: m.g })} />
             ))}
           </Section>
         )}
 
         <Section
           index={3}
-          label="Calories by day"
-          action={editable ? { label: lifted.length > 0 ? 'Edit fuel days' : 'Add fuel days', onPress: () => setFuelOpen(true) } : undefined}
+          label={tr('Calories by day')}
+          action={editable ? { label: lifted.length > 0 ? tr('Edit fuel days') : tr('Add fuel days'), onPress: () => setFuelOpen(true) } : undefined}
         >
           <View style={styles.fuelWeek} accessibilityRole="list">
             {WEEK_ORDER.map((dow) => {
@@ -506,11 +507,11 @@ export default function GoalPlanPillarScreen() {
                 <View
                   key={dow}
                   style={[styles.fuelCell, f ? { backgroundColor: pal.card } : null]}
-                  accessibilityLabel={`${DAY_NAMES[dow]}, ${dayKcal.toLocaleString('en-US')} kcal${f ? ', fuel day' : ''}${isToday ? ', today' : ''}`}
+                  accessibilityLabel={(f ? isToday ? tr('{x}, {dayKcal} kcal, fuel day, today', { x: tr(DAY_NAMES[dow]), dayKcal: dayKcal.toLocaleString(locale('en-US')) }) : tr('{x}, {dayKcal} kcal, fuel day', { x: tr(DAY_NAMES[dow]), dayKcal: dayKcal.toLocaleString(locale('en-US')) }) : isToday ? tr('{x}, {dayKcal} kcal, today', { x: tr(DAY_NAMES[dow]), dayKcal: dayKcal.toLocaleString(locale('en-US')) }) : tr('{x}, {dayKcal} kcal', { x: tr(DAY_NAMES[dow]), dayKcal: dayKcal.toLocaleString(locale('en-US')) }))}
                 >
-                  <Text style={[styles.fuelLetter, { color: isToday ? C.foreground : pal.chevron }]}>{DAY_NAMES[dow].charAt(0)}</Text>
+                  <Text style={[styles.fuelLetter, { color: isToday ? C.foreground : pal.chevron }]}>{tr(DAY_NAMES[dow]).charAt(0)}</Text>
                   <Text style={[styles.fuelKcal, { color: f ? C.primary : C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                    {dayKcal.toLocaleString('en-US')}
+                    {dayKcal.toLocaleString(locale('en-US'))}
                   </Text>
                   <View style={[styles.fuelDot, isToday ? { backgroundColor: f ? C.primary : pal.muted } : null]} />
                 </View>
@@ -526,11 +527,11 @@ export default function GoalPlanPillarScreen() {
         </Section>
 
         {others.length > 0 && (
-          <Section index={4} label="Targets">
+          <Section index={4} label={tr('Targets')}>
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
-        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.diet_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label={tr("Drona AI's tip")} text={ph.diet_directive} /></Stagger>
       </>
     );
   };
@@ -546,17 +547,17 @@ export default function GoalPlanPillarScreen() {
     // This week's nights belong to the current phase only; another phase
     // shows its own reading or its plan, never this week's sleep.
     const h = sleepMetric ? metricHeadline(sleepMetric, isCur ? live : null) : null;
-    const liveRest = live.sleepNights < 4 ? `h a night from ${live.sleepNights} night${live.sleepNights === 1 ? '' : 's'}` : 'h a night, last 7 nights';
+    const liveRest = live.sleepNights < 4 ? (live.sleepNights === 1 ? tr('h a night from {sleepNights} night', { sleepNights: live.sleepNights }) : tr('h a night from {sleepNights} nights', { sleepNights: live.sleepNights })) : tr('h a night, last 7 nights');
     // With no job reading: the current phase shows this week's live average;
     // another phase shows its own target, as Train shows the phase's plan.
     const heroNum = h?.num ? h.num
       : !isCur ? formatMetricValue('sleep_hours', target)
       : live.sleepAvg != null ? formatMetricValue('sleep_hours', live.sleepAvg) : null;
-    const heroRest = h?.num ? h.rest : !isCur ? 'h a night in this phase' : liveRest;
+    const heroRest = h?.num ? h.rest : !isCur ? tr('h a night in this phase') : liveRest;
     const status: MetricStatus | null = h?.status ?? null;
     const line = heroNum != null
-      ? `Target ${target}h a night`
-      : h && h.rest !== 'No reading yet' ? h.rest : 'No sleep in the last seven nights.';
+      ? tr('Target {target}h a night', { target })
+      : h && h.rest !== tr('No reading yet') ? h.rest : tr('No sleep in the last seven nights.');
     // Fewer than three nights cannot make a chart worth reading: one calm
     // line instead, with Connect when Health is not connected yet.
     const enough = slept.length >= 3;
@@ -565,9 +566,9 @@ export default function GoalPlanPillarScreen() {
     const vitalRows: { title: string; value: string; rest?: string; status: { label: string; tone: 'ok' | 'warn' | 'dim' } }[] = [];
     if (vitals?.readiness != null) {
       const v = readinessVerdict(vitals.readiness);
-      vitalRows.push({ title: 'Readiness', value: String(Math.round(vitals.readiness)), status: { label: v.text, tone: v.band === 'high' ? 'ok' : v.band === 'low' ? 'warn' : 'dim' } });
+      vitalRows.push({ title: tr('Readiness'), value: String(Math.round(vitals.readiness)), status: { label: v.text, tone: v.band === 'high' ? 'ok' : v.band === 'low' ? 'warn' : 'dim' } });
     }
-    if (vitals?.rhr) { const v = rhrVerdict(vitals.rhr); vitalRows.push({ title: 'Resting heart rate', value: String(Math.round(vitals.rhr.value)), rest: 'bpm', status: { label: v.text, tone: v.tone } }); }
+    if (vitals?.rhr) { const v = rhrVerdict(vitals.rhr); vitalRows.push({ title: tr('Resting heart rate'), value: String(Math.round(vitals.rhr.value)), rest: 'bpm', status: { label: v.text, tone: v.tone } }); }
     if (vitals?.hrv) { const v = hrvVerdict(vitals.hrv); vitalRows.push({ title: 'HRV', value: String(Math.round(vitals.hrv.value)), rest: 'ms', status: { label: v.text, tone: v.tone } }); }
     // The chart: 72pt of bar height under a 14pt value line; the target line
     // sits at the target's height, with its label at the right end.
@@ -576,16 +577,16 @@ export default function GoalPlanPillarScreen() {
     return (
       <>
         <Hero
-          label="Sleep"
+          label={tr('Sleep')}
           num={heroNum ?? '–'}
-          unit={heroNum != null ? heroRest : 'h sleep a night'}
+          unit={heroNum != null ? heroRest : tr('h sleep a night')}
           line={line}
           status={status}
-          a11y={heroNum != null ? `${heroNum} ${heroRest}. ${line}${status ? `, ${STATUS_LABEL[status]}` : ''}` : 'No sleep recorded'}
+          a11y={heroNum != null ? `${heroNum} ${heroRest}. ${line}${status ? `, ${STATUS_LABEL[status]}` : ''}` : tr('No sleep recorded')}
         />
 
         {vitalRows.length > 0 && (
-          <Section index={2} label="Today">
+          <Section index={2} label={tr('Today')}>
             {vitalRows.map((r, i) => (
               <Row key={r.title} title={r.title} value={r.value} valueRest={r.rest} status={r.status} minHeight={52} look={rowLook}
                 first={i === 0} last={i === vitalRows.length - 1}
@@ -594,7 +595,7 @@ export default function GoalPlanPillarScreen() {
           </Section>
         )}
 
-        <Section index={3} label="Last 7 nights">
+        <Section index={3} label={tr('Last 7 nights')}>
           {enough ? (
             <View accessibilityRole="list">
               <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -608,8 +609,8 @@ export default function GoalPlanPillarScreen() {
                   const barH = hrs == null ? 3 : Math.max(4, Math.round((hrs / maxH) * BAR_AREA));
                   const met = hrs != null && hrs >= target;
                   return (
-                    <View key={n.day} style={styles.night} accessibilityLabel={`${DAY_NAMES_LONG[i]}, ${hrs == null ? 'no sleep recorded' : `${hrs.toFixed(1)} hours${met ? ', at target' : ''}`}`}>
-                      <Text style={[styles.nightValue, { color: pal.muted }]}>{hrs == null ? '' : hrs.toFixed(1)}</Text>
+                    <View key={n.day} style={styles.night} accessibilityLabel={`${DAY_NAMES_LONG[i]}, ${hrs == null ? tr('no sleep recorded') : `${tr('{n} hours', { n: dec(hrs.toFixed(1)) })}${met ? tr(', at target') : ''}`}`}>
+                      <Text style={[styles.nightValue, { color: pal.muted }]}>{hrs == null ? '' : dec(hrs.toFixed(1))}</Text>
                       <View style={{ height: BAR_AREA, justifyContent: 'flex-end' }}>
                         <View style={[styles.bar, { height: barH, backgroundColor: met ? C.primary : pal.barOff }]} />
                       </View>
@@ -621,26 +622,26 @@ export default function GoalPlanPillarScreen() {
             </View>
           ) : (
             <Text style={[styles.bodyText, { color: pal.muted }]}>
-              {slept.length === 0 ? 'No sleep logged in the last 7 nights.' : `Only ${slept.length} night${slept.length === 1 ? '' : 's'} logged in the last 7.`}
+              {slept.length === 0 ? tr('No sleep logged in the last 7 nights.') : (slept.length === 1 ? tr('Only {n} night logged in the last 7.', { n: slept.length }) : tr('Only {n} nights logged in the last 7.', { n: slept.length }))}
               {healthConnected === true
-                ? ' The rest show up after your next Health sync.'
-                : <>{' Connect Apple Health to fill this in. '}<Text
+                ? tr(' The rest show up after your next Health sync.')
+                : <>{tr(' Connect Apple Health to fill this in. ')}<Text
                     onPress={() => { haptics.selection(); router.push('/health' as any); }}
                     style={[styles.inlineAction, { color: C.accentText }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Connect Apple Health"
+                    accessibilityLabel={tr('Connect Apple Health')}
                     suppressHighlighting
-                  >Connect</Text></>}
+                  >{tr('Connect')}</Text></>}
             </Text>
           )}
         </Section>
 
         {others.length > 0 && (
-          <Section index={4} label="Targets">
+          <Section index={4} label={tr('Targets')}>
             {others.map((m, i) => metricRow(m, i, others.length))}
           </Section>
         )}
-        <Stagger index={5}><CoachNote label="Drona AI's tip" text={ph.readiness_directive} /></Stagger>
+        <Stagger index={5}><CoachNote label={tr("Drona AI's tip")} text={ph.readiness_directive} /></Stagger>
       </>
     );
   };
@@ -650,7 +651,7 @@ export default function GoalPlanPillarScreen() {
       <HeroWash />
       {/* The Goal screen's nav: a thin back chevron and the centred title. */}
       <View style={styles.nav}>
-        <Pressable onPress={back} hitSlop={12} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Back">
+        <Pressable onPress={back} hitSlop={12} style={styles.navBtn} accessibilityRole="button" accessibilityLabel={tr('Back')}>
           <ChevronLeftIcon size={28} strokeWidth={1.75} color={C.foreground} />
         </Pressable>
         <Text style={[styles.navTitle, { color: C.foreground }]} accessibilityRole="header">{TITLE[pillar]}</Text>
@@ -668,7 +669,7 @@ export default function GoalPlanPillarScreen() {
           <View style={{ paddingTop: S.md }}>
             {loadFailed && !program
               ? <LoadFailed onRetry={() => { setLoading(true); load(true); }} />
-              : <Text style={[styles.bodyText, { color: pal.muted }]}>No program yet. Build one from Goal & Plan and this screen fills in.</Text>}
+              : <Text style={[styles.bodyText, { color: pal.muted }]}>{tr('No program yet. Build one from Goal & Plan and this screen fills in.')}</Text>}
           </View>
         ) : (
           <>
@@ -685,17 +686,17 @@ export default function GoalPlanPillarScreen() {
           builds them instead. */}
       {!loading && program && phase && (() => {
         const build = pillar === 'train' && phase.routines.length === 0;
-        const ask = pillar === 'train' ? 'my training' : pillar === 'eat' ? 'my food targets' : 'my recovery plan';
+        const ask = pillar === 'train' ? tr('my training') : pillar === 'eat' ? tr('my food targets') : tr('my recovery plan');
         return (
           <FooterAction
-            label={build ? "Build this phase's workouts" : 'Adjust with Drona AI'}
-            accessibilityLabel={build ? "Build this phase's workouts" : `Adjust ${ask} with Drona AI`}
+            label={build ? tr("Build this phase's workouts") : tr('Adjust with Drona AI')}
+            accessibilityLabel={build ? tr("Build this phase's workouts") : tr('Adjust {ask} with Drona AI', { ask })}
             onPress={() => {
               if (build) { buildSplitFor(phase); return; }
               track('program_pillar_adjust', { pillar, seq: phase.seq });
               setBuildSeed(null);
               setBuildPhaseId(null);
-              setProgramDraft(`I want to change ${ask} in ${phase.name}.`);
+              setProgramDraft(tr('I want to change {ask} in {name}.', { ask, name: phase.name }));
               setCoachOpen(true);
             }}
           />

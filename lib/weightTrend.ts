@@ -17,6 +17,7 @@
  */
 
 import { KG_PER_LB, legacyDayOf, type WeightUnit } from './bodyLog';
+import { tr } from './i18n.ts';
 
 export type { WeightUnit };
 export type GoalDirection = 'lose' | 'gain' | 'hold';
@@ -188,7 +189,7 @@ export function goalDay(gap: number | null, rate: number | null, today: number, 
   return days <= ETA_MAX_DAYS ? today + days : null;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
 const partsOf = (day: number) => {
   const d = new Date(day * 86_400_000); // a day number is that date at UTC midnight
   return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() };

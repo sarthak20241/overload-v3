@@ -21,11 +21,12 @@ import {
   dayIndex, dayNumberLabel, goalDay, goalDirection, inPeriod, msToNextLocalDay, paceTone, periodChange, PERIODS,
   weightTrend, type Period, type WeightUnit,
 } from '@/lib/weightTrend';
+import { dec, tr } from '@/lib/i18n';
 
-const SPOKEN: Record<Period, string> = { '1M': '1 month', '3M': '3 months', '6M': '6 months', '1Y': '1 year', ALL: 'All time' };
-const PERIOD_OPTIONS = PERIODS.map((p) => ({ key: p, label: p === 'ALL' ? 'All' : p, spoken: SPOKEN[p] }));
+const SPOKEN: Record<Period, string> = { '1M': '1 month', '3M': '3 months', '6M': '6 months', '1Y': '1 year', ALL: tr('All time') };
+const PERIOD_OPTIONS = PERIODS.map((p) => ({ key: p, label: p === 'ALL' ? tr('All||period') : p, spoken: SPOKEN[p] }));
 
-const one = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+const one = (v: number) => dec((Math.round(v * 10) / 10).toFixed(1));
 // Sign from the rounded number, so -0.04 reads "0.0", not "−0.0".
 const signed = (v: number) => {
   const r = one(Math.abs(v));
@@ -88,14 +89,14 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
   const eta = goalDay(gap, pace, today, unit);
 
   const line = picked
-    ? `${dayNumberLabel(picked.day)} · weighed ${one(picked.value)} ${unit}`
-    : stale ? `7-day average · last weigh-in ${daysSince} days ago` : '7-day average';
+    ? tr('{day} · weighed {value} {unit}', { day: dayNumberLabel(picked.day), value: one(picked.value), unit })
+    : stale ? tr('7-day average · last weigh-in {daysSince} days ago', { daysSince }) : tr('7-day average');
 
   return (
     <View style={[s.card, { backgroundColor: C.card }]}>
       <View style={s.header}>
         <View style={s.headerLeft}>
-          <Text style={[s.title, { color: C.foreground }]}>Weight</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('Weight')}</Text>
           <UnitSwitch kind="body" surface="analytics_weight" />
         </View>
         <TouchableOpacity
@@ -103,7 +104,7 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
           style={[s.add, { backgroundColor: C.muted }]}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Log weight"
+          accessibilityLabel={tr('Log weight')}
         >
           <Icon name="plus" size={16} color={C.foreground} />
         </TouchableOpacity>
@@ -111,7 +112,7 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
 
       {avg == null ? (
         <View style={s.sample}>
-          <SampleChart pending={!ready} hint="Tap + to weigh in and start your line.">
+          <SampleChart pending={!ready} hint={tr('Tap + to weigh in and start your line.')}>
             <MiniAreaChart data={sampleWeight(null)} width={chartWidth} height={120} color={color} />
           </SampleChart>
         </View>
@@ -124,7 +125,7 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
 
           {points.length < 2 ? (
             <View style={s.sample}>
-              <SampleChart hint="Log another day to see your line.">
+              <SampleChart hint={tr('Log another day to see your line.')}>
                 <MiniAreaChart data={sampleWeight(dir)} width={chartWidth} height={120} color={color} />
               </SampleChart>
             </View>
@@ -134,7 +135,7 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
                 <PeriodPicker options={PERIOD_OPTIONS} selected={period} onSelect={(p) => { setPickedDay(null); setPeriod(p); }} />
               </View>
               {shown.length < 2 ? (
-                <Text style={[s.none, { color: C.textMuted }]}>Not enough weigh-ins here</Text>
+                <Text style={[s.none, { color: C.textMuted }]}>{tr('Not enough weigh-ins here')}</Text>
               ) : (
                 <View style={s.plot}>
                   <WeightTrendChart
@@ -151,29 +152,29 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
                     labelStrong={C.foreground}
                     active={pickedIndex >= 0 ? pickedIndex : null}
                     onActive={(i) => setPickedDay(i == null ? null : shown[i]?.day ?? null)}
-                    valueText={picked ? `${one(picked.avg)} ${unit} average, ${line}` : undefined}
+                    valueText={picked ? tr('{avg} {unit} average, {line}', { avg: one(picked.avg), unit, line }) : undefined}
                   />
                 </View>
               )}
 
               <View style={[s.stats, { borderTopColor: C.borderSubtle }]}>
                 <Stat
-                  label="Pace"
+                  label={tr('Pace')}
                   value={pace == null ? '–' : `${signed(pace)} ${unit}`}
-                  sub={pace != null ? 'a week' : stale ? 'weigh in again' : 'needs a week'}
+                  sub={pace != null ? tr('a week') : stale ? tr('weigh in again') : tr('needs a week')}
                   color={paceColor}
                 />
                 <Stat
-                  label="Change"
+                  label={tr('Change||weight')}
                   value={change == null ? '–' : `${signed(change)} ${unit}`}
                   // The first weigh-in in view, not the period's name: three weeks of data are not "3 months".
-                  sub={change == null ? 'no weigh-ins' : today - shown[0].day > 366 ? 'since the start' : `since ${dayNumberLabel(shown[0].day)}`}
+                  sub={change == null ? tr('no weigh-ins') : today - shown[0].day > 366 ? tr('since the start') : tr('since {day}', { day: dayNumberLabel(shown[0].day) })}
                 />
                 {goal != null && gap != null && (
                   <Stat
-                    label="To goal"
-                    value={dir === 'hold' ? 'There' : `${one(Math.abs(gap))} ${unit}`}
-                    sub={dir !== 'hold' && eta != null ? `about ${dayNumberLabel(eta)}` : `goal ${one(goal)} ${unit}`}
+                    label={tr('To goal')}
+                    value={dir === 'hold' ? tr('There') : `${one(Math.abs(gap))} ${unit}`}
+                    sub={dir !== 'hold' && eta != null ? tr('about {eta}', { eta: dayNumberLabel(eta) }) : tr('goal {goal} {unit}', { goal: one(goal), unit })}
                   />
                 )}
               </View>
@@ -184,7 +185,7 @@ export function WeightTrendCard({ unit, log, ready, goal, chartWidth, onAdd, onH
 
       {points.length > 0 && (
         <TouchableOpacity onPress={onHistory} style={[s.history, { borderTopColor: C.borderSubtle }]} accessibilityRole="button">
-          <Text style={[s.historyText, { color: C.textSecondary }]}>All weigh-ins</Text>
+          <Text style={[s.historyText, { color: C.textSecondary }]}>{tr('All weigh-ins')}</Text>
           <View style={s.historyRight}>
             <Text style={[s.historyText, { color: C.textMuted }]}>{log.length}</Text>
             <Icon name="chevron-right" size={14} color={C.textMuted} />

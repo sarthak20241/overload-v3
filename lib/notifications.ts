@@ -22,6 +22,7 @@
 import { Platform } from 'react-native';
 import { track } from '@/lib/analytics';
 import { reminderSeconds } from '@/lib/paywallPlans';
+import { tr } from './i18n.ts';
 
 const TRIAL_REMINDER_ID = 'overload-trial-day5';
 // Connect has its own billing date, so its own reminder: a Connect trial must
@@ -137,7 +138,7 @@ export async function scheduleOfferNotice(copy: { title: string; body: string },
     if (!perms.granted) return false;
     if (Platform.OS === 'android') {
       await N.setNotificationChannelAsync(OFFER_CHANNEL_ID, {
-        name: 'Price offers',
+        name: tr('Price offers'),
         importance: N.AndroidImportance?.DEFAULT ?? 3,
       });
     }

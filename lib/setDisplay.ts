@@ -8,6 +8,7 @@
 import { MetricType, metricTypeDef, metricTypeOf } from '@/lib/exercises';
 import { formatDuration } from '@/lib/format';
 import { distanceNum, weightText, type Units } from '@/lib/unitPrefs';
+import { tr } from './i18n.ts';
 
 /** Fields any set-shaped object needs to render. Superset of VolumeSet. */
 export interface DisplaySet {
@@ -44,7 +45,7 @@ export function setLabel(metricType: MetricType, s: DisplaySet, units: Units): s
     a === 'reps' ? (s.is_unilateral ? `${s.reps}/${s.reps_right ?? 0}` : `${s.reps}`)
     : a === 'duration' ? formatDuration(s.duration_seconds)
     : a === 'distance' ? `${distanceNum(s.distance_m, units.distance)}${units.distance}`
-    : a === 'resistance' ? `Lv ${s.resistance ?? 0}`
+    : a === 'resistance' ? tr('Lv {resistance}', { resistance: s.resistance ?? 0 })
     : a === 'assist_weight' ? `-${weightText(s.weight_kg, units.lift)}`
     : a === 'added_weight' ? `+${weightText(s.weight_kg, units.lift)}`
     : weightText(s.weight_kg, units.lift),
@@ -99,7 +100,7 @@ export function formatPrimaryValue(metricType: MetricType, value: number, units:
     case 'distance': return `${distanceNum(value, units.distance)}${units.distance}`;
     case 'duration': return formatDuration(value);
     case 'weight': return weightText(value, units.lift);
-    case 'reps': return `${value} reps`;
+    case 'reps': return tr('{value} reps', { value });
   }
 }
 
@@ -111,9 +112,9 @@ export function setBestLabel(metricType: MetricType, sets: DisplaySet[], units: 
 /** Toggle/label for the primary axis on charts and cards. */
 export function primaryMetricLabel(metricType: MetricType): string {
   switch (primaryAxisOf(metricType)) {
-    case 'distance': return 'Farthest';
-    case 'duration': return 'Best Time';
-    case 'weight': return 'Max Weight';
-    case 'reps': return 'Best Reps';
+    case 'distance': return tr('Farthest');
+    case 'duration': return tr('Best Time');
+    case 'weight': return tr('Max Weight');
+    case 'reps': return tr('Best Reps');
   }
 }

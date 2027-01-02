@@ -16,6 +16,7 @@ import { ThinkingOrb } from 'expo-thinking-orbs';
 
 import { FontSize, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 /** One shimmering block standing in for a number or a row. */
 export function Skeleton({ width, height, radius }: { width: number | `${number}%`; height: number; radius?: number }) {
@@ -47,7 +48,7 @@ export function DaySummaryLoading({ orbSize = 116 }: { orbSize?: number }) {
   const { mode } = useTheme();
   const s = makeStyles();
   return (
-    <View style={s.row} accessibilityLabel="Loading this day">
+    <View style={s.row} accessibilityLabel={tr('Loading this day')}>
       <View style={[s.ringSlot, { width: orbSize, height: orbSize }]}>
         {/* 'searching' is the one that reads as "fetching", which is what this
             is: the day is being looked up, not computed. */}
@@ -82,9 +83,9 @@ export function DayLoadFailed({ onRetry }: { onRetry: () => void }) {
   const s = makeStyles();
   return (
     <View style={s.failed}>
-      <Text style={[s.failedTxt, { color: C.textSecondary }]}>Couldn't load this day. Check your connection.</Text>
-      <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button" accessibilityLabel="Retry loading this day">
-        <Text style={[s.retry, { color: C.accentText }]}>Retry</Text>
+      <Text style={[s.failedTxt, { color: C.textSecondary }]}>{tr("Couldn't load this day. Check your connection.")}</Text>
+      <Pressable onPress={onRetry} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Retry loading this day')}>
+        <Text style={[s.retry, { color: C.accentText }]}>{tr('Retry')}</Text>
       </Pressable>
     </View>
   );

@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { tr } from '@/lib/i18n';
 
 export default function ImportScreen() {
   const router = useRouter();
@@ -34,16 +35,16 @@ export default function ImportScreen() {
           <View style={[styles.guestIcon, { backgroundColor: C.glowBg }]}>
             <Icon name="lock" size={22} color={C.mutedFg} />
           </View>
-          <Text style={[styles.guestTitle, { color: C.foreground }]}>Sign in to import</Text>
+          <Text style={[styles.guestTitle, { color: C.foreground }]}>{tr('Sign in to import')}</Text>
           <Text style={[styles.guestBody, { color: C.mutedFg }]}>
-            Importing writes workouts to your account, so you'll need to be signed in first.
+            {tr("Importing writes workouts to your account, so you'll need to be signed in first.")}
           </Text>
           <TouchableOpacity
             onPress={() => router.replace('/(auth)')}
             activeOpacity={0.85}
             style={[styles.primaryBtn, { backgroundColor: C.primary }]}
           >
-            <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>Sign in</Text>
+            <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>{tr('Sign in')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -82,8 +83,8 @@ function Header({ C, onBack }: { C: any; onBack: () => void }) {
         <Icon name="chevron-left" size={18} color={C.foreground} />
       </TouchableOpacity>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.title, { color: C.foreground }]}>Import Data</Text>
-        <Text style={[styles.subtitle, { color: C.mutedFg }]}>Bring your history in from another app</Text>
+        <Text style={[styles.title, { color: C.foreground }]}>{tr('Import Data')}</Text>
+        <Text style={[styles.subtitle, { color: C.mutedFg }]}>{tr('Bring your history in from another app')}</Text>
       </View>
     </View>
   );

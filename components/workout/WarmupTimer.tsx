@@ -25,6 +25,7 @@ import { exerciseClipId, exerciseClipIsDark } from '@/lib/exerciseClips';
 import { haptics } from '@/lib/haptics';
 import { endRestEndCue, startRestEndCue } from '@/lib/restCue';
 import { mirrored, moveFill, nextStep, previousStep, timerSteps, tipAt, type WarmupKind, type WarmupMove } from '@/lib/warmup';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   kind: WarmupKind;
@@ -113,7 +114,7 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
   const size = dark ? room : Math.min(room, width - Spacing.xl * 2);
   const nth = moves.indexOf(step.move);
   const following = moves[nth + 1];
-  const tip = paused ? 'Paused' : tipAt(step, leftMs / 1000);
+  const tip = paused ? tr('Paused') : tipAt(step, leftMs / 1000);
   const go = step.kind === 'go';
 
   return (
@@ -125,10 +126,10 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
         accessibilityViewIsModal
       >
         <View style={s.top}>
-          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close the timer">
+          <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Close the timer')}>
             <Icon name="x" size={24} color={C.foreground} />
           </Pressable>
-          <View style={s.bars} accessible accessibilityLabel={`${nth + 1} of ${moves.length}`}>
+          <View style={s.bars} accessible accessibilityLabel={tr('{nth} of {n}', { nth: nth + 1, n: moves.length })}>
             {moves.map((m, i) => (
               <View key={m.name} style={s.bar}>
                 <View style={[s.fill, { width: `${(i < nth ? 1 : i > nth ? 0 : moveFill(steps, at, leftMs / 1000)) * 100}%` }]} />
@@ -158,13 +159,13 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
           </Animated.Text>
         </View>
         <Text style={[s.name, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.4}>
-          {step.move.name}
+          {tr(step.move.name)}
         </Text>
-        <Text style={[s.small, { color: C.textMuted }]} maxFontSizeMultiplier={1.6}>{step.side ?? step.move.dose}</Text>
+        <Text style={[s.small, { color: C.textMuted }]} maxFontSizeMultiplier={1.6}>{tr(step.side ?? step.move.dose)}</Text>
         <Text
           style={[s.count, { color: go ? C.foreground : C.textMuted }]}
           maxFontSizeMultiplier={1.1}
-          accessibilityLabel={`${left} seconds`}
+          accessibilityLabel={tr('{left} seconds', { left })}
         >
           {go ? clock(left) : left}
         </Text>
@@ -173,7 +174,7 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
             onPress={() => { haptics.tap(); goTo(previousStep(steps, at)); }}
             style={s.side}
             accessibilityRole="button"
-            accessibilityLabel="Start this one again, or go back"
+            accessibilityLabel={tr('Start this one again, or go back')}
           >
             <Icon name="skip-back" size={24} color={C.foreground} />
           </TouchableOpacity>
@@ -181,16 +182,16 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
             onPress={() => { haptics.selection(); setPaused((p) => !p); }}
             style={[s.pause, { backgroundColor: C.accent }]}
             accessibilityRole="button"
-            accessibilityLabel={paused ? 'Go on' : 'Pause'}
+            accessibilityLabel={paused ? tr('Go on') : tr('Pause')}
           >
             <Icon name={paused ? 'play' : 'pause'} size={28} color={C.accentFg} filled />
           </TouchableOpacity>
-          <TouchableOpacity onPress={next} style={s.side} accessibilityRole="button" accessibilityLabel={following ? 'Next' : 'Finish'}>
+          <TouchableOpacity onPress={next} style={s.side} accessibilityRole="button" accessibilityLabel={following ? tr('Next') : tr('Finish')}>
             <Icon name="skip-forward" size={24} color={C.foreground} />
           </TouchableOpacity>
         </View>
         <Text style={[s.small, s.following, { color: C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
-          {following ? `Next: ${following.name}` : kind === 'yoga' ? 'Last pose' : 'Last move'}
+          {following ? tr('Next: {name}', { name: following.name }) : kind === 'yoga' ? tr('Last pose') : tr('Last move')}
         </Text>
       </Animated.View>
     </Portal>

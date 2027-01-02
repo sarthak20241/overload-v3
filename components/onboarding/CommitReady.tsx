@@ -9,6 +9,7 @@ import { FistBump } from '@/components/ui/FistBump';
 import Animated, { Easing, FadeInDown, SlideInRight } from 'react-native-reanimated';
 import { Colors, FontFamily, FontSize, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 export function CommitReady({ title }: { title: string }) {
   const { C } = useTheme();
@@ -20,7 +21,7 @@ export function CommitReady({ title }: { title: string }) {
         <View style={[r.check, { backgroundColor: C.primary }]}>
           <Icon name="check" size={11} color={C.primaryFg} />
         </View>
-        <Text style={[r.doneText, { color: C.foreground }]}>All done!</Text>
+        <Text style={[r.doneText, { color: C.foreground }]}>{tr('All done!')}</Text>
       </Animated.View>
       <Animated.Text entering={FadeInDown.delay(330).duration(350)} style={[r.title, { color: C.foreground }]}>
         {title}

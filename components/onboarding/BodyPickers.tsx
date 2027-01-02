@@ -15,6 +15,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { revealSurface } from '@/components/program/ProgramRoad';
 import { haptics } from '@/lib/haptics';
 import { joinWeight, splitWeight, tenthsMax } from '@/lib/weightWheel';
+import { tr } from '@/lib/i18n';
 
 // ─── Picked row band ────────────────────────────────────────────────────────
 
@@ -191,7 +192,7 @@ export function WeightWheel({
         value={whole}
         onChange={setWhole}
         tapToScroll={tapToScroll}
-        accessibilityLabel={`${accessibilityLabel}, whole number`}
+        accessibilityLabel={tr('{accessibilityLabel}, whole number', { accessibilityLabel })}
       />
       <Text style={[w.dot, { color: C.textMuted }]}>.</Text>
       <NumberWheel
@@ -203,7 +204,7 @@ export function WeightWheel({
         value={tenth}
         onChange={setTenth}
         tapToScroll={tapToScroll}
-        accessibilityLabel={`${accessibilityLabel}, decimal`}
+        accessibilityLabel={tr('{accessibilityLabel}, decimal', { accessibilityLabel })}
       />
     </View>
   );

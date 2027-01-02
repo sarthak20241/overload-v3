@@ -59,6 +59,7 @@ import {
   type PlanKey,
 } from '@/lib/revenuecat';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 interface FoundingStatus {
   tier: string;
@@ -83,18 +84,18 @@ interface PaywallProps {
 type ProPlanKey = 'monthly' | 'annual' | 'founding_lifetime';
 const PLAN_COPY: Record<ProPlanKey, { title: string; subtitle: string; badge?: string }> = {
   monthly: {
-    title: 'Monthly',
-    subtitle: 'Cancel anytime',
+    title: tr('Monthly'),
+    subtitle: tr('Cancel anytime'),
   },
   annual: {
-    title: 'Annual',
-    subtitle: 'Save vs. monthly · billed yearly',
-    badge: 'Best value',
+    title: tr('Annual'),
+    subtitle: tr('Save vs. monthly · billed yearly'),
+    badge: tr('Best value'),
   },
   founding_lifetime: {
-    title: 'Founding Lifetime',
-    subtitle: 'One-time payment · Drona AI forever',
-    badge: 'Limited',
+    title: tr('Founding Lifetime'),
+    subtitle: tr('One-time payment · Drona AI forever'),
+    badge: tr('Limited'),
   },
 };
 
@@ -183,7 +184,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
     async (plan: PlanKey) => {
       const pkg = packages[plan];
       if (!pkg) {
-        toast.error('Plan unavailable. Try again.');
+        toast.error(tr('Plan unavailable. Try again.'));
         return;
       }
       if (purchasingPlan || pendingOrder) return; // guard double-tap and a pending order
@@ -208,12 +209,12 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           paywallResolved.current = true;
           track('purchase_completed', { plan, source: 'coach_sheet' });
           setUserProps({ tier: plan });
-          toast.success("You're in. Welcome to Drona AI.");
+          toast.success(tr("You're in. Welcome to Drona AI."));
           await onPurchased();
           onClose();
         } else {
           toast.info(
-            "Purchase received. We're finalizing. Pull to refresh or relaunch in a minute.",
+            tr("Purchase received. We're finalizing. Pull to refresh or relaunch in a minute."),
             { durationMs: 8000 },
           );
         }
@@ -244,7 +245,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
             // drop the cached access state here or the app keeps saying Free.
             invalidateCoachAccess();
             if (!mounted.current) return;
-            toast.success("You're in. Welcome to Drona AI.");
+            toast.success(tr("You're in. Welcome to Drona AI."));
             // This runs inside the catch, so a throw here would escape as an
             // unhandled rejection; the buyer is paid either way.
             try {
@@ -279,7 +280,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
             error_message: err.message,
           });
           console.warn('[paywall] purchase failed:', err, e);
-          toast.error("That didn't go through. Try again. If you were charged, tap Restore.", { durationMs: 8000 });
+          toast.error(tr("That didn't go through. Try again. If you were charged, tap Restore."), { durationMs: 8000 });
         }
       } finally {
         setPurchasingPlan(null);
@@ -295,7 +296,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
     try {
       const info = await restorePurchases();
       if (!info) {
-        toast.info('Purchases unavailable in this build.');
+        toast.info(tr('Purchases unavailable in this build.'));
         return;
       }
       const hasActive = Object.values(info.entitlements?.active ?? {}).some(
@@ -310,14 +311,14 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           paywallResolved.current = true;
           setUserProps({ tier: 'restored', has_active_entitlement: true });
           track('purchase_restored', { source: 'coach_sheet' });
-          toast.success('Restored. Welcome back.');
+          toast.success(tr('Restored. Welcome back.'));
           await onPurchased();
           onClose();
         } else {
-          toast.info("Restored. We're finalizing. Try again in a minute.");
+          toast.info(tr("Restored. We're finalizing. Try again in a minute."));
         }
       } else {
-        toast.info(`No previous purchases on this ${STORE_ACCOUNT}.`);
+        toast.info(tr('No previous purchases on this {STORE_ACCOUNT}.', { STORE_ACCOUNT }));
       }
     } catch (e) {
       const err = describePurchaseError(e);
@@ -330,7 +331,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         error_message: err.message,
       });
       console.warn('[paywall] restore failed:', err, e);
-      toast.error('Restore failed. Try again later.');
+      toast.error(tr('Restore failed. Try again later.'));
     } finally {
       setRestoring(false);
     }
@@ -347,21 +348,21 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         <TouchableOpacity
           onPress={onClose}
           style={[s.closeCircle, { backgroundColor: C.muted }]}
-          accessibilityLabel="Close paywall"
+          accessibilityLabel={tr('Close paywall')}
         >
           <Icon name="x" size={16} color={C.foreground} />
         </TouchableOpacity>
-        <Text style={[s.title, { color: C.foreground }]}>Choose your plan</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Choose your plan')}</Text>
         <TouchableOpacity
           onPress={handleRestore}
           disabled={restoring}
           style={s.restoreBtn}
-          accessibilityLabel="Restore purchases"
+          accessibilityLabel={tr('Restore purchases')}
         >
           {restoring ? (
             <OrbLoader size="small" color={C.foreground} />
           ) : (
-            <Text style={[s.restoreText, { color: C.mutedFg }]}>Restore</Text>
+            <Text style={[s.restoreText, { color: C.mutedFg }]}>{tr('Restore')}</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -372,8 +373,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
         showsVerticalScrollIndicator={false}
       >
         <Text style={[s.tagline, { color: C.mutedFg }]}>
-          Train with Drona AI — direct, demanding, built for serious lifters.
-          One subscription unlocks chat, plan generation, and workout templates.
+          {tr('Train with Drona AI — direct, demanding, built for serious lifters. One subscription unlocks chat, plan generation, and workout templates.')}
         </Text>
 
         {loading ? (
@@ -396,7 +396,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
               const highlight = plan === 'annual';
               const priceLabel = pkg?.product?.priceString ?? '—';
               const sub = isLifetime && foundingLeft !== null
-                ? `${foundingLeft} of ${founding!.cap} spots left`
+                ? tr('{foundingLeft} of {cap} spots left', { foundingLeft, cap: founding!.cap })
                 : copy.subtitle;
 
               return (
@@ -436,10 +436,10 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
                   <Text style={[s.planPrice, { color: C.foreground }]}>
                     {priceLabel}
                     {plan === 'monthly' && pkg && (
-                      <Text style={[s.planPriceUnit, { color: C.mutedFg }]}> / month</Text>
+                      <Text style={[s.planPriceUnit, { color: C.mutedFg }]}>{tr(' / month')}</Text>
                     )}
                     {plan === 'annual' && pkg && (
-                      <Text style={[s.planPriceUnit, { color: C.mutedFg }]}> / year</Text>
+                      <Text style={[s.planPriceUnit, { color: C.mutedFg }]}>{tr(' / year')}</Text>
                     )}
                   </Text>
                   <Text style={[s.planSub, { color: C.mutedFg }]}>{sub}</Text>
@@ -456,8 +456,7 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
               <View style={[s.expoGoNote, { backgroundColor: C.muted }]}>
                 <Icon name="info" size={14} color={C.mutedFg} />
                 <Text style={[s.expoGoText, { color: C.mutedFg }]}>
-                  In-app purchases need the {STORE_NAME} version of Overload.
-                  The buttons above will explain this when tapped.
+                  {tr('In-app purchases need the {STORE_NAME} version of Overload. The buttons above will explain this when tapped.', { STORE_NAME })}
                 </Text>
               </View>
             )}
@@ -468,26 +467,26 @@ export function Paywall({ supabase, onClose, onPurchased }: PaywallProps) {
           <View style={s.verifyingBanner}>
             <OrbLoader color={C.foreground} />
             <Text style={[s.verifyingText, { color: C.foreground }]}>
-              Verifying your purchase…
+              {tr('Verifying your purchase…')}
             </Text>
           </View>
         )}
 
         <View style={s.legal}>
           <Text style={[s.legalText, { color: C.mutedFg }]}>
-            Subscriptions auto-renew until cancelled. {STORE_MANAGE_HINT}{' '}
+            {tr('Subscriptions auto-renew until cancelled.')}{' '}{STORE_MANAGE_HINT}{' '}
             <Text
               style={[s.legalLink, { color: C.foreground }]}
               onPress={() => Linking.openURL('https://tryoverload.app/terms.html')}
             >
-              Terms
+              {tr('Terms')}
             </Text>
             {' · '}
             <Text
               style={[s.legalLink, { color: C.foreground }]}
               onPress={() => Linking.openURL('https://tryoverload.app/privacy.html')}
             >
-              Privacy
+              {tr('Privacy')}
             </Text>
           </Text>
         </View>

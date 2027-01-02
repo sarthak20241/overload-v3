@@ -172,6 +172,10 @@ deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
 deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together
 deno test --allow-all supabase/functions/ai-coach/userUnits.test.ts # the units Drona is told (user_context.units): nothing for a metric person, only the units that differ for the rest
+node scripts/i18n/check.mjs # languages: every tr('...') sentence has its German one, with the same {values}; --json = every sentence and where it is used
+node scripts/i18n/wrap.cjs # lists English text on screens that is not in tr() yet (changes nothing)
+deno test --allow-all lib/i18n.test.ts # tr(): English unchanged, German from lib/i18n/de.ts, a word with two meanings ("Back||muscle"), which language a phone gets
+deno test --allow-all supabase/functions/ai-coach/userLanguage.test.ts # Drona answers in the app's language (`language` in the request): one block after the cached ones, nothing for English
 deno test --allow-all lib/fitNumber.test.ts # a typed weight in the set row ("132.3") shrinks to fit between - and +, also with big text
 deno test --allow-all lib/otaProps.test.ts # every PostHog event names the running OTA (ota_update_id, channel, runtime, created at, embedded); dev builds send only ota_enabled=false
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
@@ -579,6 +583,19 @@ Every stored number is metric (kg, cm, m, g). What a person reads and types foll
 - Where a person types a number, put `<UnitSwitch kind surface />` (`components/ui/UnitSwitch.tsx`) beside it. A tap changes the whole app.
 - `parseLift(text, unit, known)`: pass the weights the box was filled from. 60 kg reads 132.3 lbs, and saved untouched it must stay 60 kg.
 - Sentences from the server (cards, plan lines) are written in kg. Show them through `textInUnits`. Drona's live chat needs no change: the server tells Drona the person's units (`supabase/functions/ai-coach/userUnits.ts`, from `user_profiles.unit_prefs`).
+
+### Languages
+
+English and German (`lib/i18n.ts`, words in `lib/i18n/de.ts`). German is not for everyone yet: `LIVE` in `lib/i18nStart.ts` has only `en`. A development build follows the phone's language, or `EXPO_PUBLIC_LANG=de npx expo start`.
+
+- The language is set once, when the app starts (`lib/i18nStart.ts`, the first import in `index.js`). A new phone language shows after a restart.
+- Every text a person reads goes in `tr('English sentence')`. The English sentence is the key. Then add the German one to `lib/i18n/de.ts` and run `node scripts/i18n/check.mjs`.
+- Write whole sentences with values: `tr('{n} sets left', { n })`, never `` `${n} ${tr('sets left')}` ``. German puts words in another order. One and many are two sentences.
+- A word that is saved, compared or sent to Drona (a muscle, a goal, a list label) stays English. Translate it where it is shown: `tr(value)`, `trMuscle(name)`. Add such words to `SHOWN` in `de.ts`.
+- One English word, two meanings: `tr('Back||side')`. English shows only the part before `||`.
+- `lc(label)` instead of `.toLowerCase()` (German nouns keep their capital), `dec(text)` for a shown decimal, `locale()` in `toLocaleString`. Never `dec` in a box a person types in; a typed comma is a point.
+- German is about a third longer than English: check a new screen in German at 360 px.
+- Still English: exercise names and steps, food names, push messages, the cards the server writes, the Swift and Kotlin widgets, the iOS permission texts, the welcome film.
 
 ### XP/Leveling
 

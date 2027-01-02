@@ -28,6 +28,7 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { PulsingStatus } from '@/components/coach/OrbStage';
 import { formatServing } from '@/lib/foods';
 import type { StreamedItem } from '@/lib/dietData';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -68,9 +69,9 @@ export function MealWaitSheet({ open, words, statusLabel, rows, auto, autoLoggin
   const lookingUp = !!auto && !!named?.some((r) => r.est_kcal == null);
   const line = statusLabel
     ? `${statusLabel}.`
-    : lookingUp && !autoLogging ? 'Checking the label.'
-    : autoLogging ? 'Adding it to your diary.'
-    : named ? 'Putting numbers on it.' : 'Working out the macros.';
+    : lookingUp && !autoLogging ? tr('Checking the label.')
+    : autoLogging ? tr('Adding it to your diary.')
+    : named ? tr('Putting numbers on it.') : tr('Working out the macros.');
   // Looking things up (the log, saved meals) is the orb's searching shape;
   // working the food out is its working shape. Same rule as the inline card.
   const orbState = lookingUp || (statusLabel && /^(Checking|Looking)/.test(statusLabel)) ? 'searching' : 'working';
@@ -98,21 +99,21 @@ export function MealWaitSheet({ open, words, statusLabel, rows, auto, autoLoggin
         >
           {/* Who is talking */}
           <View style={s.head}>
-            <Text style={[s.kicker, { color: C.textMuted }]}>{autoLogging ? 'DRONA IS LOGGING' : 'DRONA IS READING'}</Text>
+            <Text style={[s.kicker, { color: C.textMuted }]}>{autoLogging ? tr('DRONA IS LOGGING') : tr('DRONA IS READING')}</Text>
             <Pressable
               onPress={onClose}
               hitSlop={12}
               style={s.close}
               accessibilityRole="button"
-              accessibilityLabel="Close"
-              accessibilityHint="Drona AI keeps working and tells you when it is ready"
+              accessibilityLabel={tr('Close')}
+              accessibilityHint={tr('Drona AI keeps working and tells you when it is ready')}
             >
               <Icon name="x" size={16} color={C.textMuted} />
             </Pressable>
           </View>
 
           <View style={s.orb} pointerEvents="none">
-            <OrbLoader size={ORB} color={C.accentText} state={orbState} accessibilityLabel="Drona AI is working" />
+            <OrbLoader size={ORB} color={C.accentText} state={orbState} accessibilityLabel={tr('Drona AI is working')} />
           </View>
 
           {/* What, and the words it is about */}
@@ -135,7 +136,7 @@ export function MealWaitSheet({ open, words, statusLabel, rows, auto, autoLoggin
                     <Text style={[s.rowServing, { color: C.textMuted }]}>{'  '}{formatServing(r.quantity, r.unit, foodUnit)}</Text>
                   </Text>
                   <Text style={[s.rowKcal, { color: C.textMuted }]}>
-                    {r.est_kcal != null ? `~${Math.round(r.est_kcal)} kcal` : auto ? 'Checking label' : '··· kcal'}
+                    {r.est_kcal != null ? tr('~{round} kcal', { round: Math.round(r.est_kcal) }) : auto ? tr('Checking label') : tr('··· kcal')}
                   </Text>
                 </Animated.View>
               ))}
@@ -143,18 +144,18 @@ export function MealWaitSheet({ open, words, statusLabel, rows, auto, autoLoggin
           )}
 
           <Text style={[s.hint, { color: C.textMuted }]}>
-            {autoLogging ? 'Close this any time. It still goes in.' : 'Close this any time. I will tell you when it is ready.'}
+            {autoLogging ? tr('Close this any time. It still goes in.') : tr('Close this any time. I will tell you when it is ready.')}
           </Text>
 
           {/* The quiet answers, the card's "Later" */}
           <View style={s.quietRow}>
             {!autoLogging && (
-              <Pressable onPress={onCancel} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel this meal">
-                <Text style={[s.quietText, { color: C.mutedFg }]}>Cancel</Text>
+              <Pressable onPress={onCancel} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Cancel this meal')}>
+                <Text style={[s.quietText, { color: C.mutedFg }]}>{tr('Cancel')}</Text>
               </Pressable>
             )}
-            <Pressable onPress={onClose} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close. Drona AI keeps working.">
-              <Text style={[s.quietText, { color: C.foreground }]}>Close</Text>
+            <Pressable onPress={onClose} style={s.quiet} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Close. Drona AI keeps working.')}>
+              <Text style={[s.quietText, { color: C.foreground }]}>{tr('Close')}</Text>
             </Pressable>
           </View>
         </Animated.View>

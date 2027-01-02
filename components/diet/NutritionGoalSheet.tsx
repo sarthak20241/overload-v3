@@ -39,13 +39,14 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { fuelDayText, type FuelDay } from '@/lib/fuelDays';
 import { goalDayFor } from '@/lib/logDay';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { locale, tr } from '@/lib/i18n';
 
 interface Field { key: keyof NutritionTargets; label: string; unit: string; color: (c: any) => string; min: number; max: number }
 const FIELDS: Field[] = [
-  { key: 'kcal', label: 'Calories', unit: 'kcal', color: (c) => c.macro.calories, min: 800, max: 8000 },
-  { key: 'protein', label: 'Protein', unit: 'g', color: (c) => c.macro.protein, min: 0, max: 500 },
-  { key: 'carb', label: 'Carbs', unit: 'g', color: (c) => c.macro.carbs, min: 0, max: 1000 },
-  { key: 'fat', label: 'Fat', unit: 'g', color: (c) => c.macro.fat, min: 0, max: 400 },
+  { key: 'kcal', label: tr('Calories'), unit: 'kcal', color: (c) => c.macro.calories, min: 800, max: 8000 },
+  { key: 'protein', label: tr('Protein'), unit: 'g', color: (c) => c.macro.protein, min: 0, max: 500 },
+  { key: 'carb', label: tr('Carbs'), unit: 'g', color: (c) => c.macro.carbs, min: 0, max: 1000 },
+  { key: 'fat', label: tr('Fat'), unit: 'g', color: (c) => c.macro.fat, min: 0, max: 400 },
 ];
 
 export type GoalScope = 'day' | 'lasting';
@@ -113,11 +114,11 @@ export function NutritionGoalSheet({
   const future = dayISO !== todayISO;
   const past = viewISO < todayISO;
   const dayShort = future && day
-    ? day.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })
-    : 'Today';
+    ? day.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' })
+    : tr('Today');
   const dayLong = future && day
-    ? day.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
-    : 'today';
+    ? day.toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' })
+    : tr('today');
   // The program phase running today, if any: "Rest of this phase" writes it too.
   // `before` keeps the phase's own values, nulls included, so an undo restores
   // exactly what was there.
@@ -269,8 +270,8 @@ export function NutritionGoalSheet({
   const drift = Number.isFinite(goalKcal) ? sumKcal - goalKcal : 0;
   const onGoal = Math.abs(drift) <= 5;
   const driftNote = onGoal
-    ? 'That matches your goal.'
-    : `That is ${Math.abs(drift)} ${drift > 0 ? 'over' : 'under'} your goal.`;
+    ? tr('That matches your goal.')
+    : (drift > 0 ? tr('That is {abs} over your goal.', { abs: Math.abs(drift) }) : tr('That is {abs} under your goal.', { abs: Math.abs(drift) }));
 
   if (!mounted) return <Portal>{null}</Portal>;
 
@@ -381,19 +382,19 @@ export function NutritionGoalSheet({
     onSaved(next, scope, dayISO, clearedDays);
   };
 
-  const lastingLabel = phase ? 'Rest of this phase' : 'From today on';
+  const lastingLabel = phase ? tr('Rest of this phase') : tr('From today on');
   const scopeNote = scope === 'day'
     ? (future
-        ? (phase ? `Just for ${dayLong}. The other days stay on your plan.` : `Just for ${dayLong}. The other days keep your usual goal.`)
-        : (phase ? 'Just for today. Tomorrow you are back on your plan.' : 'Just for today. Tomorrow goes back to your usual goal.'))
-    : (phase ? `Every day until ${phase.name} ends. Your plan changes to match.` : 'Every day from today on.');
+        ? (phase ? tr('Just for {dayLong}. The other days stay on your plan.', { dayLong }) : tr('Just for {dayLong}. The other days keep your usual goal.', { dayLong }))
+        : (phase ? tr('Just for today. Tomorrow you are back on your plan.') : tr('Just for today. Tomorrow goes back to your usual goal.')))
+    : (phase ? tr('Every day until {name} ends. Your plan changes to match.', { name: phase.name }) : tr('Every day from today on.'));
   // Every day still holding its own goal, so the message never names fewer.
-  const stuckDays = (stuck?.failed ?? []).map((d) => (d === todayISO ? 'today' : dayLong)).join(' and ');
-  const stuckHas = (stuck?.failed.length ?? 0) > 1 ? 'still have their own goals' : 'still has its own goal';
+  const stuckDays = (stuck?.failed ?? []).map((d) => (d === todayISO ? tr('today') : dayLong)).join(tr(' and '));
+  const stuckHas = (stuck?.failed.length ?? 0) > 1 ? tr('still have their own goals') : tr('still has its own goal');
   const saveLabel = busy
-    ? 'Saving...'
-    : stuck ? 'Try again'
-    : firstGoal ? 'Save goal' : scope === 'day' ? `Save for ${future ? dayShort : 'today'}` : phase ? 'Save for this phase' : 'Save goal';
+    ? tr('Saving...')
+    : stuck ? tr('Try again')
+    : firstGoal ? tr('Save goal') : scope === 'day' ? tr('Save for {x}', { x: future ? dayShort : tr('today') }) : phase ? tr('Save for this phase') : tr('Save goal');
 
   return (
     <Portal>
@@ -422,12 +423,12 @@ export function NutritionGoalSheet({
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: C.foreground }]}>Daily goal</Text>
+              <Text style={[s.title, { color: C.foreground }]}>{tr('Daily goal')}</Text>
               <Text style={[s.subtitle, { color: C.mutedFg }]}>
-                {past ? 'This sets today\'s goal. Past days keep the goal they had.' : 'Past days keep the goal they had.'}
+                {past ? tr("This sets today's goal. Past days keep the goal they had.") : tr('Past days keep the goal they had.')}
               </Text>
             </View>
-            <TouchableOpacity onPress={close} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
+            <TouchableOpacity onPress={close} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel={tr('Close')}>
               <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
@@ -448,7 +449,7 @@ export function NutritionGoalSheet({
                   returnKeyType="done"
                   selectTextOnFocus
                   maxLength={5}
-                  accessibilityLabel={`${f.label} target`}
+                  accessibilityLabel={tr('{label} target', { label: f.label })}
                 />
                 <Text style={[s.unit, { color: C.textMuted }]}>{f.unit}</Text>
               </View>
@@ -456,7 +457,7 @@ export function NutritionGoalSheet({
 
             <View style={[s.summary, { borderColor: C.borderSubtle }]}>
               <Text style={[s.summaryTxt, { color: onGoal ? C.mutedFg : C.macro.calories }]}>
-                {`Macros add up to ${sumKcal} kcal. ${driftNote}`}
+                {tr('Macros add up to {sumKcal} kcal. {driftNote}', { sumKcal, driftNote })}
               </Text>
             </View>
 
@@ -467,15 +468,15 @@ export function NutritionGoalSheet({
                 onPress={onOpenFuelDays}
                 style={[s.fuelRow, { borderColor: C.borderSubtle }]}
                 accessibilityRole="button"
-                accessibilityLabel="Fuel days"
+                accessibilityLabel={tr('Fuel days')}
               >
                 <Icon name="zap" size={13} color={C.accentText} />
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.fuelTitle, { color: C.foreground }]}>Fuel days</Text>
+                  <Text style={[s.fuelTitle, { color: C.foreground }]}>{tr('Fuel days')}</Text>
                   <Text style={[s.fuelSub, { color: C.mutedFg }]} numberOfLines={1}>
                     {fuelDays && fuelDays.length > 0
                       ? fuelDays.map(fuelDayText).join(', ')
-                      : 'More food on long-run or leg days'}
+                      : tr('More food on long-run or leg days')}
                   </Text>
                 </View>
                 <Icon name="chevron-right" size={15} color={C.textMuted} />
@@ -499,7 +500,7 @@ export function NutritionGoalSheet({
                       accessibilityState={{ selected: on }}
                     >
                       <Text style={[s.scopeTxt, { color: on ? C.foreground : C.mutedFg }]}>
-                        {k === 'day' ? `${dayShort} only` : lastingLabel}
+                        {k === 'day' ? tr('{dayShort} only', { dayShort }) : lastingLabel}
                       </Text>
                     </Pressable>
                   );
@@ -516,9 +517,9 @@ export function NutritionGoalSheet({
                   }}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel="Change my whole plan with Drona AI"
+                  accessibilityLabel={tr('Change my whole plan with Drona AI')}
                 >
-                  <Text style={[s.dronaLink, { color: C.accentText }]}>Change my whole plan with Drona AI ›</Text>
+                  <Text style={[s.dronaLink, { color: C.accentText }]}>{tr('Change my whole plan with Drona AI ›')}</Text>
                 </Pressable>
               )}
             </View>
@@ -526,13 +527,13 @@ export function NutritionGoalSheet({
 
           {stuck && (
             <Text style={[s.scopeNote, { color: C.dangerText, marginTop: Spacing.sm }]}>
-              {`Your new goal is saved, but ${stuckDays} ${stuckHas}. Check your connection and try again.`}
+              {tr('Your new goal is saved, but {stuckDays} {stuckHas}. Check your connection and try again.', { stuckDays, stuckHas })}
             </Text>
           )}
 
           {failed && (
             <Text style={[s.scopeNote, { color: C.dangerText, marginTop: Spacing.sm }]}>
-              That did not save. Check your connection and try again.
+              {tr('That did not save. Check your connection and try again.')}
             </Text>
           )}
 

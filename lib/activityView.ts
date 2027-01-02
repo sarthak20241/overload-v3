@@ -13,6 +13,7 @@
  */
 import { METERS_PER_MILE, type DistanceUnit } from './unitPrefs.ts';
 import { HUB_SOURCES, isHubImport } from '../supabase/functions/_shared/todayPick.ts';
+import { dec, lc, tr } from './i18n.ts';
 /**
  * The same split as a filter for a read of `workouts` that counts sessions
  * against the weekly goal: pass it to `.or()`. A walk the watch sent is not one
@@ -133,7 +134,7 @@ export function formatPace(kind: ActivityKind, stats: ActivityStats, unit: Dista
   if (kind === 'ride') {
     const kmh = (distanceM / 1000) / (seconds / 3600);
     if (!Number.isFinite(kmh) || kmh < 5) return null;
-    return unit === 'mi' ? `${((kmh * 1000) / METERS_PER_MILE).toFixed(1)} mph` : `${kmh.toFixed(1)} km/h`;
+    return unit === 'mi' ? tr('{kmh} mph', { kmh: dec(((kmh * 1000) / METERS_PER_MILE).toFixed(1)) }) : tr('{kmh} km/h', { kmh: dec(kmh.toFixed(1)) });
   }
   if (kind === 'swim' || kind === 'row') return null;
   const secPerKm = seconds / (distanceM / 1000);
@@ -221,7 +222,7 @@ export function stepsAverage(days: readonly StepsDay[]): { steps: number; days: 
  * always the latest ones, so no day is named.
  */
 export function averageLabel(days: number): string {
-  return `${days}-day average`;
+  return tr('{days}-day average', { days });
 }
 
 /** Steps a day the no-goal bar runs to with no earlier reading. */
@@ -233,7 +234,7 @@ const shortCount = (n: number): string => {
   const v = Math.max(0, Math.round(n));
   if (v < 1000) return String(v);
   const k = Math.round(v / 100) / 10;
-  return `${Number.isInteger(k) ? k.toFixed(0) : k.toFixed(1)}k`;
+  return `${Number.isInteger(k) ? k.toFixed(0) : dec(k.toFixed(1))}k`;
 };
 
 /**
@@ -249,10 +250,10 @@ export function noGoalStepsBar(week: readonly StepsDay[], today: number): {
   const left = Math.max(0, target - done);
   const met = done >= target;
   const byAverage = avg != null && avg.steps >= MIN_STEPS_MARK;
-  const name = byAverage ? `your ${averageLabel(avg!.days)}` : shortCount(target);
+  const name = byAverage ? tr('your {days}', { days: averageLabel(avg!.days) }) : shortCount(target);
   const line = met
-    ? (byAverage ? `Above ${name}` : `Past ${name} today`)
-    : `${shortCount(left)} to ${name}`;
+    ? (byAverage ? tr('Above {name}', { name }) : tr('Past {name} today', { name }))
+    : tr('{left} to {name}', { left: shortCount(left), name });
   return { done, target, left, met, fraction: Math.min(1, done / target), value: `${shortCount(done)} / ${shortCount(target)}`, line };
 }
 
@@ -344,7 +345,7 @@ function shortDistance(m: number, unit: DistanceUnit): string {
   if (unit === 'km' && Math.round(m) < 1000) return `${Math.round(m)} m`;
   const d = Math.round((m / (unit === 'mi' ? METERS_PER_MILE : 1000)) * 10) / 10;
   const n = d >= 100 ? String(Math.round(d)) : d.toFixed(1).replace(/\.0$/, '');
-  return `${n} ${unit}`;
+  return `${dec(n)} ${unit}`;
 }
 
 const KIND_WORD: Record<Exclude<ActivityKind, 'other'>, [string, string]> = {
@@ -359,8 +360,9 @@ const KIND_WORD: Record<Exclude<ActivityKind, 'other'>, [string, string]> = {
 /** "Elliptical" -> "elliptical", "Jump rope" -> "jump rope"; "HIIT" stays. */
 function otherWord(w: any): string {
   const name = typeof w?.name === 'string' ? w.name.trim() : '';
-  if (!name) return 'activity';
-  return /[A-Z]/.test(name.slice(1)) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+  if (!name) return tr('activity');
+  const said = tr(name);
+  return /[A-Z]/.test(name.slice(1)) ? said : lc(said.charAt(0)) + said.slice(1);
 }
 
 /** Walks (and named cardio like an elliptical) read best in time, the rest in distance (the time when there is none). */
@@ -395,7 +397,7 @@ export function activityToday(
         : (stats.distanceM ?? 0) < SHORT_WALK_M;
       if (short) continue;
     }
-    const word = kind === 'other' ? otherWord(w) : KIND_WORD[kind][0];
+    const word = kind === 'other' ? otherWord(w) : tr(`${KIND_WORD[kind][0]}||sport`);
     const key = `${kind}:${word.toLowerCase()}`;
     const part = parts.get(key) ?? { kind, word, count: 0, seconds: 0, distanceM: 0, text: '' };
     part.count += 1;
@@ -414,9 +416,9 @@ export function activityToday(
     if (p.kind === 'other') {
       p.text = `${amount ? `${amount} ` : ''}${p.word}${many ? ` (${p.count})` : ''}`;
     } else {
-      const plural = KIND_WORD[p.kind][1];
+      const plural = tr(KIND_WORD[p.kind][1]);
       p.text = amount
-        ? (many ? `${amount} in ${p.count} ${plural}` : `${amount} ${p.word}`)
+        ? (many ? tr('{amount} in {n} {plural}', { amount, n: p.count, plural }) : `${amount} ${p.word}`)
         : (many ? `${p.count} ${plural}` : p.word);
     }
   }

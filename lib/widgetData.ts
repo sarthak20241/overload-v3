@@ -8,6 +8,7 @@ import { hologramBody, hologramGlow, type HologramBody, type HologramGlow } from
 import { splitTodayTitle } from '@/lib/todayTitle';
 import type { PatternMeal } from '@/lib/foodPatterns';
 import { muscleSetCounts, type SummarySet } from '@/lib/workoutSummary';
+import { tr } from './i18n.ts';
 
 export interface WidgetMacros { kcal: number; protein: number; carb: number; fat: number }
 
@@ -104,25 +105,23 @@ interface WorkoutLike {
   workout_sets?: unknown[] | null;
 }
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
 function plannedSession(day: string, routine: RoutineLike): WidgetSession {
   const rows = (routine.routine_exercises ?? []).filter((r) => r != null);
   const sets = rows.reduce((n, r) => n + (r.sets ?? 0), 0);
-  const { lead, main } = splitTodayTitle(routine.name?.trim() || "Today's session");
+  const { lead, main } = splitTodayTitle(routine.name?.trim() || tr("Today's session"));
   return {
     day, kind: 'planned', title: main, lead: lead ?? '',
-    line: rows.length ? [plural(rows.length, 'exercise'), sets > 0 ? plural(sets, 'set') : ''].filter(Boolean).join(' · ') : '',
+    line: rows.length ? [rows.length === 1 ? tr('{n} exercise', { n: 1 }) : tr('{n} exercises', { n: rows.length }), sets > 0 ? (sets === 1 ? tr('{n} set', { n: 1 }) : tr('{n} sets', { n: sets })) : ''].filter(Boolean).join(' · ') : '',
     glow: hologramGlow(rows.map((r) => r.exercises?.muscle_group)),
   };
 }
 
 const nextLine = (next: RoutineLike | null | undefined, when: string) =>
-  next?.name?.trim() ? `Next: ${splitTodayTitle(next.name).main}, ${when}` : '';
+  next?.name?.trim() ? tr('Next: {main}, {when}', { main: splitTodayTitle(next.name).main, when }) : '';
 
 /** `counts`: sets done for each muscle group. */
 function doneSession(day: string, name: string | null | undefined, counts: Record<string, number>, line: string): WidgetSession {
-  const { lead, main } = splitTodayTitle(name?.trim() || 'Workout complete');
+  const { lead, main } = splitTodayTitle(name?.trim() || tr('Workout complete'));
   return {
     day, kind: 'complete', title: main, lead: lead ?? '', line,
     glow: hologramGlow(Object.entries(counts).flatMap(([g, n]) => Array.from({ length: n }, () => g))),
@@ -164,17 +163,17 @@ export function buildWidgetTraining(input: WidgetTrainingInput): WidgetTraining 
   const iso = localIso(now);
   const after = localIso(addDays(now, 1));
   const rest = (day: string, next: RoutineLike, when: string): WidgetSession =>
-    ({ day, kind: 'rest', title: 'Rest day', lead: '', line: nextLine(next, when), glow: hologramGlow([]) });
+    ({ day, kind: 'rest', title: tr('Rest day'), lead: '', line: nextLine(next, when), glow: hologramGlow([]) });
 
   const sessions: WidgetSession[] = [];
   if (today.kind === 'planned') sessions.push(plannedSession(iso, today.routine));
   if (today.kind === 'rest') sessions.push(rest(iso, today.next, today.when));
   if (today.kind === 'new') {
-    sessions.push({ day: iso, kind: 'new', title: 'Build a session', lead: '', line: 'Drona makes it fit you', glow: hologramGlow([]) });
+    sessions.push({ day: iso, kind: 'new', title: tr('Build a session'), lead: '', line: tr('Drona makes it fit you'), glow: hologramGlow([]) });
   }
   if (today.kind === 'complete') {
     const counts = muscleSetCounts((today.workout.sets ?? today.workout.workout_sets) as SummarySet[] | null | undefined);
-    const next = tomorrow?.kind === 'planned' ? nextLine(tomorrow.routine, 'tomorrow') : tomorrow ? 'Rest tomorrow' : '';
+    const next = tomorrow?.kind === 'planned' ? nextLine(tomorrow.routine, 'tomorrow') : tomorrow ? tr('Rest tomorrow') : '';
     sessions.push(doneSession(iso, today.workout.name, counts, next));
   }
   if (tomorrow && today.kind !== 'planned' && today.kind !== 'new') {

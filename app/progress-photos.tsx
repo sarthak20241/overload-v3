@@ -45,6 +45,7 @@ import { bookFor, canAddPhoto, canUseCamera, photoUri, pickProgressPhoto, weighI
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { useSupabaseClient } from '@/lib/supabase';
 import { tapeChangeText, tapeUnit, weightChangeText, weightText } from '@/lib/unitPrefs';
+import { lc, tr } from '@/lib/i18n';
 
 const FACE: Cover = { x: 0.5, y: 0.13 };
 type Pair = [string | null, string | null];
@@ -104,7 +105,7 @@ export default function ProgressPhotosScreen() {
 
   const add = async (p: Pose) => {
     if (picking || !userId) return;
-    if (!canAddPhoto()) { toast.error('Update the app to add photos.'); return; }
+    if (!canAddPhoto()) { toast.error(tr('Update the app to add photos.')); return; }
     if (canUseCamera()) { setCamera(p); return; }
     setPicking(true);
     try {
@@ -112,7 +113,7 @@ export default function ProgressPhotosScreen() {
       if (shot) setDraft({ ...shot, pose: p });
     } catch {
       track('progress_photo_failed', { step: 'pick' });
-      toast.error("That photo couldn't be opened. Try another one.");
+      toast.error(tr("That photo couldn't be opened. Try another one."));
     } finally {
       setPicking(false);
     }
@@ -162,7 +163,7 @@ export default function ProgressPhotosScreen() {
       haptics.success();
     } catch {
       track('progress_photo_failed', { step: 'save' });
-      toast.error("The photo wasn't saved. Try again.");
+      toast.error(tr("The photo wasn't saved. Try again."));
     } finally {
       setSaving(false);
     }
@@ -171,13 +172,13 @@ export default function ProgressPhotosScreen() {
   const remove = (p: ProgressPhoto | undefined) => {
     if (!p || !userId) return;
     haptics.selection();
-    Alert.alert('Delete this photo?', cloud.on ? 'It goes from this phone, your other devices and the cloud.' : 'It goes from Overload. A copy in your gallery stays.', [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(tr('Delete this photo?'), cloud.on ? tr('It goes from this phone, your other devices and the cloud.') : tr('It goes from Overload. A copy in your gallery stays.'), [
+      { text: tr('Cancel'), style: 'cancel' },
       {
-        text: 'Delete', style: 'destructive',
+        text: tr('Delete'), style: 'destructive',
         onPress: () => {
           setDraft(null);
-          bookFor(userId).remove(p.id).then(() => track('progress_photo_deleted'), () => toast.error("The photo wasn't deleted. Try again."));
+          bookFor(userId).remove(p.id).then(() => track('progress_photo_deleted'), () => toast.error(tr("The photo wasn't deleted. Try again.")));
         },
       },
     ]);
@@ -207,17 +208,17 @@ export default function ProgressPhotosScreen() {
     if (ok) {
       track('progress_cloud_changed', { on: true });
       if (ai) track('progress_ai_changed', { on: true, from: 'question' });
-      if (withAi && !ai) toast.error("Your photos are synced, but your AI can't see them yet. Tap the cloud row to try again.");
-      else toast.success(ai ? 'Your photos are synced, and your AI can see them.' : 'Your photos are synced.');
-    } else toast.error("The sync didn't start. Try again.");
+      if (withAi && !ai) toast.error(tr("Your photos are synced, but your AI can't see them yet. Tap the cloud row to try again."));
+      else toast.success(ai ? tr('Your photos are synced, and your AI can see them.') : tr('Your photos are synced.'));
+    } else toast.error(tr("The sync didn't start. Try again."));
   };
-  const cloudOff = () => Alert.alert('Turn off the sync?', 'Your photos stay on this phone. We delete the cloud copies.', [
-    { text: 'Cancel', style: 'cancel' },
+  const cloudOff = () => Alert.alert(tr('Turn off the sync?'), tr('Your photos stay on this phone. We delete the cloud copies.'), [
+    { text: tr('Cancel'), style: 'cancel' },
     {
-      text: 'Turn off', style: 'destructive',
+      text: tr('Turn off'), style: 'destructive',
       onPress: async () => {
-        if (await cloud.turnOff()) { track('progress_cloud_changed', { on: false, from: 'switch' }); toast.success('The sync is off. Your photos are on this phone.'); }
-        else toast.error("The sync isn't fully off yet. Check your internet and try again.");
+        if (await cloud.turnOff()) { track('progress_cloud_changed', { on: false, from: 'switch' }); toast.success(tr('The sync is off. Your photos are on this phone.')); }
+        else toast.error(tr("The sync isn't fully off yet. Check your internet and try again."));
       },
     },
   ]);
@@ -225,12 +226,12 @@ export default function ProgressPhotosScreen() {
   const changeAi = (v: boolean) => {
     const go = async () => {
       if (await cloud.changeAi(v)) track('progress_ai_changed', { on: v });
-      else toast.error("That didn't save. Check your internet and try again.");
+      else toast.error(tr("That didn't save. Check your internet and try again."));
     };
     if (!v) { void go(); return; }
-    Alert.alert('Let your AI see your photos?', 'The AI you connect to Overload (ChatGPT, Claude, Grok or Muse) can then open your progress photos, and that company gets the photos it opens. You can switch this off any time.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Allow', onPress: () => { void go(); } },
+    Alert.alert(tr('Let your AI see your photos?'), tr('The AI you connect to Overload (ChatGPT, Claude, Grok or Muse) can then open your progress photos, and that company gets the photos it opens. You can switch this off any time.'), [
+      { text: tr('Cancel'), style: 'cancel' },
+      { text: tr('Allow'), onPress: () => { void go(); } },
     ]);
   };
 
@@ -253,7 +254,7 @@ export default function ProgressPhotosScreen() {
     setSlot(sorted[0] === p.id ? 0 : 1);
   };
   const setFrame = (id: string) => (frame: Frame) => {
-    if (userId) bookFor(userId).update(id, { frame }).catch(() => toast.error("That change wasn't saved."));
+    if (userId) bookFor(userId).update(id, { frame }).catch(() => toast.error(tr("That change wasn't saved.")));
   };
   // The tools change the photos, so the photos come into view. Adjust also stops the scroll.
   const scroll = useRef<ScrollView>(null);
@@ -277,12 +278,12 @@ export default function ProgressPhotosScreen() {
         onPress={() => { haptics.selection(); if (canPick) setSlot(i); else edit(p); }}
         style={s.labelText}
         accessibilityRole="button"
-        accessibilityLabel={`${i === 0 ? 'Before' : 'After'}: ${dayText(p.day)}. ${canPick ? 'Tap, then pick another photo below.' : 'Change day, weight or pose'}`}
+        accessibilityLabel={`${i === 0 ? tr('Before') : tr('After')}: ${dayText(p.day)}. ${canPick ? tr('Tap, then pick another photo below.') : tr('Change day, weight or pose')}`}
       >
         <Text style={[s.day, { color: C.foreground }]} maxFontSizeMultiplier={1.2} numberOfLines={1}>{dayText(p.day)}</Text>
-        <Text style={[s.kg, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>{p.weightKg !== null ? weightText(p.weightKg, unit, ' ') : 'No weight'}</Text>
+        <Text style={[s.kg, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>{p.weightKg !== null ? weightText(p.weightKg, unit, ' ') : tr('No weight')}</Text>
       </Pressable>
-      <Pressable onPress={() => edit(p)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Change day, weight or pose">
+      <Pressable onPress={() => edit(p)} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Change day, weight or pose')}>
         <Icon name="edit-2" size={14} color={C.textMuted} />
       </Pressable>
     </View>
@@ -297,7 +298,7 @@ export default function ProgressPhotosScreen() {
         cover={coverOf(p.id)} onCover={(c) => setCovers((m) => ({ ...m, [p.id]: c }))}
       />
       {canDelete && (
-        <Pressable onPress={() => remove(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Delete the photo of ${dayText(p.day)}`} style={({ pressed }) => [s.bin, { opacity: pressed ? 0.6 : 1 }]}>
+        <Pressable onPress={() => remove(p)} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Delete the photo of {day}', { day: dayText(p.day) })} style={({ pressed }) => [s.bin, { opacity: pressed ? 0.6 : 1 }]}>
           <Icon name="trash-2" size={16} color="#ffffff" />
         </Pressable>
       )}
@@ -305,7 +306,7 @@ export default function ProgressPhotosScreen() {
   ) : (
     <Pressable onPress={() => add(pose)} accessibilityRole="button" style={[s.pane, s.empty, { width: half, height: (half * 4) / 3, borderColor: C.border }]}>
       <Icon name="plus" size={24} color={C.textSecondary} />
-      <Text style={[s.emptyText, { color: C.textSecondary }]}>Next one in a few weeks, or an old photo now</Text>
+      <Text style={[s.emptyText, { color: C.textSecondary }]}>{tr('Next one in a few weeks, or an old photo now')}</Text>
     </Pressable>
   );
 
@@ -314,25 +315,25 @@ export default function ProgressPhotosScreen() {
       <HeroWash />
       <ScrollView ref={scroll} scrollEnabled={!lineUp} contentContainerStyle={{ paddingTop: insets.top + Spacing.sm, flexGrow: 1 }} showsVerticalScrollIndicator={false}>
         <View style={s.top}>
-          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/analytics'))} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back" style={[s.round, { backgroundColor: C.card }]}>
+          <Pressable onPress={() => (router.canGoBack() ? router.back() : router.replace('/(app)/analytics'))} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Back')} style={[s.round, { backgroundColor: C.card }]}>
             <Icon name="chevron-left" size={20} color={C.foreground} />
           </Pressable>
-          <Text style={[s.title, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>Progress photos</Text>
+          <Text style={[s.title, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tr('Progress photos')}</Text>
           {photos.length > 0 ? (
-            <Pressable onPress={() => add(pose)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Add a photo" style={[s.round, { backgroundColor: C.accent }]}>
+            <Pressable onPress={() => add(pose)} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Add a photo')} style={[s.round, { backgroundColor: C.accent }]}>
               {picking ? <OrbLoader size="small" color={C.primaryFg} /> : <Icon name="plus" size={20} color={C.primaryFg} />}
             </Pressable>
           ) : <View style={s.round} />}
         </View>
 
         <View style={s.hero}>
-          {failed && <Text style={[s.intro, { color: C.dangerText }]}>Your photos couldn't be read. Close the app and open it again.</Text>}
+          {failed && <Text style={[s.intro, { color: C.dangerText }]}>{tr("Your photos couldn't be read. Close the app and open it again.")}</Text>}
           {!ready ? <View style={s.wait}><OrbLoader size="small" color={C.textMuted} /></View>
             : photos.length === 0 ? (
               !failed && (
                 <>
                   <View style={s.row}>
-                    {['Today', 'In a few weeks'].map((t) => (
+                    {[tr('Today'), tr('In a few weeks')].map((t) => (
                       <View key={t} style={s.soon}>
                         <Viewfinder width={half} background={C.card} line={C.textMuted} figure={C.handle} />
                         <Text style={[s.emptyText, { color: C.textSecondary }]}>{t}</Text>
@@ -344,7 +345,7 @@ export default function ProgressPhotosScreen() {
                   </Text>
                   <PressableScale onPress={() => add('front')} disabled={picking || !userId} accessibilityRole="button" style={[s.main, { backgroundColor: C.accent, opacity: picking ? 0.5 : 1 }]}>
                     <Icon name="camera" size={20} color={C.primaryFg} />
-                    <Text style={[s.mainText, { color: C.primaryFg }]}>Take your first photo</Text>
+                    <Text style={[s.mainText, { color: C.primaryFg }]}>{tr('Take your first photo')}</Text>
                   </PressableScale>
                 </>
               )
@@ -356,7 +357,7 @@ export default function ProgressPhotosScreen() {
                 {list.length === 0 ? (
                   <Pressable onPress={() => add(pose)} accessibilityRole="button" style={[s.empty, s.pane, s.noPose, { borderColor: C.border }]}>
                     <Icon name="plus" size={24} color={C.textSecondary} />
-                    <Text style={[s.emptyText, { color: C.textSecondary }]}>Add a {POSE_LABEL[pose].toLowerCase()} photo</Text>
+                    <Text style={[s.emptyText, { color: C.textSecondary }]}>{tr('Add a {x} photo', { x: lc(POSE_LABEL[pose]) })}</Text>
                   </Pressable>
                 ) : (
                   <>
@@ -386,20 +387,20 @@ export default function ProgressPhotosScreen() {
                 </View>
               )}
               <View style={s.tools}>
-                <Tool icon="chevrons-left-right" label="Slider" on={view === 'slider'} onPress={() => { toPhotos(); setLineUp(false); setMode(view === 'slider' ? 'side' : 'slider'); }} />
-                <Tool icon={lineUp ? 'check' : 'move'} label={lineUp ? 'Done' : 'Adjust'} on={lineUp} onPress={() => { toPhotos(); setLineUp((v) => !v); }} />
-                <Tool icon="eye-off" label="Hide faces" on={!!covers} onPress={coverFaces} />
-                {isShareAvailable() && <Tool icon="share" label="Share" onPress={() => { setLineUp(false); setSharing(true); }} />}
+                <Tool icon="chevrons-left-right" label={tr('Slider')} on={view === 'slider'} onPress={() => { toPhotos(); setLineUp(false); setMode(view === 'slider' ? 'side' : 'slider'); }} />
+                <Tool icon={lineUp ? 'check' : 'move'} label={lineUp ? tr('Done') : tr('Adjust')} on={lineUp} onPress={() => { toPhotos(); setLineUp((v) => !v); }} />
+                <Tool icon="eye-off" label={tr('Hide faces')} on={!!covers} onPress={coverFaces} />
+                {isShareAvailable() && <Tool icon="share" label={tr('Share')} onPress={() => { setLineUp(false); setSharing(true); }} />}
               </View>
               {/* Under the tools, so "Done" stays where "Adjust" was tapped. */}
-              {lineUp && <Text style={[s.hint, { color: C.textMuted }]}>Pinch and drag each photo until both bodies match.</Text>}
-              {covers && !lineUp && <Text style={[s.hint, { color: C.textMuted }]}>Drag each cover over the face. The share picture has them too.</Text>}
+              {lineUp && <Text style={[s.hint, { color: C.textMuted }]}>{tr('Pinch and drag each photo until both bodies match.')}</Text>}
+              {covers && !lineUp && <Text style={[s.hint, { color: C.textMuted }]}>{tr('Drag each cover over the face. The share picture has them too.')}</Text>}
             </>
           )}
 
           {list.length > 2 && (
             <>
-              <Text style={[s.section, { color: C.textMuted }]}>Tap a photo to put it on the {slot === 0 ? 'left' : 'right'}</Text>
+              <Text style={[s.section, { color: C.textMuted }]}>{slot === 0 ? tr('Tap a photo to put it on the left') : tr('Tap a photo to put it on the right')}</Text>
               <FlatList
                 horizontal
                 data={list}
@@ -412,7 +413,7 @@ export default function ProgressPhotosScreen() {
                 renderItem={({ item: p }) => {
                   const on = p.id === pair[0] || p.id === pair[1];
                   return (
-                    <Pressable onPress={() => show(p)} onLongPress={() => remove(p)} accessibilityActions={[{ name: 'delete', label: 'Delete photo' }]} onAccessibilityAction={() => remove(p)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Show ${dayText(p.day)}`}>
+                    <Pressable onPress={() => show(p)} onLongPress={() => remove(p)} accessibilityActions={[{ name: 'delete', label: tr('Delete photo') }]} onAccessibilityAction={() => remove(p)} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={tr('Show {day}', { day: dayText(p.day) })}>
                       <View style={[s.thumb, { borderColor: on ? C.primary : 'transparent' }]}><View style={s.thumbIn}><PhotoPane photo={p} uri={uri(p)} width={68} cover={coverOf(p.id)} /></View></View>
                       <Text style={[s.thumbDay, { color: on ? C.foreground : C.textMuted }]} maxFontSizeMultiplier={1.1} numberOfLines={1}>{dayText(p.day).replace(/ (\d\d)(\d\d)$/, " '$2")}</Text>
                     </Pressable>
@@ -442,8 +443,8 @@ export default function ProgressPhotosScreen() {
           card={<ProgressShareCard before={{ photo: before, uri: uri(before) }} after={{ photo: after, uri: uri(after) }} covers={covers} showWeight={showWeight} unit={unit} />}
           options={kgChange ? (
             <View style={s.option}>
-              <Text style={[s.safeTitle, { color: C.foreground, flex: 1 }]}>Show my weight</Text>
-              <Toggle value={showWeight} onChange={setShowWeight} label="Show my weight in the picture" />
+              <Text style={[s.safeTitle, { color: C.foreground, flex: 1 }]}>{tr('Show my weight')}</Text>
+              <Toggle value={showWeight} onChange={setShowWeight} label={tr('Show my weight in the picture')} />
             </View>
           ) : undefined}
         />

@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { PRIVATE_LINE } from '@/lib/progressAsk';
 import { dayText, firstPair, gapText, openPose } from '@/lib/progressPhotos';
 import { photoUri } from '@/lib/progressPhotoStore';
+import { tr } from '@/lib/i18n';
 
 export function ProgressPhotosCard({ chartWidth }: { chartWidth: number }) {
   const { C } = useTheme();
@@ -22,12 +23,12 @@ export function ProgressPhotosCard({ chartWidth }: { chartWidth: number }) {
     <PressableScale
       onPress={() => router.push(pair.length === 0 ? { pathname: '/progress-photos', params: { add: 'card' } } : '/progress-photos')}
       accessibilityRole="button"
-      accessibilityLabel="Progress photos"
+      accessibilityLabel={tr('Progress photos')}
       style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
     >
       <View style={s.head}>
         <Icon name="image" size={14} color={C.textSecondary} />
-        <Text style={[s.title, { color: C.foreground }]}>Progress photos</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Progress photos')}</Text>
         {pair.length === 2 && <Text style={[s.gap, { color: C.textMuted }]}>{gapText(pair[0].day, pair[1].day)}</Text>}
         <Icon name="chevron-right" size={16} color={C.textMuted} />
       </View>
@@ -35,8 +36,8 @@ export function ProgressPhotosCard({ chartWidth }: { chartWidth: number }) {
         <View style={[s.row, s.first]}>
           <Viewfinder width={66} background={C.muted} line={C.textSecondary} figure={C.handle} />
           <View style={s.firstText}>
-            <Text style={[s.title, s.firstTitle, { color: C.foreground }]}>Your before photo</Text>
-            <Text style={[s.small, { color: C.textSecondary }]}>You'll want it later.</Text>
+            <Text style={[s.title, s.firstTitle, { color: C.foreground }]}>{tr('Your before photo')}</Text>
+            <Text style={[s.small, { color: C.textSecondary }]}>{tr("You'll want it later.")}</Text>
             <Text style={[s.small, { color: C.textMuted }]}><Icon name="lock" size={12} color={C.textMuted} />{'\u00A0'}{PRIVATE_LINE}</Text>
           </View>
           <View style={[s.shoot, { backgroundColor: C.accent }]}><Icon name="camera" size={20} color={C.primaryFg} /></View>
@@ -50,7 +51,7 @@ export function ProgressPhotosCard({ chartWidth }: { chartWidth: number }) {
             </View>
           ))}
           {pair.length === 1 && (
-            <Text style={[s.text, s.next, { color: C.textMuted }]}>Add the next one in a few weeks, in the same place and light.</Text>
+            <Text style={[s.text, s.next, { color: C.textMuted }]}>{tr('Add the next one in a few weeks, in the same place and light.')}</Text>
           )}
         </View>
       )}

@@ -11,6 +11,7 @@
  */
 /** The PlanKey values (lib/revenuecat.ts) the paywall sells. Spelled out
  *  here so this file has no import and its test type-checks alone. */
+import { locale, tr } from './i18n.ts';
 export type PaywallPlan = 'annual' | 'monthly' | 'connect_annual' | 'connect_monthly' | 'connect_lifetime';
 
 export type PaywallSide = 'drona' | 'own_ai';
@@ -38,22 +39,22 @@ export function planFor(side: PaywallSide, period: PaywallPeriod): PaywallPlan |
 }
 
 export const PERIOD_LABEL: Record<PaywallPeriod, string> = {
-  annual: 'Yearly',
-  monthly: 'Monthly',
-  lifetime: 'Lifetime',
+  annual: tr('Yearly'),
+  monthly: tr('Monthly'),
+  lifetime: tr('Lifetime'),
 };
 
 export const SIDE_TITLE: Record<PaywallSide, string> = {
-  drona: 'A coach for your food and workouts',
-  own_ai: 'Your food and workouts, in your own AI',
+  drona: tr('A coach for your food and workouts'),
+  own_ai: tr('Your food and workouts, in your own AI'),
 };
 
 /** The quiet link under the features that opens the other side. It was a
  *  switch at the top until 2026-12-12: 6 in 10 people flipped it, many back
  *  and forth, before they had read what either plan gives. */
 export const SIDE_LINK: Record<PaywallSide, string> = {
-  drona: 'Already use ChatGPT or Claude? See that plan',
-  own_ai: 'Want a coach in the app? See Drona AI',
+  drona: tr('Already use ChatGPT or Claude? See that plan'),
+  own_ai: tr('Want a coach in the app? See Drona AI'),
 };
 
 export type FeatureIcon = 'mic' | 'message-circle' | 'refresh-cw' | 'dumbbell' | 'link' | 'utensils' | 'trending-up';
@@ -72,17 +73,17 @@ export const CONNECT_FOOD_LOGS = 9;
 export function sideFeatures(side: PaywallSide): Feature[] {
   if (side === 'drona') {
     return [
-      { icon: 'refresh-cw', label: 'A plan that changes with your week', included: true },
-      { icon: 'mic', label: 'Say what you ate and it is logged', included: true },
-      { icon: 'message-circle', label: 'Ask your coach any time', included: true },
-      { icon: 'dumbbell', label: 'Every set, meal and result in one place', included: true },
+      { icon: 'refresh-cw', label: tr('A plan that changes with your week'), included: true },
+      { icon: 'mic', label: tr('Say what you ate and it is logged'), included: true },
+      { icon: 'message-circle', label: tr('Ask your coach any time'), included: true },
+      { icon: 'dumbbell', label: tr('Every set, meal and result in one place'), included: true },
     ];
   }
   return [
-    { icon: 'link', label: 'Log and ask in ChatGPT, Claude, and more', included: true },
-    { icon: 'utensils', label: `Type a meal here and AI logs it, ${CONNECT_FOOD_LOGS} a day`, included: true },
-    { icon: 'dumbbell', label: 'Workout tracker, food diary and charts', included: true },
-    { icon: 'message-circle', label: 'No Drona AI coach in this plan', included: false },
+    { icon: 'link', label: tr('Log and ask in ChatGPT, Claude, and more'), included: true },
+    { icon: 'utensils', label: tr('Type a meal here and AI logs it, {CONNECT_FOOD_LOGS} a day', { CONNECT_FOOD_LOGS }), included: true },
+    { icon: 'dumbbell', label: tr('Workout tracker, food diary and charts'), included: true },
+    { icon: 'message-circle', label: tr('No Drona AI coach in this plan'), included: false },
   ];
 }
 
@@ -92,16 +93,16 @@ export function sideFeatures(side: PaywallSide): Feature[] {
  * name, so a returning buyer is never promised a free week they won't get.
  */
 export function ctaLabel(side: PaywallSide, period: PaywallPeriod, trialDays: number): string {
-  if (period === 'lifetime') return 'Buy once';
-  if (trialDays > 0) return side === 'drona' ? `Try Drona AI free for ${trialDays} days` : `Try free for ${trialDays} days`;
-  return 'Continue';
+  if (period === 'lifetime') return tr('Buy once');
+  if (trialDays > 0) return side === 'drona' ? tr('Try Drona AI free for {trialDays} days', { trialDays }) : tr('Try free for {trialDays} days', { trialDays });
+  return tr('Continue');
 }
 
 /** Under "No payment today", on a plan with a free trial and no discount
  *  offer: the price after the trial and the day it starts, so the store's
  *  sheet holds no surprise. */
 export function trialLine(period: 'annual' | 'monthly', price: string, trialDays: number, now: Date): string {
-  return `${price} ${period === 'annual' ? 'a year' : 'a month'} from ${shortDay(addDays(now, trialDays))}. Cancel any time.`;
+  return (period === 'annual' ? tr('{price} a year from {now}. Cancel any time.', { price, now: shortDay(addDays(now, trialDays)) }) : tr('{price} a month from {now}. Cancel any time.', { price, now: shortDay(addDays(now, trialDays)) }));
 }
 
 /** The one line under the button. `price` is the store's localized string.
@@ -112,13 +113,13 @@ export function priceLine(
   trialDays: number,
   offer?: StoreOffer | null,
 ): string {
-  if (period === 'lifetime') return `${price} one time. Yours forever.`;
-  const unit = period === 'annual' ? 'a year' : 'a month';
+  if (period === 'lifetime') return tr('{price} one time. Yours forever.', { price });
+  const unit = period === 'annual' ? tr('a year') : tr('a month');
   if (offer) {
-    const now = offer.each ? `${offer.price} a ${offer.each} for the ${offer.span}` : `${offer.price} for the ${offer.span}`;
-    return `${now}, then ${price} ${unit}. Cancel any time.`;
+    const now = offer.each ? tr('{price} a {each} for the {span}', { price: offer.price, each: tr(offer.each), span: offer.span }) : tr('{price} for the {span}', { price: offer.price, span: offer.span });
+    return tr('{now}, then {price} {unit}. Cancel any time.', { now, price, unit });
   }
-  return trialDays > 0 ? `Then ${price} ${unit}. Cancel any time.` : `${price} ${unit}. Cancel any time.`;
+  return trialDays > 0 ? tr('Then {price} {unit}. Cancel any time.', { price, unit }) : tr('{price} {unit}. Cancel any time.', { price, unit });
 }
 
 /**
@@ -242,7 +243,7 @@ export function storeOffer(p: StorePrice | null | undefined): StoreOffer | null 
   const perCycle = unit === 'YEAR' ? 12 * i.periodNumberOfUnits : unit === 'MONTH' ? i.periodNumberOfUnits : 0;
   const months = perCycle * Math.max(1, i.cycles || 1);
   if (months <= 0) return null;
-  const span = months === 12 ? 'first year' : months === 1 ? 'first month' : `first ${months} months`;
+  const span = months === 12 ? tr('first year') : months === 1 ? tr('first month') : tr('first {months} months', { months });
   if ((i.cycles || 1) > 1) {
     // Paid once per cycle: say how often. A cycle of one month or one year
     // has a word; any other length is not shown as an offer.
@@ -288,19 +289,19 @@ export function priceBox(
   if (period === 'lifetime') return { main: p.priceString, struck: null, note: null, tag: null };
   const offer = storeOffer(p);
   if (offer) {
-    const note = offer.each ? `a ${offer.each}, ${offer.span}` : offer.span;
-    return { main: offer.price, struck: p.priceString, note, tag: 'LIMITED TIME' };
+    const note = offer.each ? tr('a {each}, {span}', { each: tr(offer.each), span: offer.span }) : offer.span;
+    return { main: offer.price, struck: p.priceString, note, tag: tr('LIMITED TIME') };
   }
   // The day 2 offer: the regular price struck, the quiet line above the
   // boxes says it is limited. Yearly still shows why it is the cheap one.
   const struck = p.was && p.was.price > p.price ? p.was.priceString : null;
   if (period === 'monthly') return { main: p.priceString, struck, note: null, tag: null };
-  const note = `${money(p.price / 12, p.currencyCode, locale)}/mo`;
+  const note = `${money(p.price / 12, p.currencyCode, locale)}${tr('/mo')}`;
   const m = prices.monthly;
   const save = m && m.currencyCode === p.currencyCode && m.price > 0
     ? Math.floor((1 - p.price / (12 * m.price)) * 100)
     : 0;
-  return { main: p.priceString, struck, note, tag: save >= 5 ? `SAVE ${save}%` : null };
+  return { main: p.priceString, struck, note, tag: save >= 5 ? tr('SAVE {save}%', { save }) : null };
 }
 
 // ── The free trial, day by day ──────────────────────────────────────────────
@@ -319,7 +320,7 @@ function addDays(d: Date, days: number): Date {
 
 /** "Dec 19". */
 export function shortDay(d: Date): string {
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' });
 }
 
 /** Days from the start of the trial to the reminder; null when the trial is
@@ -363,16 +364,16 @@ export interface TrialStep {
 export function trialSteps(trialDays: number, start: Date, canNotify = true): TrialStep[] {
   const remind = reminderDay(trialDays, start);
   return [
-    { icon: 'dumbbell', when: 'Today', title: 'You start your plan', detail: 'Everything is open. You pay nothing.' },
+    { icon: 'dumbbell', when: tr('Today'), title: tr('You start your plan'), detail: tr('Everything is open. You pay nothing.') },
     ...(remind
       ? [{
           icon: canNotify ? 'bell' as const : 'calendar' as const,
           when: shortDay(remind),
-          title: canNotify ? 'I send you a reminder' : 'A good day to decide',
-          detail: 'Not for you? Cancel then and pay nothing.',
+          title: canNotify ? tr('I send you a reminder') : tr('A good day to decide'),
+          detail: tr('Not for you? Cancel then and pay nothing.'),
         }]
       : []),
-    { icon: 'star', when: shortDay(addDays(start, trialDays)), title: 'Your free days end', detail: 'If you stayed, this is your first payment.' },
+    { icon: 'star', when: shortDay(addDays(start, trialDays)), title: tr('Your free days end'), detail: tr('If you stayed, this is your first payment.') },
   ];
 }
 
@@ -385,10 +386,10 @@ export function trialReminderCopy(o: {
   store: string;
 }): { title: string; body: string } {
   const end = shortDay(addDays(o.start, o.trialDays > 0 ? o.trialDays : USUAL_TRIAL_DAYS));
-  const unit = o.period === 'monthly' ? 'a month' : 'a year';
+  const unit = o.period === 'monthly' ? tr('a month') : tr('a year');
   return {
-    title: 'Two days left in your free trial',
-    body: `It ends ${end}. Then it is ${o.price} ${unit}. To stay, do nothing. To stop, cancel today in your ${o.store} subscriptions.`,
+    title: tr('Two days left in your free trial'),
+    body: tr('It ends {end}. Then it is {price} {unit}. To stay, do nothing. To stop, cancel today in your {store} subscriptions.', { end, price: o.price, unit, store: o.store }),
   };
 }
 
@@ -450,9 +451,9 @@ export function planCard(
   const w = now1.duration_weeks;
   return {
     goal,
-    headline: goal ? (by ? `${goal} by ${by}` : goal) : `${weeks} weeks`,
+    headline: goal ? (by ? tr('{goal} by {by}', { goal, by }) : goal) : tr('{weeks} weeks', { weeks }),
     phases: phases.map((p, i) => ({ weeks: Math.max(1, p.duration_weeks), on: i <= at })),
-    phaseLine: `Phase ${at + 1} of ${phases.length}: ${now1.name}, ${w} ${w === 1 ? 'week' : 'weeks'}`,
+    phaseLine: (w === 1 ? tr('Phase {at} of {n}: {name}, {w} week', { at: at + 1, n: phases.length, name: now1.name, w }) : tr('Phase {at} of {n}: {name}, {w} weeks', { at: at + 1, n: phases.length, name: now1.name, w })),
     fresh: age <= 1,
   };
 }
@@ -460,12 +461,12 @@ export function planCard(
 /** The paywall's title: the buyer's own plan when there is one. */
 export function paywallTitle(side: PaywallSide, plan: PlanCard | null): string {
   if (side !== 'drona' || !plan) return SIDE_TITLE[side];
-  if (plan.fresh) return plan.goal ? `Your plan to ${plan.goal} is ready` : 'Your plan is ready';
-  return plan.goal ? `Keep going to ${plan.goal}` : 'Keep your plan going';
+  if (plan.fresh) return plan.goal ? tr('Your plan to {goal} is ready', { goal: plan.goal }) : tr('Your plan is ready');
+  return plan.goal ? tr('Keep going to {goal}', { goal: plan.goal }) : tr('Keep your plan going');
 }
 
 /** Drona's line on the plan card. */
 export function planCardLine(plan: PlanCard): string {
-  const goal = plan.goal ? ` to get you to ${plan.goal}` : '';
-  return `We’ve got a plan${goal}. I’ll check in along the way, and if life gets busy, we’ll figure out what fits your week.`;
+  const goal = plan.goal ? tr(' to get you to {goal}', { goal: plan.goal }) : '';
+  return tr('We’ve got a plan{goal}. I’ll check in along the way, and if life gets busy, we’ll figure out what fits your week.', { goal });
 }

@@ -17,6 +17,7 @@ import { track } from '@/lib/analytics';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { SaladIcon } from '@/components/program/LineIcons';
 import { Colors, Spacing } from '@/constants/theme';
+import { tr } from '@/lib/i18n';
 
 // components/ui/BottomNav.tsx draws the bar at 64 + the bottom inset.
 const TAB_BAR_HEIGHT = 64;
@@ -60,8 +61,8 @@ export function HomeLogButton({ hidden, onLog, targetRef }: Props) {
           shadowColor: C.macro.calories,
         }]}
         accessibilityRole="button"
-        accessibilityLabel="Log a meal"
-        accessibilityHint="Opens the food box. Type what you ate."
+        accessibilityLabel={tr('Log a meal')}
+        accessibilityHint={tr('Opens the food box. Type what you ate.')}
       >
         {/* Dark ink on the light dark-theme blue; white on the deep light-theme blue. */}
         <SaladIcon size={28} strokeWidth={2} color={mode === 'dark' ? C.primaryFg : '#ffffff'} />

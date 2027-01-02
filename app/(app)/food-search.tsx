@@ -65,6 +65,7 @@ import { getAutoLog } from '@/lib/autoLog';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { tr } from '@/lib/i18n';
 
 type SearchTab = 'all' | 'meals';
 /** 'quick' is not a pane — it opens the Quick add screen and the row stays on
@@ -72,18 +73,18 @@ type SearchTab = 'all' | 'meals';
  *  the eye looks for "the other way to log", not above the list as a wide banner. */
 type TabKey = SearchTab | 'quick';
 const TABS: { key: TabKey; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'meals', label: 'My Meals' },
-  { key: 'quick', label: 'Quick add' },
+  { key: 'all', label: tr('All') },
+  { key: 'meals', label: tr('My Meals') },
+  { key: 'quick', label: tr('Quick add') },
 ];
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
-  { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
-  { type: 'lunch', label: 'Lunch', icon: 'sun' },
-  { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'apple' },
+  { type: 'breakfast', label: tr('Breakfast'), icon: 'sunrise' },
+  { type: 'lunch', label: tr('Lunch'), icon: 'sun' },
+  { type: 'dinner', label: tr('Dinner'), icon: 'sunset' },
+  { type: 'snack', label: tr('Snacks'), icon: 'apple' },
 ];
-const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
+const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? tr('Meal');
 const round = (n: number) => Math.round(n);
 
 export default function FoodSearchScreen() {
@@ -346,7 +347,7 @@ export default function FoodSearchScreen() {
       });
       if (error) { haptics.warning(); return; }
       haptics.success();
-      setToast(`Added to ${labelOf(meal)}`);
+      setToast(tr('Added to {meal}', { meal: labelOf(meal) }));
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastTimer.current = setTimeout(() => setToast(null), 1600);
       // Both lists come from the diary, so they wait for the save. The row does not.
@@ -396,8 +397,8 @@ export default function FoodSearchScreen() {
         <Pressable style={{ flex: 1, paddingRight: Spacing.md }} onPress={() => openEditMeal(item)} android_ripple={{ color: C.surfaceHover }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
           <Text style={s.rowMeta}>
-            {round(item.kcal)} cal<Text style={s.rowDot}>  ·  </Text>
-            {`${item.items.length} item${item.items.length === 1 ? '' : 's'}`}
+            {round(item.kcal)}{' '}{tr('cal')}<Text style={s.rowDot}>  ·  </Text>
+            {(item.items.length === 1 ? tr('{n} item', { n: item.items.length }) : tr('{n} items', { n: item.items.length }))}
           </Text>
           <View style={s.rowMacros}>
             <Text style={[s.macro, { color: C.macro.protein }]}>{round(item.protein_g)}<Text style={s.macroU}> P</Text></Text>
@@ -439,18 +440,18 @@ export default function FoodSearchScreen() {
       <>
       {catalogStarts && (
         <View style={s.listHead}>
-          <Text style={s.listHeadTxt}>From the catalog</Text>
+          <Text style={s.listHeadTxt}>{tr('From the catalog')}</Text>
         </View>
       )}
       <Pressable style={s.row} onPress={() => openDetail(item)} android_ripple={{ color: C.surfaceHover }}>
         <View style={{ flex: 1, paddingRight: Spacing.md }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
-          <Text style={s.rowMeta}>{round(kc)} cal<Text style={s.rowDot}>  ·  </Text>{portion}</Text>
+          <Text style={s.rowMeta}>{round(kc)}{' '}{tr('cal')}<Text style={s.rowDot}>  ·  </Text>{portion}</Text>
           {yours && (
             <View style={s.tags}>
-              <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>You logged this</Text>
+              <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>{tr('You logged this')}</Text>
               {yours.estimate && (
-                <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>Estimate</Text>
+                <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>{tr('Estimate')}</Text>
               )}
             </View>
           )}
@@ -488,7 +489,7 @@ export default function FoodSearchScreen() {
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Pressable style={s.mealSel} onPress={() => setMealOpen((o) => !o)} hitSlop={8}>
-          <Text style={s.mealSelTxt}>Add to {labelOf(meal)}</Text>
+          <Text style={s.mealSelTxt}>{tr('Add to {meal}', { meal: labelOf(meal) })}</Text>
           <Icon name={mealOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />
         </Pressable>
         <View style={s.back} />
@@ -519,7 +520,7 @@ export default function FoodSearchScreen() {
         // around it: a box inside a box read as heavy.
         <View style={s.ai}>
           {/* Says whose box this is before a letter is typed. */}
-          <Text style={s.aiEyebrow}>Log with Drona AI</Text>
+          <Text style={s.aiEyebrow}>{tr('Log with Drona AI')}</Text>
           <View style={[s.aiField, { backgroundColor: C.inputBg, borderColor: C.primaryBorder }]}>
             {/* Drona's face where a search box has its magnifier: the same
                 mark as his line on the Nutrition screen. */}
@@ -547,7 +548,7 @@ export default function FoodSearchScreen() {
               autoFocus
             />
             {query.length > 0 && !micBusy && (
-              <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel="Clear">
+              <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel={tr('Clear')}>
                 <Icon name="x" size={16} color={C.textMuted} />
               </Pressable>
             )}
@@ -574,9 +575,9 @@ export default function FoodSearchScreen() {
                 ]}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: query.trim().length > 0 && !dronaOffer }}
-                accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
+                accessibilityLabel={dronaOffer ? tr('Log {dronaOffer} with Drona AI. {title} mode.', { dronaOffer, title: PARSE_SPEED_COPY[runningSpeed].title }) : tr('Type what you ate')}
               >
-                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log</Text>}
+                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>{tr('Log')}</Text>}
                 <Icon name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
               </Pressable>
             )}
@@ -599,22 +600,22 @@ export default function FoodSearchScreen() {
                       style={[s.modeSeg, on && { backgroundColor: C.muted }]}
                       accessibilityRole={locked ? 'button' : 'radio'}
                       accessibilityState={locked ? undefined : { selected: on }}
-                      accessibilityLabel={locked ? `${copy.title}. ${copy.sub} Overload Pro.` : `${copy.title}. ${copy.sub}`}
-                      accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
+                      accessibilityLabel={locked ? tr('{title}. {sub} Overload Pro.', { title: copy.title, sub: copy.sub }) : `${copy.title}. ${copy.sub}`}
+                      accessibilityHint={locked ? tr('Opens the upgrade screen') : undefined}
                     >
                       <Text maxFontSizeMultiplier={1.3} style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
-                      {locked && <Text maxFontSizeMultiplier={1.3} style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
+                      {locked && <Text maxFontSizeMultiplier={1.3} style={[s.modePro, { color: C.accentText }]}>{tr('PRO')}</Text>}
                     </Pressable>
                   );
                 })}
               </View>
               <Text style={[s.aiSub, !canUseAuto && { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
-                {autoLog ? 'Goes straight into your diary.' : PARSE_SPEED_COPY[runningSpeed].sub}
+                {autoLog ? tr('Goes straight into your diary.') : PARSE_SPEED_COPY[runningSpeed].sub}
               </Text>
             </View>
           ) : (
             <>
-              <Text style={s.aiSub}>Type the whole meal. Drona AI works out the calories.</Text>
+              <Text style={s.aiSub}>{tr('Type the whole meal. Drona AI works out the calories.')}</Text>
               {/* The photo way in, said in words: an icon alone was easy to
                   miss. Only where meal photos are on; gone once there are
                   words, since a photo starts a meal. */}
@@ -623,14 +624,14 @@ export default function FoodSearchScreen() {
                   onPress={openPhoto}
                   style={({ pressed }) => [s.snap, { backgroundColor: C.card, borderColor: C.borderSubtle }, pressed && { opacity: 0.8 }]}
                   accessibilityRole="button"
-                  accessibilityLabel="Snap your meal. Take a photo and Drona AI reads the food."
+                  accessibilityLabel={tr('Snap your meal. Take a photo and Drona AI reads the food.')}
                 >
                   <View style={[s.snapIcon, { backgroundColor: C.muted }]}>
                     <Icon name="camera" size={15} color={C.foreground} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.snapTitle}>Snap your meal</Text>
-                    <Text style={s.snapSub}>Take a photo. Drona AI reads the food.</Text>
+                    <Text style={s.snapTitle}>{tr('Snap your meal')}</Text>
+                    <Text style={s.snapSub}>{tr('Take a photo. Drona AI reads the food.')}</Text>
                   </View>
                   <Icon name="chevron-right" size={16} color={C.textDim} />
                 </Pressable>
@@ -698,15 +699,15 @@ export default function FoodSearchScreen() {
               <View style={[s.createIcon, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
                 <Icon name="plus" size={16} color={C.accentText} />
               </View>
-              <Text style={s.createTxt}>Create a meal</Text>
+              <Text style={s.createTxt}>{tr('Create a meal')}</Text>
             </Pressable>
           }
           ListEmptyComponent={
             <View style={s.empty}>
               <Icon name="bookmark" size={26} color={C.textDim} />
-              <Text style={s.emptyTitle}>No meals yet</Text>
+              <Text style={s.emptyTitle}>{tr('No meals yet')}</Text>
               <Text style={s.emptySub}>
-                Tap “Create a meal” to build one, or save one from a meal you logged.
+                {tr('Tap “Create a meal” to build one, or save one from a meal you logged.')}
               </Text>
             </View>
           }
@@ -717,7 +718,7 @@ export default function FoodSearchScreen() {
       {/* "Or pick ..." with nothing under it to pick would be a dead label. */}
       {showingRecents && (data.length > 0 || !canAskDrona) && (
         <View style={s.listHead}>
-          <Text style={s.listHeadTxt}>{canAskDrona ? 'Or pick a recent food' : 'Recent'}</Text>
+          <Text style={s.listHeadTxt}>{canAskDrona ? tr('Or pick a recent food') : tr('Recent')}</Text>
         </View>
       )}
 
@@ -733,7 +734,7 @@ export default function FoodSearchScreen() {
         // The catalog rows are the second way, and say so.
         ListHeaderComponent={dronaOffer && data.length > 0 ? (
           <View style={s.listHead}>
-            <Text style={s.listHeadTxt}>{mine.length > 0 ? 'Or pick one of your foods' : 'Or pick from the catalog'}</Text>
+            <Text style={s.listHeadTxt}>{mine.length > 0 ? tr('Or pick one of your foods') : tr('Or pick from the catalog')}</Text>
           </View>
         ) : null}
         ListEmptyComponent={
@@ -743,22 +744,22 @@ export default function FoodSearchScreen() {
             <View style={s.empty}>
               <Icon name={showingRecents ? 'clock' : 'search'} size={26} color={C.textDim} />
               <Text style={s.emptyTitle}>
-                {showingRecents ? 'No recent foods yet' : `No matches for “${query.trim()}”`}
+                {showingRecents ? tr('No recent foods yet') : tr('No matches for “{query}”', { query: query.trim() })}
               </Text>
               <Text style={s.emptySub}>
                 {showingRecents
                   ? canAskDrona
-                    ? 'Foods you log show up here, one tap to add again.'
-                    : 'Search the catalog to log your first food. It’ll show up here next time.'
+                    ? tr('Foods you log show up here, one tap to add again.')
+                    : tr('Search the catalog to log your first food. It’ll show up here next time.')
                   // The Drona row above is the AI way in, so this screen never
                   // shows two different Drona buttons at once.
                   : dronaOffer
-                  ? 'Not in the catalog. Send it to Drona AI above and it will work it out.'
-                  : 'Not in the catalog yet.'}
+                  ? tr('Not in the catalog. Send it to Drona AI above and it will work it out.')
+                  : tr('Not in the catalog yet.')}
               </Text>
               {!showingRecents && (
                 <Pressable onPress={() => openQuickAdd('no_match')} hitSlop={8} style={s.quickLink}>
-                  <Text style={s.quickLinkTxt}>Or quick add the calories yourself</Text>
+                  <Text style={s.quickLinkTxt}>{tr('Or quick add the calories yourself')}</Text>
                 </Pressable>
               )}
             </View>

@@ -34,6 +34,7 @@ import {
   TRY_ASKING,
   type AiApp,
 } from '@/lib/aiConnect';
+import { tr } from '@/lib/i18n';
 
 const APP_LABEL: Record<AiApp, string> = Object.fromEntries(AI_APPS.map((a) => [a.id, a.label])) as Record<AiApp, string>;
 
@@ -52,7 +53,7 @@ export default function ConnectAiScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const kind = SETUP_KIND[app];
   const copyText = COPY_TEXT[kind];
-  const copyWord = kind === 'link' ? 'link' : 'prompt';
+  const copyWord = kind === 'link' ? tr('link') : tr('prompt');
   // Copy failed: scroll to the selectable text in the row below the steps. Its
   // y comes from that block's onLayout; if the row is closed, the scroll
   // waits until it has opened and laid out.
@@ -94,7 +95,7 @@ export default function ConnectAiScreen() {
     track('ai_connect_link_copied', { ok, app, what: copyWord });
     if (ok) {
       setCopied(true);
-      toast.success(kind === 'link' ? 'Link copied' : 'Prompt copied');
+      toast.success(kind === 'link' ? tr('Link copied') : tr('Prompt copied'));
     } else {
       // The text is selectable in the row below, so open that.
       setCopyFailed(true);
@@ -104,7 +105,7 @@ export default function ConnectAiScreen() {
         scrollToLink.current = true;
         setDetails(true);
       }
-      toast.error(`Could not copy. Press and hold the ${copyWord} below to copy it.`);
+      toast.error(tr('Could not copy. Press and hold the {copyWord} below to copy it.', { copyWord }));
     }
   };
 
@@ -113,8 +114,8 @@ export default function ConnectAiScreen() {
   const copyClientId = async () => {
     const ok = await copyToClipboard(MUSE_CLIENT_ID);
     track('ai_connect_link_copied', { ok, app, what: 'client_id' });
-    if (ok) toast.success('Client ID copied');
-    else toast.error('Could not copy. Press and hold the Client ID to copy it.');
+    if (ok) toast.success(tr('Client ID copied'));
+    else toast.error(tr('Could not copy. Press and hold the Client ID to copy it.'));
   };
 
   // Where each app opens, and why: lib/aiConnect.ts openUrl (tested).
@@ -128,14 +129,14 @@ export default function ConnectAiScreen() {
         setOpened(true);
         if (user?.id) void setConnectNudge(user.id, 'done');
       })
-      .catch(() => toast.error(`Could not open ${APP_LABEL[app]}.`));
+      .catch(() => toast.error(tr('Could not open {x}.', { x: APP_LABEL[app] })));
   };
 
   // Step looks: lib/aiConnect.ts stepMarks (tested). Grok and Muse need
   // first; the button is "Open" once it is copied (or copying failed).
   const marks = stepMarks({ kind, copied, copyFailed, opened, needsPlan });
   const canOpen = !copyText || copied || copyFailed;
-  const cta = !canOpen ? (kind === 'link' ? 'Copy your link' : 'Copy setup prompt') : kind === 'plugin' ? `Open Overload in ${APP_LABEL[app]}` : `Open ${APP_LABEL[app]}`;
+  const cta = !canOpen ? (kind === 'link' ? tr('Copy your link') : tr('Copy setup prompt')) : kind === 'plugin' ? tr('Open Overload in {x}', { x: APP_LABEL[app] }) : tr('Open {x}', { x: APP_LABEL[app] });
 
   return (
     <SafeAreaView style={[s.root, { backgroundColor: C.background }]} edges={['top', 'bottom']}>
@@ -144,7 +145,7 @@ export default function ConnectAiScreen() {
         <TouchableOpacity
           onPress={leave}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={tr('Close')}
           style={s.closeHit}
         >
           <View style={[s.closeBtn, { backgroundColor: g.quietFill }]}>
@@ -158,8 +159,8 @@ export default function ConnectAiScreen() {
         contentContainerStyle={s.body}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">Overload, inside your AI</Text>
-        <Text style={[s.sub, { color: C.textSecondary }]}>Log and ask from the chat you already use.</Text>
+        <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">{tr('Overload, inside your AI')}</Text>
+        <Text style={[s.sub, { color: C.textSecondary }]}>{tr('Log and ask from the chat you already use.')}</Text>
 
         {/* Which app */}
         <View
@@ -199,11 +200,11 @@ export default function ConnectAiScreen() {
         {/* What it does: the hero */}
         <View style={s.heroGap}>
           <GlassCard>
-            <GlassCaption text={`In your ${APP_LABEL[app]}`} />
-            <Bubble mine text="I ate 2 eggs and toast" />
-            <Bubble text="Saved to Overload. 310 calories." />
-            <Bubble mine text="How was my protein this week?" />
-            <Bubble text="Low on 4 of 7 days." />
+            <GlassCaption text={tr('In your {x}', { x: APP_LABEL[app] })} />
+            <Bubble mine text={tr('I ate 2 eggs and toast')} />
+            <Bubble text={tr('Saved to Overload. 310 calories.')} />
+            <Bubble mine text={tr('How was my protein this week?')} />
+            <Bubble text={tr('Low on 4 of 7 days.')} />
           </GlassCard>
         </View>
 
@@ -222,8 +223,8 @@ export default function ConnectAiScreen() {
                 activeOpacity={0.7}
                 accessible
                 accessibilityRole={i === 0 && !needsPlan ? 'button' : undefined}
-                accessibilityLabel={`Step ${i + 1}${done ? ', done' : ''}. ${step.title}. ${step.detail}`}
-                accessibilityHint={i !== 0 || needsPlan ? undefined : copyText ? `Copies the ${copyWord}` : `Opens ${APP_LABEL[app]}`}
+                accessibilityLabel={(done ? tr('Step {i}, done. {title}. {detail}', { i: i + 1, title: tr(step.title), detail: tr(step.detail) }) : tr('Step {i}. {title}. {detail}', { i: i + 1, title: tr(step.title), detail: tr(step.detail) }))}
+                accessibilityHint={i !== 0 || needsPlan ? undefined : copyText ? tr('Copies the {copyWord}', { copyWord }) : tr('Opens {x}', { x: APP_LABEL[app] })}
                 style={[s.step, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}
               >
                 <View style={[s.stepDot, { backgroundColor: next || done ? g.lime : g.selectedPill }]}>
@@ -234,8 +235,8 @@ export default function ConnectAiScreen() {
                   )}
                 </View>
                 <View style={s.stepTextWrap}>
-                  <Text style={[s.stepTitle, { color: C.foreground }]}>{step.title}</Text>
-                  <Text style={[s.stepDetail, { color: C.textSecondary }]}>{step.detail}</Text>
+                  <Text style={[s.stepTitle, { color: C.foreground }]}>{tr(step.title)}</Text>
+                  <Text style={[s.stepDetail, { color: C.textSecondary }]}>{tr(step.detail)}</Text>
                 </View>
                 {i === 0 && !!copyText && copied && !needsPlan && (
                   <Icon name="copy" size={IconSize.sm} color={C.textSecondary} />
@@ -249,11 +250,11 @@ export default function ConnectAiScreen() {
         {kind === 'prompt' && (
           <View style={[s.step, s.idCard, { backgroundColor: g.quietFill, borderColor: g.quietEdge, borderTopColor: g.quietTop }]}>
             <View style={s.stepTextWrap}>
-              <Text style={[s.stepDetail, { color: C.textSecondary }]}>Client ID, when Muse asks for it</Text>
+              <Text style={[s.stepDetail, { color: C.textSecondary }]}>{tr('Client ID, when Muse asks for it')}</Text>
               <Text selectable style={[s.link, { color: C.foreground }]}>{MUSE_CLIENT_ID}</Text>
-              <Text style={[s.stepDetail, { color: C.textSecondary }]}>Leave the client secret empty.</Text>
+              <Text style={[s.stepDetail, { color: C.textSecondary }]}>{tr('Leave the client secret empty.')}</Text>
             </View>
-            <TouchableOpacity onPress={copyClientId} style={s.copyHit} accessibilityRole="button" accessibilityLabel="Copy Client ID">
+            <TouchableOpacity onPress={copyClientId} style={s.copyHit} accessibilityRole="button" accessibilityLabel={tr('Copy Client ID')}>
               <Icon name="copy" size={IconSize.md} color={C.textSecondary} />
             </TouchableOpacity>
           </View>
@@ -267,7 +268,7 @@ export default function ConnectAiScreen() {
           style={[s.moreRow, { borderColor: g.quietEdge }]}
         >
           <Text style={[s.moreText, { color: C.foreground }]}>
-            {copyText ? `The ${copyWord} and what it can change` : 'What to ask and what it can change'}
+            {copyText ? tr('The {copyWord} and what it can change', { copyWord }) : tr('What to ask and what it can change')}
           </Text>
           <Icon name={details ? 'chevron-up' : 'chevron-down'} size={IconSize.md} color={C.textSecondary} />
         </TouchableOpacity>
@@ -288,22 +289,19 @@ export default function ConnectAiScreen() {
           >
             {!!copyText && (
               <>
-                <Text style={[s.detailHead, { color: C.textSecondary }]}>The {copyWord}</Text>
+                <Text style={[s.detailHead, { color: C.textSecondary }]}>{tr('The {copyWord}', { copyWord })}</Text>
                 <Text selectable style={[s.detailText, { color: C.foreground }]}>{copyText}</Text>
               </>
             )}
 
-            <Text style={[s.detailHead, { color: C.textSecondary }]}>Try asking</Text>
+            <Text style={[s.detailHead, { color: C.textSecondary }]}>{tr('Try asking')}</Text>
             {TRY_ASKING.map((q) => (
-              <Text key={q} style={[s.detailText, { color: C.foreground }]}>“{q}”</Text>
+              <Text key={q} style={[s.detailText, { color: C.foreground }]}>“{tr(q)}”</Text>
             ))}
 
-            <Text style={[s.detailHead, { color: C.textSecondary }]}>What it can change</Text>
+            <Text style={[s.detailHead, { color: C.textSecondary }]}>{tr('What it can change')}</Text>
             <Text style={[s.detailText, { color: C.foreground }]}>
-              It logs and edits food and workouts, and saves routines and plans it writes. It can
-              delete only food and workouts it logged, never your own routines. It asks before it
-              changes, ends or deletes your plan. Workouts it logs earn no XP. Disconnect any time
-              in your assistant’s settings. A work or school account may block new connections.
+              {tr('It logs and edits food and workouts, and saves routines and plans it writes. It can delete only food and workouts it logged, never your own routines. It asks before it changes, ends or deletes your plan. Workouts it logs earn no XP. Disconnect any time in your assistant’s settings. A work or school account may block new connections.')}
             </Text>
           </View>
         )}
@@ -316,11 +314,11 @@ export default function ConnectAiScreen() {
               onPress={() => { track('upgrade_prompt_tapped', { from: 'ai_connect' }); router.push('/upgrade?context=connect' as any); }}
               style={[s.cta, Shadow.playBtn, { backgroundColor: g.lime }]}
               accessibilityRole="button"
-              accessibilityLabel="See plans to connect"
+              accessibilityLabel={tr('See plans to connect')}
             >
-              <Text style={[s.ctaText, { color: g.onLime }]}>See plans to connect</Text>
+              <Text style={[s.ctaText, { color: g.onLime }]}>{tr('See plans to connect')}</Text>
             </PressableScale>
-            <Text style={[s.footNote, { color: C.textSecondary }]}>Part of Overload Connect and Overload Pro.</Text>
+            <Text style={[s.footNote, { color: C.textSecondary }]}>{tr('Part of Overload Connect and Overload Pro.')}</Text>
           </>
         ) : (
           <PressableScale

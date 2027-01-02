@@ -16,6 +16,7 @@ import Svg, { G, Rect, Path } from 'react-native-svg';
 import { FontWeight } from '@/constants/theme';
 import { ChartTouch } from '@/components/ui/ChartParts';
 import { labelEvery, type CalorieBar } from '@/lib/calorieBars';
+import { locale, tr } from '@/lib/i18n';
 
 const LABEL_H = 20;
 const LABEL_W = 28;
@@ -26,8 +27,8 @@ const MAX_FONT_SCALE = 1.3;
 const TOP_PAD = 10;
 /** Room on the right for the goal's number. */
 const GUTTER = 40;
-const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WEEKDAY = [tr('Sun'), tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat')];
+const MONTH = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
 
 export interface CalorieBarColors {
   /** The metric's own colour. */
@@ -136,8 +137,8 @@ export function CalorieBarChart({ bars, weekly, width, height, colors, label, ac
 
       {goalNow > 0 && (
         <View pointerEvents="none" style={[s.goal, { left: plotW + 6, top: yFor(goalNow) - 14 }]}>
-          <Text style={[s.goalText, { color: colors.label }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>Goal</Text>
-          <Text style={[s.goalText, { color: colors.labelStrong }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{goalNow.toLocaleString('en-US')}</Text>
+          <Text style={[s.goalText, { color: colors.label }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{tr('Goal')}</Text>
+          <Text style={[s.goalText, { color: colors.labelStrong }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{goalNow.toLocaleString(locale('en-US'))}</Text>
         </View>
       )}
 

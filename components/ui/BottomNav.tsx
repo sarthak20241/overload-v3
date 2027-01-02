@@ -22,6 +22,7 @@ import { showTab } from '@/lib/tabShown';
 import { TAB_NAV_WAIT_MS, TAB_SLIDE_MS } from '@/components/ui/TabScene';
 import { useSpotlightTarget } from '@/components/spotlight/SpotlightProvider';
 import { memo, useEffect, useRef, useState } from 'react';
+import { tr } from '@/lib/i18n';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
@@ -89,7 +90,7 @@ const NavButton = memo(function NavButton({
       onPress={() => { if (!active) haptics.selection(); onPress(); }}
       activeOpacity={0.7}
       accessibilityRole="tab"
-      accessibilityLabel={`${label} tab`}
+      accessibilityLabel={tr('{label} tab', { label })}
       accessibilityState={{ selected: active }}
     >
       {/* Icons only: the word is the accessibility label. */}
@@ -257,7 +258,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
             <TouchableOpacity
               onPress={() => { haptics.selection(); workout.togglePause(); }}
               accessibilityRole="button"
-              accessibilityLabel={workout.isPaused ? 'Resume workout' : 'Pause workout'}
+              accessibilityLabel={workout.isPaused ? tr('Resume workout') : tr('Pause workout')}
               style={[
                 styles.miniPauseBtn,
                 {
@@ -294,11 +295,11 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
                   style={[styles.miniBarTime, { color: workout.isPaused ? Colors.paused : C.textMuted }]}
                 />
                 {workout.isPaused && (
-                  <Text style={[styles.pausedBadge, { color: Colors.paused }]}>PAUSED</Text>
+                  <Text style={[styles.pausedBadge, { color: Colors.paused }]}>{tr('PAUSED')}</Text>
                 )}
                 <Text style={[styles.miniBarDot, { color: C.textDim }]}>·</Text>
                 <Text style={[styles.miniBarTime, { color: C.textMuted }]}>
-                  {workout.exercises.flatMap(e => e.sets.filter(s => s.completed)).length} sets
+                  {tr('{n} sets', { n: workout.exercises.flatMap(e => e.sets.filter(s => s.completed)).length })}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -308,7 +309,7 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
               onPress={() => reopenWorkout('return_button')}
               style={[styles.returnBtn, { backgroundColor: C.accent }]}
             >
-              <Text style={[styles.returnText, { color: C.primaryFg }]}>Return</Text>
+              <Text style={[styles.returnText, { color: C.primaryFg }]}>{tr('Return')}</Text>
               <Icon name="chevron-right" size={12} color={C.primaryFg} />
             </TouchableOpacity>
           </View>
@@ -335,8 +336,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
         ]}
         onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       >
-        <NavButton icon="home" label="Dashboard" active={isActive('/(app)')} onPress={() => goTab('/(app)')} />
-        <NavButton icon="routines" label="Routines" active={isActive('/(app)/routines')} onPress={() => goTab('/(app)/routines')} />
+        <NavButton icon="home" label={tr('Dashboard')} active={isActive('/(app)')} onPress={() => goTab('/(app)')} />
+        <NavButton icon="routines" label={tr('Routines')} active={isActive('/(app)/routines')} onPress={() => goTab('/(app)/routines')} />
 
         {/* Center play button */}
         <View style={styles.centerBtnWrap}>
@@ -348,9 +349,9 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
             activeOpacity={0.85}
             accessibilityRole="button"
             accessibilityLabel={
-              !workout.isActive ? 'Start workout'
-              : workout.isPaused ? 'Resume workout'
-              : isOnWorkout ? 'Pause workout' : 'Open active workout'
+              !workout.isActive ? tr('Start workout')
+              : workout.isPaused ? tr('Resume workout')
+              : isOnWorkout ? tr('Pause workout') : tr('Open active workout')
             }
           >
             {/* The app's main action: a disc in the accent colour that stands
@@ -369,8 +370,8 @@ export function BottomNav({ onOpenModal }: BottomNavProps) {
           </TouchableOpacity>
         </View>
 
-        <NavButton icon="history" label="History" active={isActive('/(app)/history')} onPress={() => goTab('/(app)/history')} />
-        <NavButton icon="analytics" label="Analytics" active={isActive('/(app)/analytics')} onPress={() => goTab('/(app)/analytics')} />
+        <NavButton icon="history" label={tr('History')} active={isActive('/(app)/history')} onPress={() => goTab('/(app)/history')} />
+        <NavButton icon="analytics" label={tr('Analytics')} active={isActive('/(app)/analytics')} onPress={() => goTab('/(app)/analytics')} />
       </View>
     </>
   );

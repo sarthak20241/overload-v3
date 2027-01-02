@@ -22,6 +22,7 @@
  * to Drona — here we only assert what the data unambiguously shows.
  */
 
+import { dec, lc, tr, trMuscle } from './i18n.ts';
 export type InsightType = 'victory' | 'plateau' | 'warning' | 'suggestion';
 
 export interface Insight {
@@ -247,14 +248,14 @@ function detectRecentPRs(
     id: `pr:${isoWeek(now)}`,
     type: 'victory',
     icon: 'award',
-    kicker: 'NEW PR',
-    title: multi ? `${prNames.length} new PRs this week` : `New PR: ${prNames[0]}`,
+    kicker: tr('NEW PR'),
+    title: multi ? tr('{n} new PRs this week', { n: prNames.length }) : tr('New PR: {x}', { x: prNames[0] }),
     body: multi
-      ? `Personal bests on ${prNames.slice(0, 3).join(', ')}${prNames.length > 3 ? ' and more' : ''}. Momentum's on your side.`
-      : `You beat your best estimated 1RM on ${prNames[0]}. Nice work.`,
+      ? (prNames.length > 3 ? tr("Personal bests on {join} and more. Momentum's on your side.", { join: prNames.slice(0, 3).join(', ') }) : tr("Personal bests on {join}. Momentum's on your side.", { join: prNames.slice(0, 3).join(', ') }))
+      : tr('You beat your best estimated 1RM on {x}. Nice work.', { x: prNames[0] }),
     coachPrompt: multi
-      ? `I just set new PRs on ${prNames.slice(0, 3).join(', ')} this week. What's driving the progress and what should I focus on to keep it going?`
-      : `I just hit a new PR on ${prNames[0]}. How do I keep progressing on it without stalling or getting hurt?`,
+      ? tr("I just set new PRs on {join} this week. What's driving the progress and what should I focus on to keep it going?", { join: prNames.slice(0, 3).join(', ') })
+      : tr('I just hit a new PR on {x}. How do I keep progressing on it without stalling or getting hurt?', { x: prNames[0] }),
     priority: 70 + Math.min(prNames.length, 3) * 4,
   };
 }
@@ -292,7 +293,7 @@ function detectStalls(
         new Date(now.getTime() - 21 * DAY_MS), 21,
       ) / 3;
       if (prior >= 1 && recent < prior * 0.75) {
-        cause = ` Your ${entry.muscle.toLowerCase()} volume also dropped from ~${Math.round(prior)} to ~${Math.round(recent)} sets/week — likely related.`;
+        cause = tr(' Your {muscle} volume also dropped from ~{round} to ~{round2} sets/week — likely related.', { muscle: lc(trMuscle(entry.muscle)), round: Math.round(prior), round2: Math.round(recent) });
       }
     }
 
@@ -303,9 +304,9 @@ function detectStalls(
         type: 'plateau',
         icon: 'bar-chart-2',
         kicker: 'PLATEAU',
-        title: `${entry.name} has stalled`,
-        body: `No new best in ${sessionsSincePR} sessions.${cause || ' Worth a look at load, volume, or recovery.'}`,
-        coachPrompt: `My ${entry.name} hasn't improved in ${sessionsSincePR} sessions. Based on my training history, why might it be stalling and how do I break through the plateau?`,
+        title: tr('{name} has stalled', { name: entry.name }),
+        body: tr('No new best in {sessionsSincePR} sessions.{cause}', { sessionsSincePR, cause: cause || tr(' Worth a look at load, volume, or recovery.') }),
+        coachPrompt: tr("My {name} hasn't improved in {sessionsSincePR} sessions. Based on my training history, why might it be stalling and how do I break through the plateau?", { name: entry.name, sessionsSincePR }),
         priority: 80 + Math.min(sessionsSincePR, 6),
       },
     });
@@ -338,9 +339,9 @@ function detectLowVolume(workouts: InsightWorkout[], now: Date): Insight | null 
     type: 'suggestion',
     icon: 'trending-up',
     kicker: 'TIP',
-    title: `${worst.muscle} volume looks low`,
-    body: `About ${worst.avg.toFixed(0)} sets/week — under the ~${worst.floor}-set range most people need to grow it.`,
-    coachPrompt: `I'm only averaging about ${worst.avg.toFixed(0)} sets of ${worst.muscle.toLowerCase()} per week. Is that enough for my goal, and how should I add volume without overloading my schedule?`,
+    title: tr('{muscle} volume looks low', { muscle: trMuscle(worst.muscle) }),
+    body: tr('About {avg} sets/week — under the ~{floor}-set range most people need to grow it.', { avg: worst.avg.toFixed(0), floor: worst.floor }),
+    coachPrompt: tr("I'm only averaging about {avg} sets of {muscle} per week. Is that enough for my goal, and how should I add volume without overloading my schedule?", { avg: worst.avg.toFixed(0), muscle: lc(trMuscle(worst.muscle)) }),
     priority: 60 + Math.round(worst.deficit * 12),
     subject: worst.muscle,
   };
@@ -369,10 +370,10 @@ function detectImbalance(workouts: InsightWorkout[], now: Date): Insight | null 
     id: `imbalance:${worst.big}-${worst.small}:${isoWeek(now)}`,
     type: 'warning',
     icon: 'alert-triangle',
-    kicker: 'HEADS UP',
-    title: `${worst.big} is outpacing ${worst.small}`,
-    body: `You're training ${worst.big.toLowerCase()} about ${worst.ratio.toFixed(1)}× as much as ${worst.small.toLowerCase()}. Imbalances can hurt posture and progress.`,
-    coachPrompt: `My ${worst.big.toLowerCase()} volume is roughly ${worst.ratio.toFixed(1)}× my ${worst.small.toLowerCase()} volume. Should I rebalance to avoid injury or postural issues, and how would you adjust my split?`,
+    kicker: tr('HEADS UP'),
+    title: tr('{big} is outpacing {small}', { big: trMuscle(worst.big), small: trMuscle(worst.small) }),
+    body: tr("You're training {big} about {ratio}× as much as {small}. Imbalances can hurt posture and progress.", { big: lc(trMuscle(worst.big)), ratio: dec(worst.ratio.toFixed(1)), small: lc(trMuscle(worst.small)) }),
+    coachPrompt: tr('My {big} volume is roughly {ratio}× my {small} volume. Should I rebalance to avoid injury or postural issues, and how would you adjust my split?', { big: lc(trMuscle(worst.big)), ratio: dec(worst.ratio.toFixed(1)), small: lc(trMuscle(worst.small)) }),
     priority: 75 + Math.min(Math.round(worst.ratio), 6),
     subject: worst.big,
   };
@@ -391,10 +392,10 @@ function detectInactivity(workouts: InsightWorkout[], now: Date): Insight | null
     id: `inactive:${isoWeek(now)}`,
     type: 'warning',
     icon: 'clock',
-    kicker: 'HEADS UP',
-    title: `${days} days since your last workout`,
-    body: `Consistency drives results more than any single session. Want help easing back in?`,
-    coachPrompt: `I haven't trained in ${days} days. How do I get back into it without overdoing the first session, and how can I stay consistent?`,
+    kicker: tr('HEADS UP'),
+    title: tr('{days} days since your last workout', { days }),
+    body: tr('Consistency drives results more than any single session. Want help easing back in?'),
+    coachPrompt: tr("I haven't trained in {days} days. How do I get back into it without overdoing the first session, and how can I stay consistent?", { days }),
     priority: 72 + Math.min(days, 8),
   };
 }
@@ -421,9 +422,9 @@ function detectStreakMilestone(workouts: InsightWorkout[], now: Date): Insight |
     type: 'victory',
     icon: 'zap',
     kicker: 'STREAK',
-    title: `${streak}-day streak 🔥`,
-    body: `You've trained ${milestone}+ days in a row. That consistency is exactly what builds long-term progress.`,
-    coachPrompt: `I'm on a ${streak}-day training streak. How do I keep this momentum while making sure I'm recovering enough?`,
+    title: tr('{streak}-day streak 🔥', { streak }),
+    body: tr("You've trained {milestone}+ days in a row. That consistency is exactly what builds long-term progress.", { milestone }),
+    coachPrompt: tr("I'm on a {streak}-day training streak. How do I keep this momentum while making sure I'm recovering enough?", { streak }),
     priority: 68 + Math.min(Math.floor(milestone / 10), 6),
   };
 }

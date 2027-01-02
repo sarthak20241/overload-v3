@@ -1,19 +1,20 @@
 // A card can only address these operations. Native routes and store URLs are
 // selected by the app, never supplied by the model.
+import { tr } from './i18n.ts';
 const SIMPLE_ACTIONS = {
-  sign_out: ['Sign out', 'Sign out of Overload on this device.', 'Sign out'],
-  delete_account: ['Delete account', 'Permanently delete your Overload account and its data. Store subscriptions are managed separately.', 'Review deletion'],
-  buy_plan: ['Shop Overload plans', 'Review the current price and terms, then confirm in your store.', 'View plans'],
-  restore_purchases: ['Restore purchases', 'Check for purchases made with your current store account.', 'Restore purchases'],
-  manage_subscription: ['Manage subscription', 'Review or change your renewal in the store where you subscribed.', 'Manage subscription'],
-  enable_notifications: ['Enable notifications', 'Your device may ask whether Overload can send notifications.', 'Enable notifications'],
-  connect_health: ['Connect health data', 'Choose which health data Overload may read, then sync it here.', 'Connect health'],
-  sync_health: ['Sync health data', 'Bring in new data from your connected health app.', 'Sync now'],
-  microphone_permission: ['Allow microphone access', 'Your device controls microphone access for voice input.', 'Allow microphone'],
-  camera_permission: ['Allow camera access', 'Your device controls camera access for meal photos and Form Check.', 'Allow camera'],
-  app_permissions: ['Manage app permissions', 'Review or change Overload permissions in your device settings.', 'Open device settings'],
-  import_hevy: ['Import Hevy workouts', 'Choose your Hevy CSV file, then review the workouts and weight unit here.', 'Choose Hevy CSV file'],
-  meal_camera: ['Photograph a meal', 'Take or select a photo and review it before adding food to your diary.', 'Open meal camera'],
+  sign_out: [tr('Sign out'), tr('Sign out of Overload on this device.'), tr('Sign out')],
+  delete_account: [tr('Delete account'), tr('Permanently delete your Overload account and its data. Store subscriptions are managed separately.'), tr('Review deletion')],
+  buy_plan: [tr('Shop Overload plans'), tr('Review the current price and terms, then confirm in your store.'), tr('View plans')],
+  restore_purchases: [tr('Restore purchases'), tr('Check for purchases made with your current store account.'), tr('Restore purchases')],
+  manage_subscription: [tr('Manage subscription'), tr('Review or change your renewal in the store where you subscribed.'), tr('Manage subscription')],
+  enable_notifications: [tr('Enable notifications'), tr('Your device may ask whether Overload can send notifications.'), tr('Enable notifications')],
+  connect_health: [tr('Connect health data'), tr('Choose which health data Overload may read, then sync it here.'), tr('Connect health')],
+  sync_health: [tr('Sync health data'), tr('Bring in new data from your connected health app.'), tr('Sync now')],
+  microphone_permission: [tr('Allow microphone access'), tr('Your device controls microphone access for voice input.'), tr('Allow microphone')],
+  camera_permission: [tr('Allow camera access'), tr('Your device controls camera access for meal photos and Form Check.'), tr('Allow camera')],
+  app_permissions: [tr('Manage app permissions'), tr('Review or change Overload permissions in your device settings.'), tr('Open device settings')],
+  import_hevy: [tr('Import Hevy workouts'), tr('Choose your Hevy CSV file, then review the workouts and weight unit here.'), tr('Choose Hevy CSV file')],
+  meal_camera: [tr('Photograph a meal'), tr('Take or select a photo and review it before adding food to your diary.'), tr('Open meal camera')],
 } as const;
 
 type SimpleAction = keyof typeof SIMPLE_ACTIONS;
@@ -68,13 +69,13 @@ export function parseDeviceAction(input: Record<string, unknown>): DeviceAction 
 export function describeDeviceAction(action: DeviceAction): { title: string; detail: string; button: string } {
   if (action.operation === 'update_account_name') {
     const fields = [
-      action.firstName && `First name: ${action.firstName}`,
-      action.lastName === '' ? 'Remove last name' : action.lastName && `Last name: ${action.lastName}`,
+      action.firstName && tr('First name: {firstName}', { firstName: action.firstName }),
+      action.lastName === '' ? tr('Remove last name') : action.lastName && tr('Last name: {lastName}', { lastName: action.lastName }),
     ].filter(Boolean);
-    return { title: 'Change account name', detail: fields.join(' · '), button: 'Save name' };
+    return { title: tr('Change account name'), detail: fields.join(' · '), button: tr('Save name') };
   }
   if (action.operation === 'form_camera') {
-    return { title: 'Open Form Check', detail: `Set up the camera for ${action.exerciseName}. You decide when to start recording.`, button: 'Open Form Check' };
+    return { title: tr('Open Form Check'), detail: tr('Set up the camera for {exerciseName}. You decide when to start recording.', { exerciseName: action.exerciseName }), button: tr('Open Form Check') };
   }
   const [title, detail, button] = SIMPLE_ACTIONS[action.operation];
   return { title, detail, button };

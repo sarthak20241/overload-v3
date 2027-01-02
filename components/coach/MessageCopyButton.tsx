@@ -20,6 +20,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { copyToClipboard } from '@/lib/clipboard';
 import { track } from '@/lib/analytics';
+import { tr } from '@/lib/i18n';
 
 const CONFIRM_MS = 2000;
 
@@ -66,7 +67,7 @@ export function MessageCopyButton({
       onPress={onPress}
       hitSlop={10}
       accessibilityRole="button"
-      accessibilityLabel={copied ? 'Copied' : 'Copy message'}
+      accessibilityLabel={copied ? tr('Copied') : tr('Copy message')}
       style={({ pressed }) => [s.btn, { backgroundColor: pressed ? C.muted : 'transparent' }]}
     >
       {/* Fixed box so swapping the glyph can never nudge the layout. */}

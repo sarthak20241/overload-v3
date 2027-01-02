@@ -142,6 +142,7 @@ import {
   type CoachWorkoutEdit,
   type CoachWorkoutEditOp,
 } from '@/lib/workoutCoachEdit';
+import { languageField, lc, locale, tr } from '@/lib/i18n';
 
 /** The outside workout is already queued or in History: nothing to save. */
 class AlreadySaved extends Error {}
@@ -232,31 +233,31 @@ const ORB_EASE = Easing.bezier(0.65, 0, 0.35, 1);
 const ORB_FLIGHT = { duration: 650, easing: ORB_EASE };
 // One-tap openers on the empty chat. Each one Drona can answer from the log.
 const HERO_PROMPTS = [
-  'How did my last workout go?',
-  'Plan my training week',
-  'How much protein do I still need today?',
+  tr('How did my last workout go?'),
+  tr('Plan my training week'),
+  tr('How much protein do I still need today?'),
 ];
 
 // ─── Generation status (plan + workout builders) ─────────────────────────────
 // What the orb says while a plan or workout is built: server phases and tool
 // calls turned into words, and the orb shape that goes with each.
 type GenStatus = { label: string; state: SignalOrbState };
-const GEN_START: GenStatus = { label: 'Reading your training', state: 'thinking' };
+const GEN_START: GenStatus = { label: tr('Reading your training'), state: 'thinking' };
 function genStatusFor(phase: string, payload: Record<string, unknown>): GenStatus | null {
   if (phase === 'tool_use') {
     const tools = Array.isArray(payload.tools) ? (payload.tools as string[]) : [];
-    let label = 'Checking your data';
-    if (tools.some((t) => t === 'draw_form_picture')) label = 'Drawing it for you';
-    else if (tools.some((t) => t.includes('exercise_history'))) label = 'Looking up your sets';
-    else if (tools.some((t) => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
-    else if (tools.some((t) => t.includes('muscle_volume'))) label = 'Checking your volume trends';
-    else if (tools.some((t) => t.includes('exercise_catalog'))) label = 'Finding the right exercises';
-    else if (tools.some((t) => t.includes('query_sql'))) label = 'Querying your training data';
+    let label = tr('Checking your data');
+    if (tools.some((t) => t === 'draw_form_picture')) label = tr('Drawing it for you');
+    else if (tools.some((t) => t.includes('exercise_history'))) label = tr('Looking up your sets');
+    else if (tools.some((t) => t.includes('recent_workouts'))) label = tr('Pulling your recent workouts');
+    else if (tools.some((t) => t.includes('muscle_volume'))) label = tr('Checking your volume trends');
+    else if (tools.some((t) => t.includes('exercise_catalog'))) label = tr('Finding the right exercises');
+    else if (tools.some((t) => t.includes('query_sql'))) label = tr('Querying your training data');
     return { label, state: 'searching' };
   }
-  if (phase === 'generating_plan') return { label: 'Building your plan', state: 'thinking' };
-  if (phase === 'generating_workout') return { label: 'Building your workout', state: 'thinking' };
-  if (phase === 'thinking') return { label: 'Thinking', state: 'thinking' };
+  if (phase === 'generating_plan') return { label: tr('Building your plan'), state: 'thinking' };
+  if (phase === 'generating_workout') return { label: tr('Building your workout'), state: 'thinking' };
+  if (phase === 'thinking') return { label: tr('Thinking'), state: 'thinking' };
   return null;
 }
 
@@ -391,13 +392,13 @@ function SentFiles({ files }: { files: SentChatFile[] }) {
             source={{ uri: f.uri }}
             style={s.sentThumb}
             onError={() => setBroken((b) => ({ ...b, [i]: true }))}
-            accessibilityLabel="Photo you sent"
+            accessibilityLabel={tr('Photo you sent')}
           />
         ) : (
           <View key={i} style={[s.sentDoc, { borderColor: C.border }]}>
             <Icon name={f.kind === 'image' ? 'image' : 'file-text'} size={12} color={C.textSecondary} />
             <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>
-              {f.kind === 'image' ? 'Photo' : f.name ?? 'PDF'}
+              {f.kind === 'image' ? tr('Photo') : f.name ?? tr('PDF')}
             </Text>
           </View>
         ),
@@ -413,13 +414,13 @@ function CitationList({ citations }: { citations: Citation[] }) {
       <View style={s.citationHeader}>
         <Icon name="book-open" size={11} color={C.textMuted} />
         <Text style={[s.citationHeaderText, { color: C.textMuted }]}>
-          Sources
+          {tr('Sources')}
         </Text>
       </View>
       {citations.map((c) => {
         const surname = c.authors[0]?.split(' ')[0] ?? 'Unknown';
         const meta = c.authors.length > 1
-          ? `${surname} et al.${c.year ? ` · ${c.year}` : ''}`
+          ? tr('{surname} et al.{x}', { surname, x: c.year ? ` · ${c.year}` : '' })
           : `${surname}${c.year ? ` · ${c.year}` : ''}`;
         return (
           <Pressable
@@ -459,7 +460,7 @@ const DAYS_OPTIONS = ['2 days', '3 days', '4 days', '5 days', '6 days'];
  * canned mock text as if it were a real model response.
  */
 export class AICoachUnavailableError extends Error {
-  constructor(message = 'Drona AI is currently unavailable. Try again in a moment.') {
+  constructor(message = tr('Drona AI is currently unavailable. Try again in a moment.')) {
     super(message);
     this.name = 'AICoachUnavailableError';
   }
@@ -478,7 +479,7 @@ async function callAICoach(
   if (isSupabaseConfigured) {
     try {
       const { data, error } = await supabase.functions.invoke('ai-coach', {
-        body: { messages },
+        body: { messages, ...languageField() },
       });
       if (error) {
         // supabase-js wraps non-2xx as FunctionsHttpError whose message is
@@ -751,6 +752,7 @@ function callAICoachStreaming(
         body: JSON.stringify({
           messages,
           stream: true,
+          ...languageField(),
           // This app draws tables, charts and stat tiles (lib/coachBlocks),
           // plays form clips for exercises Drona names (clips_v1), gives every
           // named exercise a card with a YouTube button (clips_v2), and shows a
@@ -1089,18 +1091,18 @@ function createTypewriter(
 function getMockResponse(userMsg: string): string {
   const lower = userMsg.toLowerCase();
   if (lower.includes('workout') || lower.includes('create')) {
-    return "Here's a workout I'd suggest based on your goals:\n\n**Push Day**\n- Bench Press: 4x8-10\n- Overhead Press: 3x8-12\n- Incline Dumbbell Press: 3x10-12\n- Lateral Raises: 3x12-15\n- Tricep Pushdowns: 3x12-15\n\nThis targets chest, shoulders, and triceps with progressive overload in mind. Want me to save this as a routine?";
+    return tr("Here's a workout I'd suggest based on your goals:\n\n**Push Day**\n- Bench Press: 4x8-10\n- Overhead Press: 3x8-12\n- Incline Dumbbell Press: 3x10-12\n- Lateral Raises: 3x12-15\n- Tricep Pushdowns: 3x12-15\n\nThis targets chest, shoulders, and triceps with progressive overload in mind. Want me to save this as a routine?");
   }
   if (lower.includes('plan') || lower.includes('program')) {
-    return "I'd recommend a 4-day Push/Pull/Legs split:\n\n**Day 1 - Push**: Bench, OHP, Incline DB, Lateral Raises, Tricep Pushdowns\n**Day 2 - Pull**: Deadlift, Rows, Pull-ups, Face Pulls, Curls\n**Day 3 - Rest**\n**Day 4 - Legs**: Squats, RDL, Leg Press, Leg Curls, Calf Raises\n**Day 5 - Upper**: Bench, Rows, OHP, Pull-ups, Arms\n\nWant me to create these routines for you?";
+    return tr("I'd recommend a 4-day Push/Pull/Legs split:\n\n**Day 1 - Push**: Bench, OHP, Incline DB, Lateral Raises, Tricep Pushdowns\n**Day 2 - Pull**: Deadlift, Rows, Pull-ups, Face Pulls, Curls\n**Day 3 - Rest**\n**Day 4 - Legs**: Squats, RDL, Leg Press, Leg Curls, Calf Raises\n**Day 5 - Upper**: Bench, Rows, OHP, Pull-ups, Arms\n\nWant me to create these routines for you?");
   }
   if (lower.includes('progress') || lower.includes('pr')) {
-    return "Based on your recent workouts, you've been making solid progress! Your bench press volume has increased 12% over the last 4 weeks. Keep pushing for progressive overload by adding small weight increments each session.";
+    return tr("Based on your recent workouts, you've been making solid progress! Your bench press volume has increased 12% over the last 4 weeks. Keep pushing for progressive overload by adding small weight increments each session.");
   }
   if (lower.includes('nutrition') || lower.includes('diet') || lower.includes('eat')) {
-    return "For muscle building, aim for 1.6-2.2g protein per kg bodyweight daily. Focus on whole foods, stay hydrated, and time your meals around your training. Pre-workout: carbs + protein. Post-workout: protein + carbs within 2 hours.";
+    return tr('For muscle building, aim for 1.6-2.2g protein per kg bodyweight daily. Focus on whole foods, stay hydrated, and time your meals around your training. Pre-workout: carbs + protein. Post-workout: protein + carbs within 2 hours.');
   }
-  return "I can help with programming, nutrition, recovery, and progression. What do you want to work on?";
+  return tr('I can help with programming, nutrition, recovery, and progression. What do you want to work on?');
 }
 
 // ─── Dropdown Picker ─────────────────────────────────────────────────────────
@@ -1123,7 +1125,7 @@ function DropdownPicker({
         style={[s.dropdownBtn, { backgroundColor: C.inputBg, borderColor: C.border }]}
         activeOpacity={0.7}
       >
-        <Text style={[s.dropdownText, { color: C.foreground }]}>{value}</Text>
+        <Text style={[s.dropdownText, { color: C.foreground }]}>{tr(value)}</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
       </TouchableOpacity>
       {open && (
@@ -1142,7 +1144,7 @@ function DropdownPicker({
                 s.dropdownItemText,
                 { color: C.foreground },
                 value === opt && { color: C.accentText, fontWeight: FontWeight.semibold },
-              ]}>{opt}</Text>
+              ]}>{tr(opt)}</Text>
             </TouchableOpacity>
           ))}
         </View>
@@ -1156,10 +1158,10 @@ function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
   const { C } = useTheme();
 
   const options: { screen: Screen; icon: IconName; title: string; sub: string }[] = [
-    { screen: 'chat', icon: 'message-circle', title: 'Chat with Drona AI', sub: 'Talk progress, PRs, plateaus, or anything on your mind' },
-    { screen: 'program', icon: 'target', title: 'Build a Program', sub: 'A multi-week plan with diet and training phases toward your goal' },
-    { screen: 'plan', icon: 'calendar', title: 'Generate Workout Plan', sub: 'Multi-day program tailored to your goals' },
-    { screen: 'workout', icon: 'dumbbell', title: 'Generate a Workout', sub: 'Single session designed for today' },
+    { screen: 'chat', icon: 'message-circle', title: tr('Chat with Drona AI'), sub: tr('Talk progress, PRs, plateaus, or anything on your mind') },
+    { screen: 'program', icon: 'target', title: tr('Build a Program'), sub: tr('A multi-week plan with diet and training phases toward your goal') },
+    { screen: 'plan', icon: 'calendar', title: tr('Generate Workout Plan'), sub: tr('Multi-day program tailored to your goals') },
+    { screen: 'workout', icon: 'dumbbell', title: tr('Generate a Workout'), sub: tr('Single session designed for today') },
   ];
 
   return (
@@ -1169,8 +1171,8 @@ function MenuScreen({ onNavigate }: { onNavigate: (screen: Screen) => void }) {
         <View style={[s.menuIconWrap, { backgroundColor: C.primarySubtle }]}>
           <SparkleIcon size={28} color={C.accentText} state="idle" />
         </View>
-        <Text style={[s.menuTitle, { color: C.foreground }]}>What would you like to do?</Text>
-        <Text style={[s.menuSub, { color: C.mutedFg }]}>Knows every rep and PR you've logged. Ask, plan, or build.</Text>
+        <Text style={[s.menuTitle, { color: C.foreground }]}>{tr('What would you like to do?')}</Text>
+        <Text style={[s.menuSub, { color: C.mutedFg }]}>{tr("Knows every rep and PR you've logged. Ask, plan, or build.")}</Text>
       </View>
 
       {/* Option cards */}
@@ -1224,7 +1226,7 @@ function WorkoutEditCard({
       <View style={s.editCardHead}>
         <SparkleIcon size={13} color={C.accentText} />
         <Text style={[s.editCardTitle, { color: C.accentText }]}>
-          {result ? (deadEnd ? 'Not applied' : 'Applied to your workout') : 'Change your workout'}
+          {result ? (deadEnd ? tr('Not applied') : tr('Applied to your workout')) : tr('Change your workout')}
         </Text>
       </View>
 
@@ -1253,10 +1255,10 @@ function WorkoutEditCard({
           style={[s.editApplyBtn, { backgroundColor: C.accent }]}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Apply this change to my workout"
+          accessibilityLabel={tr('Apply this change to my workout')}
         >
           <Icon name="check" size={14} color={C.primaryFg} />
-          <Text style={[s.editApplyText, { color: C.primaryFg }]}>Apply to workout</Text>
+          <Text style={[s.editApplyText, { color: C.primaryFg }]}>{tr('Apply to workout')}</Text>
         </TouchableOpacity>
       )}
     </Animated.View>
@@ -1448,7 +1450,7 @@ function ChatScreen({
       : {
           id: '1',
           role: 'assistant',
-          content: "I'm Drona AI. Ask me anything about your training, recovery, or progression. Or say \"create a workout\" and I'll build one for you.",
+          content: tr('I\'m Drona AI. Ask me anything about your training, recovery, or progression. Or say "create a workout" and I\'ll build one for you.'),
         };
   // Persisted conversation state (lib/coachConversations). Disabled in workout
   // mode, where the chat is intentionally ephemeral and re-seeded per open.
@@ -1798,7 +1800,7 @@ function ChatScreen({
     const assistantId = (Date.now() + 1).toString();
     const placeholder: ChatMessage = {
       id: assistantId, role: 'assistant', content: '',
-      thinkingPhase: 'Thinking',
+      thinkingPhase: tr('Thinking'),
     };
     // What the chat holds before this turn. A topic starts from nothing.
     const fresh = !!topicMsg;
@@ -1867,7 +1869,7 @@ function ChatScreen({
         if (pendingAssistantIdRef.current !== assistantId) return;
         const errText = err instanceof AICoachUnavailableError
           ? err.message
-          : 'Drona AI is currently unavailable. Try again in a moment.';
+          : tr('Drona AI is currently unavailable. Try again in a moment.');
         setMessages(prev => prev.map(m => m.id === assistantId ? { ...m, content: errText } : m));
         setTurnFailed(true);
       }
@@ -1986,19 +1988,19 @@ function ChatScreen({
         }
         // Translate server phase tokens into friendly UI labels. The labels
         // show up under the spinner while the message bubble is still empty.
-        let label = 'Thinking';
+        let label = tr('Thinking');
         if (phase === 'tool_use') {
           const tools = Array.isArray((payload as { tools?: unknown }).tools)
             ? ((payload as { tools: string[] }).tools)
             : [];
-          if (tools.some(t => t === 'draw_form_picture')) label = 'Drawing it for you';
-          else if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
-          else if (tools.some(t => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
-          else if (tools.some(t => t.includes('workout_detail'))) label = 'Reviewing that workout';
-          else if (tools.some(t => t.includes('muscle_volume'))) label = 'Checking your volume trends';
-          else if (tools.some(t => t.includes('exercise_catalog'))) label = 'Finding the right exercise';
-          else if (tools.some(t => t.includes('query_sql'))) label = 'Querying your training data';
-          else label = 'Checking your data';
+          if (tools.some(t => t === 'draw_form_picture')) label = tr('Drawing it for you');
+          else if (tools.some(t => t.includes('exercise_history'))) label = tr('Looking up your sets');
+          else if (tools.some(t => t.includes('recent_workouts'))) label = tr('Pulling your recent workouts');
+          else if (tools.some(t => t.includes('workout_detail'))) label = tr('Reviewing that workout');
+          else if (tools.some(t => t.includes('muscle_volume'))) label = tr('Checking your volume trends');
+          else if (tools.some(t => t.includes('exercise_catalog'))) label = tr('Finding the right exercise');
+          else if (tools.some(t => t.includes('query_sql'))) label = tr('Querying your training data');
+          else label = tr('Checking your data');
         }
         setMessages(prev => prev.map(m =>
           // Set even mid-reply: a lookup after the first line lifts the orb again.
@@ -2059,8 +2061,8 @@ function ChatScreen({
       onCapHit: (kind) => {
         typewriter.fail(
           kind === 'cap'
-            ? "That's my three for today. Free coaching resets tomorrow. Or go unlimited and I'll answer everything, and reprogram your week as you train."
-            : 'Full plan generation is an Overload Pro feature. Your current plan is yours to keep; fresh programming is my paid work.',
+            ? tr("That's my three for today. Free coaching resets tomorrow. Or go unlimited and I'll answer everything, and reprogram your week as you train.")
+            : tr('Full plan generation is an Overload Pro feature. Your current plan is yours to keep; fresh programming is my paid work.'),
         );
         // The moment a free user hits the wall. Paired with paywall_viewed
         // this is the whole "does the cap actually sell Pro?" question.
@@ -2134,7 +2136,7 @@ function ChatScreen({
       if (e instanceof CameraDeniedError) {
         Alert.alert(ATTACH_COPY.cameraOff, undefined, [
           { text: 'OK', style: 'cancel' },
-          { text: 'Open Settings', onPress: () => void Linking.openSettings() },
+          { text: tr('Open Settings'), onPress: () => void Linking.openSettings() },
         ]);
         return;
       }
@@ -2265,7 +2267,7 @@ function ChatScreen({
   const applyTargetProposal = useCallback(async () => {
     if (!targetProposal || applyingTargets) return;
     if (!isSupabaseConfigured || !supabase || !userId) {
-      toast.info('Sign in to update your targets');
+      toast.info(tr('Sign in to update your targets'));
       setTargetProposal(null);
       return;
     }
@@ -2288,12 +2290,12 @@ function ChatScreen({
         protein_g: submitted.protein_g ?? null,
         has_rationale: !!submitted.rationale,
       });
-      toast.success('Targets updated');
+      toast.success(tr('Targets updated'));
       settleTargetCard(submitted.messageId, 'done');
       setTargetProposal((cur) => (cur === submitted ? null : cur));
     } catch (e) {
       console.warn('[targets] apply failed:', e);
-      toast.error("Couldn't update your targets");
+      toast.error(tr("Couldn't update your targets"));
     } finally {
       setApplyingTargets(false);
     }
@@ -2416,7 +2418,7 @@ function ChatScreen({
     const tz = deviceTimeZone();
     const { suggestion, error } = tz
       ? await requestPlanChange(supabase, userId, tz, planChangesForRequest(entry.schedule))
-      : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
+      : { suggestion: null, error: tr('Your phone did not say its time zone, so nothing changed.') };
     // Only a pick the server saved goes to the dashboard: an unsaved one could
     // be replaced by the next read. Without it, Home picks it up on its next open.
     const pickShown = !!suggestion && !!userId && suggestion.day === localDayISO();
@@ -2444,7 +2446,7 @@ function ChatScreen({
     const tz = deviceTimeZone();
     const { suggestion, error } = tz
       ? await requestPlanChange(supabase, userId, tz, [dayWorkoutChange(entry.plan)])
-      : { suggestion: null, error: 'Your phone did not say its time zone, so nothing changed.' };
+      : { suggestion: null, error: tr('Your phone did not say its time zone, so nothing changed.') };
     // The plan row is saved even when today's pick could not be: tell the
     // dashboard to read today's plan again either way, so the card shows it now.
     const isToday = entry.plan.day === localDayISO();
@@ -2471,7 +2473,7 @@ function ChatScreen({
     if (!entry || (entry.result && !entry.result.error) || entry.log.problem) return;
     if (outsideRef.current.has(cardId)) return;
     if (!userId) {
-      setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, result: { error: 'Sign in to save workouts to History.' } } : e)));
+      setOutsides((prev) => prev.map((e) => (e.id === cardId ? { ...e, result: { error: tr('Sign in to save workouts to History.') } } : e)));
       return;
     }
     outsideRef.current.add(cardId);
@@ -2503,9 +2505,9 @@ function ChatScreen({
       void flushNow();
     } catch (e) {
       if (e instanceof AlreadySaved) {
-        error = 'This session is already in your History.';
+        error = tr('This session is already in your History.');
       } else {
-        error = 'Could not save it just now. Try again.';
+        error = tr('Could not save it just now. Try again.');
         settled = false;
         outsideRef.current.delete(cardId);
       }
@@ -2593,7 +2595,7 @@ function ChatScreen({
   const stage: 'empty' | 'first' | 'chat' = workoutContext
     ? 'chat'
     : userTurns === 0 ? 'empty' : userTurns === 1 && pendingMsg && pendingMsg.content === '' ? 'first' : 'chat';
-  const statusLabel = pendingMsg?.thinkingPhase ?? 'Thinking';
+  const statusLabel = pendingMsg?.thinkingPhase ?? tr('Thinking');
   const lifted = stage === 'chat' && !!pendingMsg;
   // A reply that just finished shows the orb's tick for a moment.
   const [showTick, setShowTick] = useState(false);
@@ -2610,7 +2612,7 @@ function ChatScreen({
   // listening sphere: calm when idle, rippling while you type, rippling hard
   // while words land.
   const orbShape: SignalOrbState = pendingMsg
-    ? (statusLabel === 'Thinking' ? 'thinking' : 'searching')
+    ? (statusLabel === tr('Thinking') ? 'thinking' : 'searching')
     : writingMsg ? 'listening' : showTick ? 'done' : 'listening';
   const orbLevel = writingMsg ? 0.85 : input.trim() ? 0.55 : 0.12;
 
@@ -2783,10 +2785,10 @@ function ChatScreen({
 
       {workoutContext ? (
         <View style={[s.screenHeader, { borderColor: stage === 'chat' ? C.borderSubtle : 'transparent' }]}>
-          <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+          <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
             <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
-          <Text style={[s.screenTitle, { color: C.foreground }]}>Drona AI · Live session</Text>
+          <Text style={[s.screenTitle, { color: C.foreground }]}>{tr('Drona AI · Live session')}</Text>
         </View>
       ) : (
         <View style={s.chatHeader}>
@@ -2799,7 +2801,7 @@ function ChatScreen({
               }}
               style={s.headerBtn}
               accessibilityRole="button"
-              accessibilityLabel="Your chats"
+              accessibilityLabel={tr('Your chats')}
             >
               <Icon name="panel-left" size={19} color={C.foreground} />
             </TouchableOpacity>
@@ -2812,7 +2814,7 @@ function ChatScreen({
                 onPress={() => { Keyboard.dismiss(); setShowChatSettings(true); }}
                 style={s.headerBtn}
                 accessibilityRole="button"
-                accessibilityLabel="Drona chat settings"
+                accessibilityLabel={tr('Drona chat settings')}
                 accessibilityValue={{ text: DRONA_APPROVAL_OPTIONS.find((option) => option.mode === approval.mode)?.label }}
               >
                 <Icon name="settings" size={18} color={C.foreground} />
@@ -2828,7 +2830,7 @@ function ChatScreen({
                 }}
                 style={s.headerBtn}
                 accessibilityRole="button"
-                accessibilityLabel="Start a new chat"
+                accessibilityLabel={tr('Start a new chat')}
               >
                 <Icon name="edit" size={18} color={C.foreground} />
               </TouchableOpacity>
@@ -2839,7 +2841,7 @@ function ChatScreen({
               onPress={closeCoach ?? onBack}
               style={s.headerBtn}
               accessibilityRole="button"
-              accessibilityLabel="Close Drona AI"
+              accessibilityLabel={tr('Close Drona AI')}
             >
               <Icon name="x" size={21} color={C.foreground} />
             </TouchableOpacity>
@@ -2884,8 +2886,8 @@ function ChatScreen({
             <View style={s.heroText}>
               {stage === 'empty' ? (
                 <Animated.View key="greet" entering={FadeIn.duration(300)} style={s.heroTextInner}>
-                  <Text style={[s.heroEyebrow, { color: C.textDim }]}>COACH DRONA</Text>
-                  <Text style={[s.heroGreeting, { color: C.foreground }]}>What are we working on today?</Text>
+                  <Text style={[s.heroEyebrow, { color: C.textDim }]}>{tr('COACH DRONA')}</Text>
+                  <Text style={[s.heroGreeting, { color: C.foreground }]}>{tr('What are we working on today?')}</Text>
                 </Animated.View>
               ) : stage === 'first' ? (
                 <Animated.View key="status" entering={FadeIn.duration(350)} style={s.heroTextInner}>
@@ -2951,7 +2953,7 @@ function ChatScreen({
               <Pressable
                 onLongPress={() => openSelectSheet(msg)}
                 delayLongPress={350}
-                accessibilityHint="Press and hold to select text"
+                accessibilityHint={tr('Press and hold to select text')}
                 style={
                   msg.role === 'user'
                     ? [s.chatBubble, s.userBubble, { backgroundColor: userBubbleBg }]
@@ -3018,7 +3020,7 @@ function ChatScreen({
                   />
                 ) : (
                   <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>
-                    Drona couldn’t prepare this action. Check the details and ask again.
+                    {tr('Drona couldn’t prepare this action. Check the details and ask again.')}
                   </Text>
                 )
               )}
@@ -3120,16 +3122,16 @@ function ChatScreen({
               <View style={[s.capPip, { backgroundColor: C.primary }]} />
               <View style={[s.capPip, { backgroundColor: C.primary }]} />
               <View style={[s.capPip, { backgroundColor: C.primary }]} />
-              <Text style={[s.capMeterText, { color: C.textMuted }]}>3 of 3 free messages used</Text>
+              <Text style={[s.capMeterText, { color: C.textMuted }]}>{tr('3 of 3 free messages used')}</Text>
             </View>
           )}
           <TouchableOpacity
             onPress={() => onRequestUpgrade(capHit)}
             style={[s.capCta, { backgroundColor: C.accent }]}
             accessibilityRole="button"
-            accessibilityLabel="Start my 7 days free"
+            accessibilityLabel={tr('Start my 7 days free')}
           >
-            <Text style={[s.capCtaText, { color: C.primaryFg }]}>Start my 7 days free</Text>
+            <Text style={[s.capCtaText, { color: C.primaryFg }]}>{tr('Start my 7 days free')}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -3140,7 +3142,7 @@ function ChatScreen({
         <View style={{ marginHorizontal: Spacing.lg, marginBottom: Spacing.sm, padding: Spacing.md, borderRadius: Radius.lg, borderWidth: 1, backgroundColor: C.card, borderColor: C.primaryBorder, gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Icon name="target" size={13} color={C.accentText} />
-            <Text style={{ color: C.accentText, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.3 }}>NEW TARGETS</Text>
+            <Text style={{ color: C.accentText, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.3 }}>{tr('NEW TARGETS')}</Text>
           </View>
           <Text style={{ color: C.foreground, fontSize: FontSize.base, fontWeight: FontWeight.semibold }}>
             {[`${targetProposal.calories} kcal`, `${targetProposal.protein_g}g protein`,
@@ -3156,7 +3158,7 @@ function ChatScreen({
               disabled={applyingTargets}
               style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.muted }}
             >
-              <Text style={{ color: C.mutedFg, fontSize: FontSize.sm, fontWeight: FontWeight.medium }}>Dismiss</Text>
+              <Text style={{ color: C.mutedFg, fontSize: FontSize.sm, fontWeight: FontWeight.medium }}>{tr('Dismiss')}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={applyTargetProposal}
@@ -3164,7 +3166,7 @@ function ChatScreen({
               style={{ flex: 1, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6, paddingVertical: 10, borderRadius: Radius.lg, backgroundColor: C.accent, opacity: applyingTargets ? 0.6 : 1 }}
             >
               <Icon name="check" size={14} color={C.primaryFg} />
-              <Text style={{ color: C.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>Apply</Text>
+              <Text style={{ color: C.primaryFg, fontSize: FontSize.sm, fontWeight: FontWeight.semibold }}>{tr('Apply')}</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -3199,7 +3201,7 @@ function ChatScreen({
                   ) : (
                     <View style={s.attachDoc}>
                       <Icon name="file-text" size={14} color={C.textSecondary} />
-                      <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>{f.name ?? 'PDF'}</Text>
+                      <Text numberOfLines={1} style={[s.attachDocName, { color: C.foreground }]}>{f.name ?? tr('PDF')}</Text>
                     </View>
                   )}
                   <Pressable
@@ -3232,7 +3234,7 @@ function ChatScreen({
             <TextInput
               value={draft.value}
               onChangeText={draft.onChangeText}
-              placeholder={writingMsg ? 'Drona AI is writing' : workoutContext ? 'Ask about this set, a swap, form…' : 'Ask Drona AI anything'}
+              placeholder={writingMsg ? tr('Drona AI is writing') : workoutContext ? tr('Ask about this set, a swap, form…') : tr('Ask Drona AI anything')}
               placeholderTextColor={C.textMuted}
               style={[s.chatInput, { color: C.foreground }]}
               multiline
@@ -3252,7 +3254,7 @@ function ChatScreen({
                 onPress={handleStop}
                 style={[s.sendBtn, { backgroundColor: C.foreground, marginRight: 6 }]}
                 accessibilityRole="button"
-                accessibilityLabel="Stop generating"
+                accessibilityLabel={tr('Stop generating')}
                 hitSlop={6}
               >
                 <View style={[s.stopSquare, { backgroundColor: C.background }]} />
@@ -3261,7 +3263,7 @@ function ChatScreen({
                 onPress={() => { haptics.tick(); queueSend(!queuedSend); }}
                 style={[s.sendBtn, { backgroundColor: queuedSend ? C.muted : C.primary }]}
                 accessibilityRole="button"
-                accessibilityLabel={queuedSend ? 'Sends when Drona finishes. Tap to hold it.' : 'Send when Drona finishes'}
+                accessibilityLabel={queuedSend ? tr('Sends when Drona finishes. Tap to hold it.') : tr('Send when Drona finishes')}
                 hitSlop={6}
               >
                 <Icon name={queuedSend ? 'clock' : 'arrow-up'} size={17} color={queuedSend ? C.textMuted : C.primaryFg} />
@@ -3272,7 +3274,7 @@ function ChatScreen({
                 onPress={handleStop}
                 style={[s.sendBtn, { backgroundColor: C.foreground }]}
                 accessibilityRole="button"
-                accessibilityLabel="Stop generating"
+                accessibilityLabel={tr('Stop generating')}
                 hitSlop={6}
               >
                 <View style={[s.stopSquare, { backgroundColor: C.background }]} />
@@ -3295,7 +3297,7 @@ function ChatScreen({
                   { backgroundColor: hasSendable(input, pendingFiles) ? C.primary : C.muted },
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel="Send"
+                accessibilityLabel={tr('Send')}
               >
                 <Icon name="arrow-up" size={17} color={hasSendable(input, pendingFiles) ? C.primaryFg : C.textMuted} />
               </TouchableOpacity>
@@ -3383,7 +3385,7 @@ function BriefRationale({ text, color }: { text: string; color: string }) {
       suppressHighlighting
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      accessibilityHint={open ? undefined : 'Shows the rest'}
+      accessibilityHint={open ? undefined : tr('Shows the rest')}
     >
       {text}
     </Text>
@@ -3428,11 +3430,11 @@ function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; 
             style={({ pressed }) => [s.exMain, { opacity: pressed ? 0.6 : 1 }]}
             accessibilityRole="button"
             accessibilityLabel={spoken}
-            accessibilityHint="Opens how to do it and the coach's tip"
+            accessibilityHint={tr("Opens how to do it and the coach's tip")}
           >
             <Text style={[s.exName, { color: C.foreground }]}>{ex.name}</Text>
             {ex.planned ? (
-              <Text style={[s.exMeta, { color: C.accentText }]}>Swapped from {ex.planned.name}</Text>
+              <Text style={[s.exMeta, { color: C.accentText }]}>{tr('Swapped from {name}', { name: ex.planned.name })}</Text>
             ) : null}
             <Text style={[s.exMeta, { color: C.textMuted }]}>{metaText}</Text>
           </Pressable>
@@ -3443,7 +3445,7 @@ function PlanExerciseRow({ ex, index, first, onSwap }: { ex: GeneratedExercise; 
               style={[s.exSwapBtn, { backgroundColor: ex.planned ? C.primaryMuted : C.closeBtn }]}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel={`Swap ${ex.name}`}
+              accessibilityLabel={tr('Swap {name}', { name: ex.name })}
             >
               <Icon name="shuffle" size={12} color={ex.planned ? C.accentText : C.foreground} />
             </TouchableOpacity>
@@ -3477,9 +3479,9 @@ function WorkoutCard({
   onSwapExercise?: (index: number) => void;
 }) {
   const { C } = useTheme();
-  const exerciseCountLabel = `${workout.exercises.length} exercise${workout.exercises.length === 1 ? '' : 's'}`;
+  const exerciseCountLabel = (workout.exercises.length === 1 ? tr('{n} exercise', { n: workout.exercises.length }) : tr('{n} exercises', { n: workout.exercises.length }));
   // An estimate, so it keeps its ~.
-  const durationLabel = workout.estimated_duration_min ? ` · ~${workout.estimated_duration_min} min` : '';
+  const durationLabel = workout.estimated_duration_min ? tr(' · ~{estimated_duration_min} min', { estimated_duration_min: workout.estimated_duration_min }) : '';
   // One line under the title: the day's theme, or its focus. A tap opens a
   // longer one; the card is the only place the day note is shown.
   const subLine = workoutNote ?? workout.focus ?? null;
@@ -3505,7 +3507,7 @@ function WorkoutCard({
           suppressHighlighting
           accessibilityRole="button"
           accessibilityState={{ expanded: subOpen }}
-          accessibilityHint={subOpen ? undefined : 'Shows the rest'}
+          accessibilityHint={subOpen ? undefined : tr('Shows the rest')}
         >
           {subLine}
         </Text>
@@ -3783,22 +3785,22 @@ function GeneratePlanScreen({
         if (runIdRef.current !== runId) return;
         setResult({
           name: 'Demo Plan',
-          rationale: 'Demo plan (guest mode). Sign in to get a real coach-designed plan that uses your training data.',
+          rationale: tr('Demo plan (guest mode). Sign in to get a real coach-designed plan that uses your training data.'),
           split_type: 'Push/Pull/Legs',
           days_per_week: 3,
           workouts: [
             {
-              name: 'Push Day', note: 'Chest-led, RIR 1-2',
+              name: 'Push Day', note: tr('Chest-led, RIR 1-2'),
               exercises: [
-                { name: 'Bench Press', sets: 4, reps: '6-8', rest: '120s', note: 'Top set heavy, RIR 1' },
-                { name: 'Incline DB Press', sets: 3, reps: '8-12', rest: '90s', note: 'Hams of the chest, push hard' },
+                { name: 'Bench Press', sets: 4, reps: '6-8', rest: '120s', note: tr('Top set heavy, RIR 1') },
+                { name: 'Incline DB Press', sets: 3, reps: '8-12', rest: '90s', note: tr('Hams of the chest, push hard') },
               ],
             },
             {
-              name: 'Pull Day', note: 'Back volume + biceps',
+              name: 'Pull Day', note: tr('Back volume + biceps'),
               exercises: [
                 { name: 'Pull-ups', sets: 4, reps: '6-10', rest: '120s' },
-                { name: 'Barbell Row', sets: 3, reps: '8-10', rest: '90s', note: 'Strict, no body english' },
+                { name: 'Barbell Row', sets: 3, reps: '8-10', rest: '90s', note: tr('Strict, no body english') },
               ],
             },
           ],
@@ -3843,13 +3845,13 @@ function GeneratePlanScreen({
         onPlanSkeleton: (sk) => {
           if (runIdRef.current !== runId) return;
           planDaysRef.current = sk.days.length;
-          setGenStatus({ label: 'Laying out your week', state: 'thinking' });
+          setGenStatus({ label: tr('Laying out your week'), state: 'thinking' });
         },
         onPlanDay: (index) => {
           if (runIdRef.current !== runId) return;
           const total = planDaysRef.current;
           setGenStatus({
-            label: total > 0 ? `Filling in day ${Math.min(index + 1, total)} of ${total}` : 'Filling in your days',
+            label: total > 0 ? tr('Filling in day {min} of {total}', { min: Math.min(index + 1, total), total }) : tr('Filling in your days'),
             state: 'searching',
           });
         },
@@ -4058,9 +4060,9 @@ function GeneratePlanScreen({
         doneIds={swapCatalog.doneIds}
         kit={swapCatalog.kit}
         excludeIds={swapExcludeIds(workout, index, swapCatalog.exercises)}
-        scopeNote="It saves with your plan."
-        backLabel="Back to the plan"
-        emptyNote="No close match for this one. Keep it, or ask Drona AI to change it."
+        scopeNote={tr('It saves with your plan.')}
+        backLabel={tr('Back to the plan')}
+        emptyNote={tr('No close match for this one. Keep it, or ask Drona AI to change it.')}
         onPick={(row, tier) => {
           track('plan_exercise_swapped', { signup: !!signup, tier, done_before: swapCatalog.doneIds.has(row.id), tagged: !!row.swap_pattern });
           haptics.selection();
@@ -4101,13 +4103,13 @@ function GeneratePlanScreen({
             style={[s.backBtn, { backgroundColor: C.muted }, saving && { opacity: 0.4 }]}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel={signup ? 'Change these with Drona AI' : 'Back'}
+            accessibilityLabel={signup ? tr('Change these with Drona AI') : tr('Back')}
           >
             <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
           <Text style={[s.screenTitle, { color: C.foreground }]}>
-            {phaseId && phaseNumber ? `Phase ${phaseNumber} workouts` : 'Your Plan'}
+            {phaseId && phaseNumber ? tr('Phase {phaseNumber} workouts', { phaseNumber }) : tr('Your Plan')}
           </Text>
         </View>
         <ClipScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
@@ -4167,7 +4169,7 @@ function GeneratePlanScreen({
             style={[s.secondaryBtn, { backgroundColor: C.muted }, (refining || saving) && { opacity: 0.6 }]}
           >
             <Icon name="message-circle" size={14} color={C.mutedFg} />
-            <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? 'Change something with Drona AI' : phaseId ? 'Talk it through with Drona AI' : 'Refine with AI'}</Text>
+            <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{signup ? tr('Change something with Drona AI') : phaseId ? tr('Talk it through with Drona AI') : tr('Refine with AI')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutines(result.workouts)}
@@ -4177,19 +4179,19 @@ function GeneratePlanScreen({
             {saving
               ? <ActivityIndicator size="small" color={C.primaryFg} />
               : <Icon name="check" size={16} color={C.primaryFg} />}
-            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{saving ? 'Saving your workouts…' : signup ? 'Continue' : phaseId ? (phaseNumber ? `Save phase ${phaseNumber} workouts` : 'Save these workouts') : 'Save All Routines'}</Text>
+            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{saving ? tr('Saving your workouts…') : signup ? tr('Continue') : phaseId ? (phaseNumber ? tr('Save phase {phaseNumber} workouts', { phaseNumber }) : tr('Save these workouts')) : tr('Save All Routines')}</Text>
           </TouchableOpacity>
           {signup ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
-              Change them any time with Drona AI.
+              {tr('Change them any time with Drona AI.')}
             </Text>
           ) : phaseId ? (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
-              Nothing is saved until you tap Save. I keep this draft for you.
+              {tr('Nothing is saved until you tap Save. I keep this draft for you.')}
             </Text>
           ) : (
             <Text style={[s.draftNote, { color: C.textMuted }]}>
-              Change them any time with Drona AI.
+              {tr('Change them any time with Drona AI.')}
             </Text>
           )}
         </View>
@@ -4208,29 +4210,29 @@ function GeneratePlanScreen({
         <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
           {/* Sign-up: the plan is on its way, so no Back (lib/signupBuild.ts). */}
           {!signup && (
-            <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+            <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
               <Icon name="arrow-left" size={16} color={C.foreground} />
             </TouchableOpacity>
           )}
           <SparkleIcon size={16} color={C.accentText} />
           {/* A phase build says what is being built, so the wait is not a mystery. */}
-          <Text style={[s.screenTitle, { color: C.foreground }]}>{phaseId ? buildWaitTitle(phaseNumber) : 'Generating…'}</Text>
+          <Text style={[s.screenTitle, { color: C.foreground }]}>{phaseId ? buildWaitTitle(phaseNumber) : tr('Generating…')}</Text>
         </View>
         <View style={s.loadingWrap}>
           <OrbStage
             state={genStatus.state}
             label={genStatus.label}
-            detail={coachIntent || (phaseId ? buildWaitDetail(phaseNumber) : 'Drona AI is designing your plan')}
+            detail={coachIntent || (phaseId ? buildWaitDetail(phaseNumber) : tr('Drona AI is designing your plan'))}
           />
           {!signup && (
           <TouchableOpacity
             onPress={handleStopGeneration}
             style={[s.loadingStopBtn, { borderColor: C.border }]}
             accessibilityRole="button"
-            accessibilityLabel="Stop generating"
+            accessibilityLabel={tr('Stop generating')}
           >
             <View style={[s.stopSquare, { backgroundColor: C.foreground }]} />
-            <Text style={[s.loadingStopText, { color: C.foreground }]}>Stop</Text>
+            <Text style={[s.loadingStopText, { color: C.foreground }]}>{tr('Stop')}</Text>
           </TouchableOpacity>
           )}
         </View>
@@ -4242,11 +4244,11 @@ function GeneratePlanScreen({
   return (
     <View style={{ flex: 1 }}>
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
           <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
-        <Text style={[s.screenTitle, { color: C.foreground }]}>Generate Plan</Text>
+        <Text style={[s.screenTitle, { color: C.foreground }]}>{tr('Generate Plan')}</Text>
       </View>
 
       <ScrollView contentContainerStyle={s.formContent}>
@@ -4254,12 +4256,12 @@ function GeneratePlanScreen({
         <View style={s.formField}>
           <View style={s.formLabelRow}>
             <Icon name="target" size={12} color={C.mutedFg} />
-            <Text style={[s.formLabel, { color: C.mutedFg }]}>Your Goal</Text>
+            <Text style={[s.formLabel, { color: C.mutedFg }]}>{tr('Your Goal')}</Text>
           </View>
           <TextInput
             value={goal}
             onChangeText={setGoal}
-            placeholder="e.g. Build muscle, lose fat, get stronger..."
+            placeholder={tr('e.g. Build muscle, lose fat, get stronger...')}
             placeholderTextColor={C.textMuted}
             style={[s.formInput, { backgroundColor: C.inputBg, color: C.foreground, borderColor: C.border }]}
           />
@@ -4272,14 +4274,14 @@ function GeneratePlanScreen({
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
               <Icon name="calendar" size={12} color={C.mutedFg} />
-              <Text style={[s.formLabel, { color: C.mutedFg }]}>{seed?.note ? 'Cadence' : 'Days/Week'}</Text>
+              <Text style={[s.formLabel, { color: C.mutedFg }]}>{seed?.note ? tr('Cadence') : tr('Days/Week')}</Text>
             </View>
             {/* Same `seed?.note` condition buildInitialPrompt uses, so the
                 picker never claims "follows your phase" while the prompt is
                 actually sending the generic days-based request. */}
             {seed?.note ? (
               <View style={[s.formInput, { backgroundColor: C.inputBg, borderColor: C.border, justifyContent: 'center' }]}>
-                <Text style={{ color: C.mutedFg, fontSize: FontSize.sm }}>Follows your phase</Text>
+                <Text style={{ color: C.mutedFg, fontSize: FontSize.sm }}>{tr('Follows your phase')}</Text>
               </View>
             ) : (
               <DropdownPicker options={DAYS_OPTIONS} value={days} onSelect={setDays} />
@@ -4288,7 +4290,7 @@ function GeneratePlanScreen({
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
               <Icon name="clock" size={12} color={C.mutedFg} />
-              <Text style={[s.formLabel, { color: C.mutedFg }]}>Session Length</Text>
+              <Text style={[s.formLabel, { color: C.mutedFg }]}>{tr('Session Length')}</Text>
             </View>
             <DropdownPicker
               options={coachFormSessionChoices(savedSessionMinutes)}
@@ -4302,7 +4304,7 @@ function GeneratePlanScreen({
         <View style={s.formField}>
           <View style={s.formLabelRow}>
             <SparkleIcon size={12} color={C.mutedFg} />
-            <Text style={[s.formLabel, { color: C.mutedFg }]}>Experience Level</Text>
+            <Text style={[s.formLabel, { color: C.mutedFg }]}>{tr('Experience Level')}</Text>
           </View>
           <View style={[s.levelRow, { borderColor: C.border }]}>
             {(['Beginner', 'Intermediate', 'Advanced'] as const).map((lv) => (
@@ -4319,7 +4321,7 @@ function GeneratePlanScreen({
                   s.levelBtnText,
                   { color: C.mutedFg },
                   level === lv && { color: C.primaryFg, fontWeight: FontWeight.semibold },
-                ]}>{lv}</Text>
+                ]}>{tr(lv)}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -4339,7 +4341,7 @@ function GeneratePlanScreen({
           style={[[s.primaryBtn, { backgroundColor: C.accent }]]}
         >
           <SparkleIcon size={16} color={C.primaryFg} />
-          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Plan</Text>
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Generate Plan')}</Text>
         </TouchableOpacity>
 
         {/* Chat alternative — opens the discuss flow (RefineChatScreen in
@@ -4352,7 +4354,7 @@ function GeneratePlanScreen({
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
           <Icon name="message-circle" size={14} color={C.mutedFg} />
-          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI to refine</Text>
+          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{tr('Or chat with Drona AI to refine')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -4466,7 +4468,7 @@ function GenerateProgramScreen({
   const nowKg = lastAnswers?.currentKg ?? null;
   const goalKg = result.target_weight_kg ?? null;
   const endDate = result.target_date
-    ? new Date(`${result.target_date}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    ? new Date(`${result.target_date}T00:00:00`).toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' })
     : null;
   const showCurve = nowKg != null && goalKg != null && endDate != null && Math.abs(goalKg - nowKg) >= 1;
   const draftSub = [
@@ -4484,12 +4486,12 @@ function GenerateProgramScreen({
           style={[s.backBtn, { backgroundColor: C.muted }]}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={tr('Back')}
         >
           <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
-        <Text style={[s.screenTitle, { color: C.foreground }]}>Your Program</Text>
+        <Text style={[s.screenTitle, { color: C.foreground }]}>{tr('Your Program')}</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24 }}>
         <Animated.View entering={FadeInDown.duration(300)}>
@@ -4501,7 +4503,7 @@ function GenerateProgramScreen({
           <Animated.View entering={FadeInDown.delay(80).duration(400)} style={{ marginTop: Spacing.lg }}>
             <ProjectedCurve
               direction={goalKg! < nowKg! ? 'loss' : 'gain'}
-              startLabel={`Now · ${formatIntakeWeight(nowKg!, unit)}`}
+              startLabel={tr('Now · {nowKg}', { nowKg: formatIntakeWeight(nowKg!, unit) })}
               endLabel={`${endDate} · ${formatIntakeWeight(goalKg!, unit)}`}
             />
           </Animated.View>
@@ -4519,7 +4521,7 @@ function GenerateProgramScreen({
             </View>
             <View style={{ flex: 1 }}>
               <ClampedText lines={4} style={[s.draftCoachText, { color: C.foreground }]} text={textInUnits(result.rationale, planUnits, 'body')} />
-              <Text style={[s.draftCoachSig, { color: C.accentText }]}>WHY THIS PROGRAM</Text>
+              <Text style={[s.draftCoachSig, { color: C.accentText }]}>{tr('WHY THIS PROGRAM')}</Text>
             </View>
           </Animated.View>
         ) : null}
@@ -4531,14 +4533,14 @@ function GenerateProgramScreen({
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
           <Icon name="message-circle" size={14} color={C.mutedFg} />
-          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with Drona AI</Text>
+          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{tr('Refine with Drona AI')}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => onApply(result)} style={[s.primaryBtn, { backgroundColor: C.accent }]}>
           <Icon name="check" size={16} color={C.primaryFg} />
-          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Apply Program</Text>
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Apply Program')}</Text>
         </TouchableOpacity>
         <Text style={[s.draftNote, { color: C.textMuted }]}>
-          Change it any time with Drona AI.
+          {tr('Change it any time with Drona AI.')}
         </Text>
       </View>
     </View>
@@ -4640,11 +4642,11 @@ function GenerateWorkoutScreen({
         if (runIdRef.current !== runId) return;
         setResult({
           name: focus || 'Workout',
-          rationale: 'Demo workout (guest mode). Sign in to get a real coach-designed session that uses your training data.',
-          focus: focus || 'Full body',
+          rationale: tr('Demo workout (guest mode). Sign in to get a real coach-designed session that uses your training data.'),
+          focus: focus || tr('Full body'),
           exercises: [
-            { name: 'Bench Press', sets: 4, reps: '8-10', rest: '90s', note: 'Top set close to failure (RIR 1).' },
-            { name: 'Squat', sets: 4, reps: '6-8', rest: '120s', note: 'Heavy, depth over weight.' },
+            { name: 'Bench Press', sets: 4, reps: '8-10', rest: '90s', note: tr('Top set close to failure (RIR 1).') },
+            { name: 'Squat', sets: 4, reps: '6-8', rest: '120s', note: tr('Heavy, depth over weight.') },
             { name: 'Row', sets: 3, reps: '10-12', rest: '90s' },
           ],
         });
@@ -4789,12 +4791,12 @@ function GenerateWorkoutScreen({
             style={[s.backBtn, { backgroundColor: C.muted }]}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={tr('Back')}
           >
             <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
-          <Text style={[s.screenTitle, { color: C.foreground }]}>Your Workout</Text>
+          <Text style={[s.screenTitle, { color: C.foreground }]}>{tr('Your Workout')}</Text>
         </View>
         <ClipScrollView contentContainerStyle={{ padding: Spacing.xl, paddingBottom: 24, gap: 16 }}>
           <WorkoutCard workout={result} animated />
@@ -4821,7 +4823,7 @@ function GenerateWorkoutScreen({
             style={[s.secondaryBtn, { backgroundColor: C.muted }, refining && { opacity: 0.6 }]}
           >
             <Icon name="message-circle" size={14} color={C.mutedFg} />
-            <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Refine with AI</Text>
+            <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{tr('Refine with AI')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => onSaveRoutine(result)}
@@ -4829,7 +4831,7 @@ function GenerateWorkoutScreen({
             style={[[s.primaryBtn, { backgroundColor: C.accent }], refining && { opacity: 0.6 }]}
           >
             <Icon name="check" size={16} color={C.primaryFg} />
-            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Save as Routine</Text>
+            <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Save as Routine')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -4841,26 +4843,26 @@ function GenerateWorkoutScreen({
     return (
       <View style={{ flex: 1 }}>
         <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-          <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+          <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
             <Icon name="arrow-left" size={16} color={C.foreground} />
           </TouchableOpacity>
           <SparkleIcon size={16} color={C.accentText} />
-          <Text style={[s.screenTitle, { color: C.foreground }]}>Generating…</Text>
+          <Text style={[s.screenTitle, { color: C.foreground }]}>{tr('Generating…')}</Text>
         </View>
         <View style={s.loadingWrap}>
           <OrbStage
             state={genStatus.state}
             label={genStatus.label}
-            detail={coachIntent || 'Drona AI is designing your workout'}
+            detail={coachIntent || tr('Drona AI is designing your workout')}
           />
           <TouchableOpacity
             onPress={handleStopGeneration}
             style={[s.loadingStopBtn, { borderColor: C.border }]}
             accessibilityRole="button"
-            accessibilityLabel="Stop generating"
+            accessibilityLabel={tr('Stop generating')}
           >
             <View style={[s.stopSquare, { backgroundColor: C.foreground }]} />
-            <Text style={[s.loadingStopText, { color: C.foreground }]}>Stop</Text>
+            <Text style={[s.loadingStopText, { color: C.foreground }]}>{tr('Stop')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -4871,11 +4873,11 @@ function GenerateWorkoutScreen({
   return (
     <View style={{ flex: 1 }}>
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+        <TouchableOpacity onPress={onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
           <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <SparkleIcon size={16} color={C.accentText} />
-        <Text style={[s.screenTitle, { color: C.foreground }]}>Generate Workout</Text>
+        <Text style={[s.screenTitle, { color: C.foreground }]}>{tr('Generate Workout')}</Text>
       </View>
 
       <ScrollView contentContainerStyle={s.formContent}>
@@ -4883,12 +4885,12 @@ function GenerateWorkoutScreen({
         <View style={s.formField}>
           <View style={s.formLabelRow}>
             <Icon name="target" size={12} color={C.mutedFg} />
-            <Text style={[s.formLabel, { color: C.mutedFg }]}>Focus Area</Text>
+            <Text style={[s.formLabel, { color: C.mutedFg }]}>{tr('Focus Area')}</Text>
           </View>
           <TextInput
             value={focus}
             onChangeText={setFocus}
-            placeholder="e.g. Chest & shoulders, legs, full body..."
+            placeholder={tr('e.g. Chest & shoulders, legs, full body...')}
             placeholderTextColor={C.textMuted}
             style={[s.formInput, { backgroundColor: C.inputBg, color: C.foreground, borderColor: C.border }]}
           />
@@ -4908,7 +4910,7 @@ function GenerateWorkoutScreen({
                   s.quickPickText,
                   { color: C.mutedFg },
                   focus === pick && { color: C.primaryFg },
-                ]}>{pick}</Text>
+                ]}>{tr(pick)}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -4919,14 +4921,14 @@ function GenerateWorkoutScreen({
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
               <Icon name="clock" size={12} color={C.mutedFg} />
-              <Text style={[s.formLabel, { color: C.mutedFg }]}>Duration</Text>
+              <Text style={[s.formLabel, { color: C.mutedFg }]}>{tr('Duration')}</Text>
             </View>
             <DropdownPicker options={DURATION_OPTIONS} value={duration} onSelect={setDuration} />
           </View>
           <View style={[s.formField, { flex: 1 }]}>
             <View style={s.formLabelRow}>
               <Icon name="tool" size={12} color={C.mutedFg} />
-              <Text style={[s.formLabel, { color: C.mutedFg }]}>Equipment</Text>
+              <Text style={[s.formLabel, { color: C.mutedFg }]}>{tr('Equipment')}</Text>
             </View>
             <DropdownPicker options={EQUIPMENT_OPTIONS} value={equipment} onSelect={setEquipment} />
           </View>
@@ -4946,7 +4948,7 @@ function GenerateWorkoutScreen({
           style={[[s.primaryBtn, { backgroundColor: C.accent }]]}
         >
           <SparkleIcon size={16} color={C.primaryFg} />
-          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Generate Workout</Text>
+          <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Generate Workout')}</Text>
         </TouchableOpacity>
 
         {/* Chat alternative — opens the discuss flow. See the matching
@@ -4956,7 +4958,7 @@ function GenerateWorkoutScreen({
           style={[s.secondaryBtn, { backgroundColor: C.muted }]}
         >
           <Icon name="message-circle" size={14} color={C.mutedFg} />
-          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>Or chat with Drona AI first</Text>
+          <Text style={[s.secondaryBtnText, { color: C.mutedFg }]}>{tr('Or chat with Drona AI first')}</Text>
         </TouchableOpacity>
       </ScrollView>
     </View>
@@ -5056,30 +5058,30 @@ function RefineChatScreen({
     if (kind === 'discuss') {
       if (mode === 'refine_program' && existing) {
         const where = existing.week != null && existing.weeks != null
-          ? `${existing.phaseName}, week ${existing.week} of ${existing.weeks}`
+          ? tr('{phaseName}, week {week} of {weeks}', { phaseName: existing.phaseName, week: existing.week, weeks: existing.weeks })
           : existing.phaseName;
-        return `You're in ${where}. What would you like to change?`;
+        return tr("You're in {where}. What would you like to change?", { where });
       }
       if (mode === 'refine_program' && autoSend) {
-        return "I'm Drona AI. I have your answers. I'll shape the phases with you before I build anything.";
+        return tr("I'm Drona AI. I have your answers. I'll shape the phases with you before I build anything.");
       }
       if (mode === 'refine_program') {
-        return "I'm Drona AI. Let's build a program toward your goal. Tell me what you're chasing, your timeline if you have one, how many days a week you can train, and anything I should work around. When you're set, I'll lay out the phases.";
+        return tr("I'm Drona AI. Let's build a program toward your goal. Tell me what you're chasing, your timeline if you have one, how many days a week you can train, and anything I should work around. When you're set, I'll lay out the phases.");
       }
       return mode === 'refine_plan'
-        ? "I'm Drona AI. Let's talk through your plan before I build it. Tell me what matters most — goal, days per week, session length, exercise preferences, recovery, equipment, anything else on your mind. When you're set, I'll build it."
-        : "I'm Drona AI. Let's talk through your workout before I build it. Tell me what you're after — target muscles, intensity, equipment, time you've got, anything else. When you're set, I'll build it.";
+        ? tr("I'm Drona AI. Let's talk through your plan before I build it. Tell me what matters most — goal, days per week, session length, exercise preferences, recovery, equipment, anything else on your mind. When you're set, I'll build it.")
+        : tr("I'm Drona AI. Let's talk through your workout before I build it. Tell me what you're after — target muscles, intensity, equipment, time you've got, anything else. When you're set, I'll build it.");
     }
     if (mode === 'refine_program') {
-      return `You're looking at "${program!.title}". Before I rework it: what's not fitting? Could be the targets, a phase length, the training focus, the timeline, or how it handles recovery.`;
+      return tr('You\'re looking at "{title}". Before I rework it: what\'s not fitting? Could be the targets, a phase length, the training focus, the timeline, or how it handles recovery.', { title: program!.title });
     }
     return mode === 'refine_plan'
       ? (plan!.split_type
-          ? `You're looking at "${plan!.name}" — a ${plan!.split_type} structure${plan!.days_per_week ? ` over ${plan!.days_per_week} days/week` : ''}. Before I tweak it: what's not quite hitting the mark? Could be the split, volume per session, exercise selection, time, equipment, or recovery between sessions.`
-          : `You're looking at "${plan!.name}". Before I tweak it: what's not quite hitting the mark? Could be the structure, volume, exercises, time, equipment, or recovery.`)
+          ? tr('You\'re looking at "{name}" — a {split_type} structure{x}. Before I tweak it: what\'s not quite hitting the mark? Could be the split, volume per session, exercise selection, time, equipment, or recovery between sessions.', { name: plan!.name, split_type: plan!.split_type, x: plan!.days_per_week ? tr(' over {n} days/week', { n: plan!.days_per_week }) : '' })
+          : tr('You\'re looking at "{name}". Before I tweak it: what\'s not quite hitting the mark? Could be the structure, volume, exercises, time, equipment, or recovery.', { name: plan!.name }))
       : (workout!.focus
-          ? `You're looking at "${workout!.name}" — ${workout!.focus.toLowerCase()}. Before I tweak it: what's not quite right? Could be exercise selection, volume, sets or reps, rest, time, or something specific you want different.`
-          : `You're looking at "${workout!.name}". Before I tweak it: what's not quite right? Exercise selection, volume, sets or reps, rest, time — what's on your mind?`);
+          ? tr('You\'re looking at "{name}" — {focus}. Before I tweak it: what\'s not quite right? Could be exercise selection, volume, sets or reps, rest, time, or something specific you want different.', { name: workout!.name, focus: lc(workout!.focus) })
+          : tr('You\'re looking at "{name}". Before I tweak it: what\'s not quite right? Exercise selection, volume, sets or reps, rest, time — what\'s on your mind?', { name: workout!.name }));
   })();
 
   // Messages rendered in the chat. Starts with just the assistant
@@ -5155,7 +5157,7 @@ function RefineChatScreen({
     const assistantId = (Date.now() + 1).toString();
     const placeholder: ChatMessage = {
       id: assistantId, role: 'assistant', content: '',
-      thinkingPhase: 'Thinking',
+      thinkingPhase: tr('Thinking'),
     };
     setMessages(prev => [...prev, userMsg, placeholder]);
     pendingAssistantIdRef.current = assistantId;
@@ -5237,7 +5239,7 @@ function RefineChatScreen({
       setTimeout(() => {
         setMessages(prev => prev.map(m =>
           m.id === assistantId
-            ? { ...m, content: 'Refine needs the live coach. Sign in to iterate on your workout.' }
+            ? { ...m, content: tr('Refine needs the live coach. Sign in to iterate on your workout.') }
             : m
         ));
         setLoading(false);
@@ -5263,20 +5265,20 @@ function RefineChatScreen({
     streamRef.current = callAICoachStreaming(apiMessages, token, {
       onDelta: (chunk) => typewriter.append(chunk),
       onStatus: (phase, payload) => {
-        let label = 'Thinking';
+        let label = tr('Thinking');
         if (phase === 'tool_use') {
           const tools = Array.isArray((payload as { tools?: unknown }).tools)
             ? ((payload as { tools: string[] }).tools)
             : [];
-          if (tools.some(t => t === 'draw_form_picture')) label = 'Drawing it for you';
-          else if (tools.some(t => t.includes('exercise_history'))) label = 'Looking up your sets';
-          else if (tools.some(t => t.includes('recent_workouts'))) label = 'Pulling your recent workouts';
-          else if (tools.some(t => t.includes('workout_detail'))) label = 'Reviewing that workout';
-          else if (tools.some(t => t.includes('muscle_volume'))) label = 'Checking your volume trends';
-          else if (tools.some(t => t.includes('query_sql'))) label = 'Querying your training data';
-          else label = 'Checking your data';
+          if (tools.some(t => t === 'draw_form_picture')) label = tr('Drawing it for you');
+          else if (tools.some(t => t.includes('exercise_history'))) label = tr('Looking up your sets');
+          else if (tools.some(t => t.includes('recent_workouts'))) label = tr('Pulling your recent workouts');
+          else if (tools.some(t => t.includes('workout_detail'))) label = tr('Reviewing that workout');
+          else if (tools.some(t => t.includes('muscle_volume'))) label = tr('Checking your volume trends');
+          else if (tools.some(t => t.includes('query_sql'))) label = tr('Querying your training data');
+          else label = tr('Checking your data');
         } else if (phase === 'refining') {
-          label = 'Thinking';
+          label = tr('Thinking');
         }
         setMessages(prev => prev.map(m =>
           m.id === assistantId && m.content === '' ? { ...m, thinkingPhase: label } : m
@@ -5321,8 +5323,8 @@ function RefineChatScreen({
         } else {
           typewriter.fail(
             capKind === 'pro'
-              ? 'That one is part of Overload Pro.'
-              : "That's your free coaching for today. It resets tomorrow.",
+              ? tr('That one is part of Overload Pro.')
+              : tr("That's your free coaching for today. It resets tomorrow."),
           );
         }
       },
@@ -5410,7 +5412,7 @@ function RefineChatScreen({
   // Waiting: no words yet on the running turn.
   const pendingMsg = loading && lastMsg?.role === 'assistant' && lastMsg.content === '' ? lastMsg : null;
   const writingMsg = loading && lastMsg?.role === 'assistant' && lastMsg.content !== '' ? lastMsg : null;
-  const statusLabel = pendingMsg?.thinkingPhase ?? 'Thinking';
+  const statusLabel = pendingMsg?.thinkingPhase ?? tr('Thinking');
   const lifted = !!pendingMsg;
   const [showTick, setShowTick] = useState(false);
   const wasLoadingRef = useRef(false);
@@ -5425,7 +5427,7 @@ function RefineChatScreen({
     return () => clearTimeout(tm);
   }, [loading]);
   const orbShape: SignalOrbState = pendingMsg
-    ? (statusLabel === 'Thinking' ? 'thinking' : 'searching')
+    ? (statusLabel === tr('Thinking') ? 'thinking' : 'searching')
     : writingMsg ? 'listening' : showTick ? 'done' : 'listening';
   const orbLevel = writingMsg ? 0.85 : input.trim() ? 0.55 : 0.12;
 
@@ -5505,11 +5507,13 @@ function RefineChatScreen({
 
       {/* Header. The orb is Drona's face, so no mark here (as in ChatScreen). */}
       <View style={[s.screenHeader, { borderColor: C.borderSubtle }]}>
-        <TouchableOpacity onPress={loading && closeSheet ? closeSheet : onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+        <TouchableOpacity onPress={loading && closeSheet ? closeSheet : onBack} style={[s.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
           <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <Text style={[s.screenTitle, { color: C.foreground }]}>
-          {kind === 'discuss' ? 'Discuss' : 'Refine'} {mode === 'refine_program' ? 'Program' : mode === 'refine_plan' ? 'Plan' : 'Workout'}
+          {kind === 'discuss'
+            ? mode === 'refine_program' ? tr('Discuss Program') : mode === 'refine_plan' ? tr('Discuss Plan') : tr('Discuss Workout')
+            : mode === 'refine_program' ? tr('Refine Program') : mode === 'refine_plan' ? tr('Refine Plan') : tr('Refine Workout')}
         </Text>
       </View>
 
@@ -5539,7 +5543,7 @@ function RefineChatScreen({
             <Pressable
               onLongPress={() => openSelectSheet(msg)}
               delayLongPress={350}
-              accessibilityHint="Press and hold to select text"
+              accessibilityHint={tr('Press and hold to select text')}
               style={
                 msg.role === 'user'
                   ? [s.chatBubble, s.userBubble, { backgroundColor: userBubbleBg }]
@@ -5548,7 +5552,7 @@ function RefineChatScreen({
               }
             >
               {noReply ? (
-                <Text style={[s.chatText, { color: C.textMuted }]}>No reply came back. Send it again.</Text>
+                <Text style={[s.chatText, { color: C.textMuted }]}>{tr('No reply came back. Send it again.')}</Text>
               ) : msg.role === 'assistant' ? (
                 <MessageContent
                   content={msg.content}
@@ -5588,19 +5592,19 @@ function RefineChatScreen({
             onPress={() => { haptics.tap(); track('goal_intake_build_tapped'); handleSend({ text: BUILD_IT }); }}
             style={[s.confirmBtn, { backgroundColor: C.accent, opacity: micBusy ? 0.4 : 1 }]}
             accessibilityRole="button"
-            accessibilityLabel="Build this program"
+            accessibilityLabel={tr('Build this program')}
           >
             <Icon name="check" size={14} color={C.primaryFg} />
-            <Text style={[s.confirmText, { color: C.primaryFg }]}>Build it</Text>
+            <Text style={[s.confirmText, { color: C.primaryFg }]}>{tr('Build it')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { haptics.tap(); inputRef.current?.focus(); }}
             style={[s.confirmBtn, { backgroundColor: C.muted }]}
             accessibilityRole="button"
-            accessibilityLabel="Change something before building"
+            accessibilityLabel={tr('Change something before building')}
           >
             <Icon name="edit-2" size={13} color={C.foreground} />
-            <Text style={[s.confirmText, { color: C.foreground }]}>Change something</Text>
+            <Text style={[s.confirmText, { color: C.foreground }]}>{tr('Change something')}</Text>
           </TouchableOpacity>
         </Animated.View>
       )}
@@ -5627,7 +5631,7 @@ function RefineChatScreen({
             ref={inputRef}
             value={draft.value}
             onChangeText={draft.onChangeText}
-            placeholder={writingMsg ? 'Drona AI is writing' : 'Tell me what to change'}
+            placeholder={writingMsg ? tr('Drona AI is writing') : tr('Tell me what to change')}
             placeholderTextColor={C.textMuted}
             style={[s.chatInput, { color: C.foreground }]}
             multiline
@@ -5643,7 +5647,7 @@ function RefineChatScreen({
               onPress={handleStop}
               style={[s.sendBtn, { backgroundColor: C.foreground }]}
               accessibilityRole="button"
-              accessibilityLabel="Stop generating"
+              accessibilityLabel={tr('Stop generating')}
               hitSlop={6}
             >
               <View style={[s.stopSquare, { backgroundColor: C.background }]} />
@@ -5657,7 +5661,7 @@ function RefineChatScreen({
                 { backgroundColor: input.trim() ? C.primary : C.muted },
               ]}
               accessibilityRole="button"
-              accessibilityLabel="Send"
+              accessibilityLabel={tr('Send')}
             >
               <Icon name="arrow-up" size={17} color={input.trim() ? C.primaryFg : C.textMuted} />
             </TouchableOpacity>
@@ -5693,7 +5697,7 @@ function RefineChatScreen({
  */
 class RoutineBatchError extends Error {
   constructor(readonly failed: number[], readonly someSaved: boolean, readonly cause: unknown, readonly savedIds: string[] = []) {
-    super((cause as { message?: string } | null)?.message ?? 'Failed to create routine');
+    super((cause as { message?: string } | null)?.message ?? tr('Failed to create routine'));
   }
   get code(): string | undefined {
     return (this.cause as { code?: string } | null)?.code;
@@ -6261,10 +6265,10 @@ export function CoachSheet({
     const phaseId = linkRoutinesToPhaseId;
     track('coach_routines_saved', { count: 1, linked_to_phase: !!phaseId, is_retry: false, exercise_count: workout.exercises?.length ?? null });
     handleClose();
-    toast.info(`Saving “${workout.name}”…`);
+    toast.info(tr('Saving “{name}”…', { name: workout.name }));
     insertRoutinesToBackend([workout], phaseId)
       .then(() => {
-        toast.success('Routine saved');
+        toast.success(tr('Routine saved'));
         onRoutineCreated?.();
       })
       .catch((err) => {
@@ -6272,8 +6276,8 @@ export function CoachSheet({
         // undiagnosable (and once masked a save that had actually succeeded
         // on retry). Keep the toast short but carry the error's own message.
         console.warn('[routine-save] failed:', err?.message ?? err, err?.code ?? '');
-        toast.error(`Couldn't save “${workout.name}”${err?.message ? ` (${String(err.message).slice(0, 80)})` : ''}`, {
-          action: { label: 'Retry', onPress: () => handleSaveRoutine(workout) },
+        toast.error(tr("Couldn't save “{name}”{x}", { name: workout.name, x: err?.message ? ` (${String(err.message).slice(0, 80)})` : '' }), {
+          action: { label: tr('Retry'), onPress: () => handleSaveRoutine(workout) },
         });
       })
       .finally(() => {
@@ -6312,7 +6316,7 @@ export function CoachSheet({
     };
     track('coach_routines_saved', { count: workouts.length, linked_to_phase: !!linkRoutinesToPhaseId, is_retry: isRetry });
     if (signupSave) setPlanSaving(true);
-    else toast.info(workouts.length > 1 ? `Saving ${workouts.length} routines…` : `Saving “${workouts[0]?.name}”…`);
+    else toast.info(workouts.length > 1 ? tr('Saving {n} routines…', { n: workouts.length }) : tr('Saving “{name}”…', { name: workouts[0]?.name }));
     void runRoutineSave({
       count: workouts.length,
       phaseId: phaseId ?? null,
@@ -6389,7 +6393,7 @@ export function CoachSheet({
             }, 5000);
           }
         }
-        toast.success(workouts.length > 1 ? `Saved ${workouts.length} routines` : 'Routine saved');
+        toast.success(workouts.length > 1 ? tr('Saved {n} routines', { n: workouts.length }) : tr('Routine saved'));
         // The draft has done its job: the phase's workouts are real now. Not
         // when a newer save of the phase has started: its draft may be the
         // only copy left if that save fails.
@@ -6429,10 +6433,10 @@ export function CoachSheet({
         // Refresh to surface whatever did save before the failure.
         if (err instanceof RoutineBatchError && err.someSaved) onRoutineCreated?.();
         toast.error(
-          `Couldn't save “${workouts[first]?.name}” (${first + 1}/${workouts.length})${err?.message ? ` — ${String(err.message).slice(0, 60)}` : ''}`,
+          tr("Couldn't save “{name}” ({first}/{n}){x}", { name: workouts[first]?.name, first: first + 1, n: workouts.length, x: err?.message ? ` — ${String(err.message).slice(0, 60)}` : '' }),
           // A newer save of the phase since this one failed: it owns the split
           // now, and this Retry would add old routines to it.
-          { action: { label: 'Retry', onPress: () => { if (claim.isLatest()) handleSaveRoutines(remaining, unlinkDone, planKey); } } },
+          { action: { label: tr('Retry'), onPress: () => { if (claim.isLatest()) handleSaveRoutines(remaining, unlinkDone, planKey); } } },
         );
       },
       track,
@@ -6448,7 +6452,7 @@ export function CoachSheet({
     if (inFlightRef.current) return;
     const clerkId = user?.id;
     if (!isSupabaseConfigured || !supabase || !clerkId) {
-      toast.info('Sign in to save your program');
+      toast.info(tr('Sign in to save your program'));
       return;
     }
     inFlightRef.current = true;
@@ -6458,19 +6462,19 @@ export function CoachSheet({
       has_target_date: !!program.target_date,
     });
     handleClose();
-    toast.info('Setting up your program…');
+    toast.info(tr('Setting up your program…'));
     saveProgram(withChangeSource(supabase, 'chat'), clerkId, program)
       .then(({ metricsSaved }) => {
         // The program is saved either way; say when its metrics are not, so
         // the Goal screen's missing hero is not a surprise.
-        if (metricsSaved) toast.success('Program set. Your targets are updated.');
-        else toast.info('Program set. Its phase metrics did not save; rebuild with Drona AI to add them.');
+        if (metricsSaved) toast.success(tr('Program set. Your targets are updated.'));
+        else toast.info(tr('Program set. Its phase metrics did not save; rebuild with Drona AI to add them.'));
         onProgramApplied?.();
       })
       .catch((err) => {
         console.warn('[program-save] failed:', err?.message ?? err, err?.code ?? '');
-        toast.error(`Couldn't save your program${err?.message ? ` (${String(err.message).slice(0, 80)})` : ''}`, {
-          action: { label: 'Retry', onPress: () => handleSaveProgram(program) },
+        toast.error(tr("Couldn't save your program{x}", { x: err?.message ? ` (${String(err.message).slice(0, 80)})` : '' }), {
+          action: { label: tr('Retry'), onPress: () => handleSaveProgram(program) },
         });
       })
       .finally(() => {
@@ -6562,7 +6566,7 @@ export function CoachSheet({
                     style={[s.closeCircle, { backgroundColor: C.muted }]}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel="Close Drona AI"
+                    accessibilityLabel={tr('Close Drona AI')}
                   >
                     <Icon name="x" size={16} color={C.foreground} />
                   </TouchableOpacity>
@@ -6590,15 +6594,15 @@ export function CoachSheet({
                     <SparkleIcon size={14} color={C.accentText} />
                     <Text style={[s.upgradeBannerText, { color: C.foreground }]} numberOfLines={1}>
                       {typeof access.daysLeft === 'number'
-                        ? `Trial · ${Math.max(0, Math.ceil(access.daysLeft))} day${Math.ceil(access.daysLeft) === 1 ? '' : 's'} left`
-                        : 'Trial active'}
+                        ? (Math.ceil(access.daysLeft) === 1 ? tr('Trial · {max} day left', { max: Math.max(0, Math.ceil(access.daysLeft)) }) : tr('Trial · {max} days left', { max: Math.max(0, Math.ceil(access.daysLeft)) }))
+                        : tr('Trial active')}
                     </Text>
                   </View>
                   <View style={s.upgradeBannerRight}>
                     {/* Stay a calm "X days left" chip until the trial's final
                         week; only then push the explicit Upgrade CTA. */}
                     {typeof access.daysLeft === 'number' && access.daysLeft <= 7 && (
-                      <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>Upgrade</Text>
+                      <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>{tr('Upgrade')}</Text>
                     )}
                     <Icon
                       name="chevron-right"
@@ -6627,13 +6631,13 @@ export function CoachSheet({
                     <Text style={[s.upgradeBannerText, { color: C.foreground }]} numberOfLines={1}>
                       {typeof access.messagesLeft === 'number'
                         ? access.messagesLeft > 0
-                          ? `Free plan · ${access.messagesLeft} message${access.messagesLeft === 1 ? '' : 's'} left`
-                          : 'Free plan · no messages left'
-                        : 'Free plan'}
+                          ? (access.messagesLeft === 1 ? tr('Free plan · {messagesLeft} message left', { messagesLeft: access.messagesLeft }) : tr('Free plan · {messagesLeft} messages left', { messagesLeft: access.messagesLeft }))
+                          : tr('Free plan · no messages left')
+                        : tr('Free plan')}
                     </Text>
                   </View>
                   <View style={s.upgradeBannerRight}>
-                    <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>Go unlimited</Text>
+                    <Text style={[s.upgradeBannerCta, { color: C.accentText }]}>{tr('Go unlimited')}</Text>
                     <Icon name="chevron-right" size={14} color={C.accentText} />
                   </View>
                 </TouchableOpacity>

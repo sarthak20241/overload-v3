@@ -22,6 +22,7 @@ import { Colors, FontFamily, FontSize, FontWeight, Spacing } from '@/constants/t
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { GlideTrack } from '@/components/onboarding/GlideTrack';
+import { tr } from '@/lib/i18n';
 
 const MIN_DAYS = 1;
 const MAX_DAYS = 7;
@@ -32,13 +33,13 @@ const THUMB = 30;
 // your goal, experience, and preferences, so the day slider stays about
 // commitment, not a fixed template.
 const STORY: Record<number, string> = {
-  1: 'One day a week is a real start. We will make it count.',
-  2: 'Twice a week still moves the needle. Slow and steady.',
-  3: 'Three days a week. The consistency sweet spot.',
-  4: 'Four days a week. Faster progress, still easy to recover from.',
-  5: 'Five days a week. Serious pace.',
-  6: 'Six days a week. The fastest route, and recovery becomes part of the job.',
-  7: 'Every single day. Only works if sleep and food keep up.',
+  1: tr('One day a week is a real start. We will make it count.'),
+  2: tr('Twice a week still moves the needle. Slow and steady.'),
+  3: tr('Three days a week. The consistency sweet spot.'),
+  4: tr('Four days a week. Faster progress, still easy to recover from.'),
+  5: tr('Five days a week. Serious pace.'),
+  6: tr('Six days a week. The fastest route, and recovery becomes part of the job.'),
+  7: tr('Every single day. Only works if sleep and food keep up.'),
 };
 
 // Loop duration per day count: more days, faster glide.
@@ -125,7 +126,7 @@ export function FrequencyStory({
       <View style={t.valueRow}>
         <Text style={[t.valueBig, { color: C.foreground }]}>{value}</Text>
         <Text style={[t.valueUnit, { color: C.textMuted }]}>
-          day{value === 1 ? '' : 's'} a week
+          {value === 1 ? tr('day a week') : tr('days a week')}
         </Text>
       </View>
 
@@ -134,7 +135,7 @@ export function FrequencyStory({
           style={t.sliderHit}
           onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
           accessibilityRole="adjustable"
-          accessibilityLabel="Training days per week"
+          accessibilityLabel={tr('Training days per week')}
           accessibilityValue={{ min: MIN_DAYS, max: MAX_DAYS, now: value }}
         >
           <View style={[t.sliderTrack, { backgroundColor: C.muted }]} />

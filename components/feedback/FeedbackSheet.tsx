@@ -26,11 +26,12 @@ import { isSupabaseConfigured, useSupabaseClient } from '@/lib/supabase';
 import { feedbackTitle } from '@/lib/feedbackAsk';
 import { writeFeedbackAt } from '@/lib/feedbackStore';
 import { track } from '@/lib/analytics';
+import { tr } from '@/lib/i18n';
 
 const KINDS = [
-  { v: 'problem', label: 'Problem', hint: 'What did not work?' },
-  { v: 'idea', label: 'Feature request', hint: 'What do you want us to build?' },
-  { v: 'other', label: 'Other', hint: 'Tell us anything.' },
+  { v: 'problem', label: tr('Problem'), hint: tr('What did not work?') },
+  { v: 'idea', label: tr('Feature request'), hint: tr('What do you want us to build?') },
+  { v: 'other', label: tr('Other'), hint: tr('Tell us anything.') },
 ] as const;
 type Kind = (typeof KINDS)[number]['v'];
 
@@ -121,7 +122,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
       setSent(true);
     } catch {
       // The words stay in the box, to send again.
-      toast.error('Could not send. Please try again later.');
+      toast.error(tr('Could not send. Please try again later.'));
     } finally {
       setSending(false);
     }
@@ -155,21 +156,21 @@ export function FeedbackSheet({ visible, source, onClose }: {
             {sent ? (
               <Animated.View entering={FadeIn.duration(250)} style={styles.thanks} accessibilityLiveRegion="polite">
                 <FistBump holeColor={C.elevated} />
-                <Text style={[styles.title, { color: C.foreground }]}>Thank you!</Text>
-                <Text style={[styles.thanksText, { color: C.textMuted }]}>We read every one.</Text>
+                <Text style={[styles.title, { color: C.foreground }]}>{tr('Thank you!')}</Text>
+                <Text style={[styles.thanksText, { color: C.textMuted }]}>{tr('We read every one.')}</Text>
               </Animated.View>
             ) : (
             <>
             <View style={styles.header}>
               <View style={{ flex: 1 }}>
                 <Text ref={titleRef} style={[styles.title, { color: C.foreground }]}>
-                  {source === 'prompt' ? 'How is Overload for you?' : 'Feedback'}
+                  {source === 'prompt' ? tr('How is Overload for you?') : tr('Feedback')}
                 </Text>
                 <Text style={[styles.subtitle, { color: C.textMuted }]}>
-                  Tell us what is broken or what you want next.
+                  {tr('Tell us what is broken or what you want next.')}
                 </Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={[styles.close, { backgroundColor: C.glowBg }]} accessibilityRole="button" accessibilityLabel="Close">
+              <TouchableOpacity onPress={onClose} style={[styles.close, { backgroundColor: C.glowBg }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                 <Icon name="x" size={16} color={C.mutedFg} />
               </TouchableOpacity>
             </View>
@@ -216,7 +217,7 @@ export function FeedbackSheet({ visible, source, onClose }: {
               ) : (
                 <>
                   <Icon name="send" size={14} color={C.primaryFg} />
-                  <Text maxFontSizeMultiplier={1.3} style={[styles.sendText, { color: C.primaryFg }]}>Send</Text>
+                  <Text maxFontSizeMultiplier={1.3} style={[styles.sendText, { color: C.primaryFg }]}>{tr('Send')}</Text>
                 </>
               )}
             </TouchableOpacity>

@@ -34,20 +34,21 @@ import {
 import { haptics } from '@/lib/haptics';
 import type { MealType } from '@/lib/foods';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { tr } from '@/lib/i18n';
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
-  { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
-  { type: 'lunch', label: 'Lunch', icon: 'sun' },
-  { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'apple' },
+  { type: 'breakfast', label: tr('Breakfast'), icon: 'sunrise' },
+  { type: 'lunch', label: tr('Lunch'), icon: 'sun' },
+  { type: 'dinner', label: tr('Dinner'), icon: 'sunset' },
+  { type: 'snack', label: tr('Snacks'), icon: 'apple' },
 ];
-const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
+const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? tr('Meal');
 const round = (n: number) => Math.round(n);
 
 /** Digits with at most ONE decimal point (a plain [^0-9.] strip lets "1.2.3"
  *  through, which parseFloat quietly reads as 1.2). Same rule as EntryEditSheet. */
 const sanitize = (raw: string, maxLen: number) => {
-  const cleaned = raw.replace(/[^0-9.]/g, '');
+  const cleaned = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '');
   const first = cleaned.indexOf('.');
   if (first === -1) return cleaned.slice(0, maxLen);
   return (cleaned.slice(0, first + 1) + cleaned.slice(first + 1).replace(/\./g, '')).slice(0, maxLen);
@@ -128,7 +129,7 @@ export default function QuickAddScreen() {
         // The writer's message is a Postgres error, not copy. Say what the user
         // can act on and leave the entry un-logged so the button still works.
         haptics.warning();
-        setError('Could not add that. Check your connection and try again.');
+        setError(tr('Could not add that. Check your connection and try again.'));
         return;
       }
       haptics.success();
@@ -143,7 +144,7 @@ export default function QuickAddScreen() {
           // The diary write already landed, so this is not a failed log — say
           // exactly what did and didn't happen instead of retrying either half.
           haptics.warning();
-          setError('Logged it, but could not keep it in My Meals.');
+          setError(tr('Logged it, but could not keep it in My Meals.'));
           return;
         }
         track('saved_meal_saved', { mode: 'create', source: 'quick_add', item_count: 1, kcal: round(kcalNum) });
@@ -152,7 +153,7 @@ export default function QuickAddScreen() {
       router.navigate('/nutrition');
     } catch {
       haptics.warning();
-      setError('Could not add that. Try again.');
+      setError(tr('Could not add that. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -175,7 +176,7 @@ export default function QuickAddScreen() {
           keyboardType="decimal-pad"
           style={s.macroInput}
           selectTextOnFocus
-          accessibilityLabel={`${label} in grams, optional`}
+          accessibilityLabel={tr('{label} in grams, optional', { label })}
         />
         <Text style={s.macroUnit}>g</Text>
       </View>
@@ -193,7 +194,7 @@ export default function QuickAddScreen() {
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.hBtn}>
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
-        <Text style={s.hTitle}>Quick add</Text>
+        <Text style={s.hTitle}>{tr('Quick add')}</Text>
         <View style={s.hBtn} />
       </View>
       <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
@@ -211,11 +212,11 @@ export default function QuickAddScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={s.lede}>
-          Calories you already know — a restaurant plate, a home dish, a label in your hand.
+          {tr('Calories you already know — a restaurant plate, a home dish, a label in your hand.')}
         </Text>
 
         {/* Title — optional. Blank logs as "Quick add". */}
-        <Text style={s.eyebrow}>Title</Text>
+        <Text style={s.eyebrow}>{tr('Title')}</Text>
         <TextInput
           onFocus={scrollFocusedIntoView}
           style={[s.nameInput, { color: C.foreground, backgroundColor: C.inputBg, borderColor: C.border }]}
@@ -225,11 +226,11 @@ export default function QuickAddScreen() {
           placeholderTextColor={C.textDim}
           maxLength={60}
           returnKeyType="done"
-          accessibilityLabel={`Title, optional. Defaults to ${QUICK_ADD_NAME}.`}
+          accessibilityLabel={tr('Title, optional. Defaults to {QUICK_ADD_NAME}.', { QUICK_ADD_NAME })}
         />
 
         {/* Calories — the one required number. */}
-        <Text style={s.eyebrow}>Calories</Text>
+        <Text style={s.eyebrow}>{tr('Calories')}</Text>
         <View style={[s.kcalWrap, { borderColor: kcalNum > 0 ? C.primaryBorder : C.border, backgroundColor: C.inputBg }]}>
           <TextInput
           onFocus={scrollFocusedIntoView}
@@ -241,36 +242,37 @@ export default function QuickAddScreen() {
             keyboardType="number-pad"
             style={s.kcalInput}
             selectTextOnFocus
-            accessibilityLabel="Calories, required"
+            accessibilityLabel={tr('Calories, required')}
           />
-          <Text style={s.kcalUnit}>cal</Text>
+          <Text style={s.kcalUnit}>{tr('cal')}</Text>
         </View>
 
         {/* Macros — optional, each independently. */}
-        <Text style={s.eyebrow}>Macros <Text style={s.eyebrowSoft}>· optional</Text></Text>
+        <Text style={s.eyebrow}>{tr('Macros')}{' '}<Text style={s.eyebrowSoft}>{tr('· optional')}</Text></Text>
         <View style={s.macroRow}>
-          {macroField('Protein', C.macro.protein, protein, setProtein)}
-          {macroField('Carbs', C.macro.carbs, carb, setCarb)}
-          {macroField('Fat', C.macro.fat, fat, setFat)}
+          {macroField(tr('Protein'), C.macro.protein, protein, setProtein)}
+          {macroField(tr('Carbs'), C.macro.carbs, carb, setCarb)}
+          {macroField(tr('Fat'), C.macro.fat, fat, setFat)}
         </View>
         {anyMacro && (
           <View style={s.macroSumRow}>
             <Text style={s.macroSum}>
-              Those macros come to {round(fromMacros)} cal
-              {mismatch ? ` — you entered ${round(kcalNum)}. Yours is what gets logged.` : '.'}
+              {(mismatch
+                ? tr('Those macros come to {fromMacros} cal — you entered {kcal}. Yours is what gets logged.', { fromMacros: round(fromMacros), kcal: round(kcalNum) })
+                : tr('Those macros come to {fromMacros} cal.', { fromMacros: round(fromMacros) }))}
             </Text>
             {/* Typed the macros off a label and not the calories: offer the 4/4/9
                 number rather than making them do the arithmetic. */}
             {kcalNum <= 0 && fromMacros > 0 && (
               <Pressable onPress={() => { setKcal(String(round(fromMacros))); haptics.tick(); }} hitSlop={10}>
-                <Text style={s.macroSumUse}>Use it</Text>
+                <Text style={s.macroSumUse}>{tr('Use it')}</Text>
               </Pressable>
             )}
           </View>
         )}
 
         {/* Meal */}
-        <Text style={s.eyebrow}>Meal</Text>
+        <Text style={s.eyebrow}>{tr('Meal')}</Text>
         <View style={s.mealChips}>
           {MEALS.map((m) => {
             const active = m.type === meal;
@@ -293,8 +295,8 @@ export default function QuickAddScreen() {
             <Icon name="bookmark" size={11} color={saveAsMeal ? C.accentText : C.textSecondary} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.rowTitle}>Save it as a meal</Text>
-            <Text style={s.rowSub}>Keeps it in My Meals, so next time is one tap.</Text>
+            <Text style={s.rowTitle}>{tr('Save it as a meal')}</Text>
+            <Text style={s.rowSub}>{tr('Keeps it in My Meals, so next time is one tap.')}</Text>
           </View>
           <Switch
             value={saveAsMeal}
@@ -302,7 +304,7 @@ export default function QuickAddScreen() {
             trackColor={{ true: C.primary, false: C.border }}
             thumbColor={Platform.OS === 'android' ? (saveAsMeal ? C.primaryFg : '#f4f4f5') : undefined}
             ios_backgroundColor={C.border}
-            accessibilityLabel="Save it as a meal, so you can re-log it in one tap"
+            accessibilityLabel={tr('Save it as a meal, so you can re-log it in one tap')}
           />
         </View>
 
@@ -310,7 +312,7 @@ export default function QuickAddScreen() {
 
         <Pressable onPress={submit} disabled={!logged && !canLog} style={[s.cta, { opacity: logged || canLog ? 1 : 0.4 }]}>
           <Text style={s.ctaTxt}>
-            {logged ? 'Done' : busy ? 'Adding…' : `Add to ${labelOf(meal)}`}
+            {logged ? tr('Done') : busy ? tr('Adding…') : tr('Add to {meal}', { meal: labelOf(meal) })}
           </Text>
         </Pressable>
       </ScrollView>

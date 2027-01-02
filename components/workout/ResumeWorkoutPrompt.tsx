@@ -16,6 +16,7 @@ import {
   snapshotSessionId,
   type ActiveWorkoutSnapshot,
 } from '@/lib/activeWorkoutPersistence';
+import { tr } from '@/lib/i18n';
 
 // Whether the question is on screen, for the dashboard: its guide shows once in
 // a lifetime, so it must not start under this.
@@ -107,7 +108,7 @@ export function ResumeWorkoutPrompt() {
   const label =
     snap.routineName && snap.routineName !== 'New Workout'
       ? snap.routineName
-      : 'your workout';
+      : tr('your workout');
 
   const resume = () => {
     workout.hydrateFromSnapshot(snap);
@@ -133,15 +134,15 @@ export function ResumeWorkoutPrompt() {
       visible={!!snap}
       icon="rotate-ccw"
       iconColor={C.primary}
-      title="Resume your workout?"
-      message={`Looks like ${label} is still going. Everything you logged is saved.`}
+      title={tr('Resume your workout?')}
+      message={tr('Looks like {label} is still going. Everything you logged is saved.', { label })}
       stats={[
-        { label: 'Sets logged', value: String(setCount) },
-        { label: 'Exercises', value: String(exerciseCount) },
+        { label: tr('Sets logged'), value: String(setCount) },
+        { label: tr('Exercises'), value: String(exerciseCount) },
       ]}
       buttons={[
-        { text: 'Discard', style: 'destructive', onPress: discard },
-        { text: 'Resume', style: 'primary', onPress: resume },
+        { text: tr('Discard'), style: 'destructive', onPress: discard },
+        { text: tr('Resume'), style: 'primary', onPress: resume },
       ]}
       onClose={() => setSnap(null)}
     />

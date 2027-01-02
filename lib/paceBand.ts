@@ -12,6 +12,7 @@
  */
 
 /** One slider step, kg a week. */
+import { dec, tr } from './i18n.ts';
 export const PACE_GRID = 0.05;
 
 export type PaceBand = 'slow' | 'rec' | 'fast';
@@ -82,8 +83,8 @@ export function bandRate(
  * pace in lbs. kg: "0.5", "0.55", "1.0". lbs: one decimal, "1.1".
  */
 export function paceValueText(rate: number, unit: 'kg' | 'lbs' = 'kg'): string {
-  if (unit === 'lbs') return (rate * 2.20462).toFixed(1);
-  return rate.toFixed(2).replace(/0$/, '');
+  if (unit === 'lbs') return dec((rate * 2.20462).toFixed(1));
+  return dec(rate.toFixed(2).replace(/0$/, ''));
 }
 
 /**
@@ -92,9 +93,9 @@ export function paceValueText(rate: number, unit: 'kg' | 'lbs' = 'kg'): string {
  * so the exact date goes on the line below.
  */
 export function paceDurationText(days: number): string {
-  const one = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  // It follows "Goal in about", and German changes the word after "in".
   const d = Math.max(1, Math.round(days));
-  if (d < 14) return one(d, 'day');
-  if (d < 56) return one(Math.round(d / 7), 'week');
-  return one(Math.round(d / 30.44), 'month');
+  if (d < 14) return d === 1 ? tr('1 day||in') : tr('{n} days||in', { n: d });
+  if (d < 56) return tr('{n} weeks||in', { n: Math.round(d / 7) });
+  return tr('{n} months||in', { n: Math.round(d / 30.44) });
 }

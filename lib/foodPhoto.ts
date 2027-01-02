@@ -20,12 +20,13 @@
 
 /** What a build sends in `supports` to say it can send photos. Mirrors
  *  CLIENT_CAP_FOOD_PHOTO in the ai-coach function. */
+import { tr } from './i18n.ts';
 export const FOOD_PHOTO_CAPABILITY = 'food_photo' as const;
 /** This build tells the person, on the photo screen, that we keep the photo
  *  (PHOTO_KEPT_NOTICE). The server keeps photos only from builds that say this.
  *  Mirrors CLIENT_CAP_PHOTO_KEPT in _shared/foodPhotoKeep.ts. */
 export const PHOTO_KEPT_CAPABILITY = 'food_photo_kept' as const;
-export const PHOTO_KEPT_NOTICE = 'I keep this photo to check and improve my reading.';
+export const PHOTO_KEPT_NOTICE = tr('I keep this photo to check and improve my reading.');
 
 export const FOOD_PHOTO_FLAG = 'food-photo';
 
@@ -77,11 +78,11 @@ export const PHOTO_NOTE_MAX = 500;
 /** One-tap notes under the photo: the things a picture hides and that move the
  *  numbers most (the cooking fat, how much was eaten). A tap writes the words
  *  into the note, so the server gets plain text and needs no new field. */
-export const PHOTO_NOTE_CHIPS = ['Cooked in oil', 'Cooked in ghee', 'Cooked in butter', 'No oil', 'Ate half'] as const;
+export const PHOTO_NOTE_CHIPS = [tr('Cooked in oil'), tr('Cooked in ghee'), tr('Cooked in butter'), tr('No oil'), tr('Ate half')] as const;
 
 /** Two chips that cannot both be true. A tap on one takes the other out.
  *  Ghee or butter with "No oil" is a real meal, so only this pair is here. */
-const PHOTO_NOTE_OPPOSITES: Record<string, string> = { 'Cooked in oil': 'No oil', 'No oil': 'Cooked in oil' };
+const PHOTO_NOTE_OPPOSITES: Record<string, string> = { [tr('Cooked in oil')]: tr('No oil'), [tr('No oil')]: tr('Cooked in oil') };
 
 /** Where the chip's words stand alone in the note (between the start, the end
  *  or punctuation), in any letter case. Not inside a longer phrase: "ate half
@@ -245,10 +246,10 @@ export function photoJoinsCard(cardDay: string | null, photoDay: string): boolea
 
 /** Said on a card when its photo raised a question. The answer could not be
  *  tied to the photo beside a card, so the question is not asked there. */
-export const PHOTO_UNSURE_ON_CARD = 'I was not sure about that photo, so I added nothing from it. Send it again with a note, or type the food.';
+export const PHOTO_UNSURE_ON_CARD = tr('I was not sure about that photo, so I added nothing from it. Send it again with a note, or type the food.');
 
 /** Said on a photo's own card when another day's card was waiting. */
-export const PHOTO_OTHER_DAY = 'This photo is for another day, so it has its own card. Tap the arrow by your words to go back to the meal you had not added yet.';
+export const PHOTO_OTHER_DAY = tr('This photo is for another day, so it has its own card. Tap the arrow by your words to go back to the meal you had not added yet.');
 
 // ── Hand-off from the camera screen ─────────────────────────────────────────
 
@@ -398,7 +399,7 @@ export function staysPhotoMeal(s: { photo: boolean; answersPhoto: boolean; asksA
 /** What the food box shows for a photo send: the note, or a plain label when
  *  there is none, so a card never shows a blank request. */
 export function photoShownText(note: string): string {
-  return note.trim() || 'Your meal photo';
+  return note.trim() || tr('Your meal photo');
 }
 
 /** The user's turn for a photo send, before the read's words replace it. */

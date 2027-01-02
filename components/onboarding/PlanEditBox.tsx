@@ -32,6 +32,7 @@ import { MicButton, useMicAvailable } from '@/components/voice/MicButton';
 import { useMicDraft } from '@/components/voice/useMicDraft';
 import { haptics } from '@/lib/haptics';
 import { PLAN_EDIT_IDEAS, PLAN_EDIT_MAX_CHARS, PLAN_EDIT_PLACEHOLDER, PLAN_EDIT_WORKING } from '@/lib/planEdit';
+import { tr } from '@/lib/i18n';
 
 
 interface Props {
@@ -155,7 +156,7 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
             returnKeyType="send"
             submitBehavior="blurAndSubmit"
             editable={!busy}
-            accessibilityLabel="Tell Drona AI what to change in your plan"
+            accessibilityLabel={tr('Tell Drona AI what to change in your plan')}
           />
           <View style={s.slot}>
             {busy ? (
@@ -181,7 +182,7 @@ export function PlanEditBox({ busy, reply, signUpText, leftCopy, onSend, onFocus
                 hitSlop={SEND_SLOP}
                 style={[s.sendBtn, { backgroundColor: canSend ? C.foreground : C.muted }]}
                 accessibilityRole="button"
-                accessibilityLabel="Send"
+                accessibilityLabel={tr('Send')}
               >
                 <Icon name="arrow-up" size={16} color={canSend ? C.background : C.textMuted} />
               </TouchableOpacity>

@@ -10,6 +10,7 @@
  * cannot answer either, what the phone did write is kept.
  */
 import { insertTranscript, type TranscribeOutcome } from './voiceInput';
+import { tr } from './i18n.ts';
 
 export interface LiveWords {
   /** Everything from before the engine was last started again. A new start
@@ -166,7 +167,7 @@ export function draftToKeep(out: TranscribeOutcome, draft: string | null): strin
 
 export const LIVE_COPY = {
   /** Shown with a kept draft. */
-  kept: "That's what your phone heard. Check it before you send.",
+  kept: tr("That's what your phone heard. Check it before you send."),
   /** The box is full while they still talk. */
-  full: 'The box is full. Send this, then say the rest.',
+  full: tr('The box is full. Send this, then say the rest.'),
 } as const;

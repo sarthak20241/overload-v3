@@ -21,6 +21,7 @@
  * Pure on purpose: no imports, so `deno test lib/healthCardio.test.ts` reaches it.
  */
 
+import { tr } from './i18n.ts';
 export type CardioHub = 'healthkit' | 'health_connect';
 
 /** One workout as read from the hub, before any filtering. */
@@ -242,8 +243,8 @@ export function importErrorAction(err: unknown): ImportErrorAction {
 
 /** "From Apple Health" / "From Health Connect" for a workouts.source, or null for in-app. */
 export function importedFromLabel(source: string | null | undefined): string | null {
-  if (source === 'healthkit') return 'From Apple Health';
-  if (source === 'health_connect') return 'From Health Connect';
+  if (source === 'healthkit') return tr('From Apple Health');
+  if (source === 'health_connect') return tr('From Health Connect');
   return null;
 }
 

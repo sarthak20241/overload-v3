@@ -50,6 +50,7 @@ import {
   savePendingInvite,
   storeRedeemUrl,
 } from '@/lib/invite';
+import { tr } from '@/lib/i18n';
 
 export default function InviteScreen() {
   const { C } = useTheme();
@@ -137,7 +138,7 @@ export default function InviteScreen() {
         <TouchableOpacity
           onPress={leave}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={tr('Close')}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={[s.closeBtn, { backgroundColor: C.card }]}
         >
@@ -158,7 +159,7 @@ export default function InviteScreen() {
             <View style={[s.doneMark, { backgroundColor: C.primaryMuted }]}>
               <Icon name="check" size={28} color={C.accentText} />
             </View>
-            <Text style={[s.eyebrow, { color: C.accentText }]}>OVERLOAD PRO</Text>
+            <Text style={[s.eyebrow, { color: C.accentText }]}>{tr('OVERLOAD PRO')}</Text>
             <Text style={[s.title, { color: C.foreground }]}>{success.title}</Text>
             <View style={[s.summary, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
               {success.rows.map((row, i) => (
@@ -177,11 +178,11 @@ export default function InviteScreen() {
           </View>
         ) : (
         <View style={s.main}>
-          <Text style={[s.eyebrow, { color: C.accentText }]}>INVITE</Text>
-          <Text style={[s.title, { color: C.foreground }]}>Got a code?</Text>
+          <Text style={[s.eyebrow, { color: C.accentText }]}>{tr('INVITE')}</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('Got a code?')}</Text>
           <Text style={[s.sub, { color: C.textSecondary }]}>
             {signedOut
-              ? 'Make your free account first. Then open your invite link again, or enter the code here.'
+              ? tr('Make your free account first. Then open your invite link again, or enter the code here.')
               : inviteIntroCopy(Platform.OS)}
           </Text>
 
@@ -193,7 +194,7 @@ export default function InviteScreen() {
                   setCode(normalizeCode(t));
                   setError(null);
                 }}
-                placeholder="Your code"
+                placeholder={tr('Your code')}
                 placeholderTextColor={C.textDim}
                 autoCapitalize="characters"
                 autoCorrect={false}
@@ -201,7 +202,7 @@ export default function InviteScreen() {
                 maxLength={16}
                 returnKeyType="go"
                 onSubmitEditing={redeem}
-                accessibilityLabel="Invite code"
+                accessibilityLabel={tr('Invite code')}
                 style={[s.input, { backgroundColor: C.inputBg, color: C.foreground, borderColor: error ? C.dangerText : C.borderSubtle }]}
               />
               {error && <Text style={[s.error, { color: C.dangerText }]}>{error}</Text>}
@@ -215,7 +216,7 @@ export default function InviteScreen() {
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
                   <Text style={[s.storeLink, { color: C.accentText }]}>
-                    {Platform.OS === 'ios' ? 'Is it a discount code? Use it in the App Store' : 'Is it a discount code? Use it in Google Play'}
+                    {Platform.OS === 'ios' ? tr('Is it a discount code? Use it in the App Store') : tr('Is it a discount code? Use it in Google Play')}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -244,14 +245,14 @@ export default function InviteScreen() {
           >
             <Text style={[s.ctaText, { color: C.primaryFg }]}>
               {success?.appleOffer
-                ? 'Get my free month'
+                ? tr('Get my free month')
                 : success
-                ? 'Start training'
+                ? tr('Start training')
                 : signedOut
-                  ? 'Make my free account'
+                  ? tr('Make my free account')
                   : busy
-                    ? 'Applying…'
-                    : 'Apply code'}
+                    ? tr('Applying…')
+                    : tr('Apply code')}
             </Text>
           </PressableScale>
           {success?.appleOffer && (
@@ -261,7 +262,7 @@ export default function InviteScreen() {
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               style={s.doneLink}
             >
-              <Text style={[s.storeLink, { color: C.textMuted, marginTop: 0 }]}>Done</Text>
+              <Text style={[s.storeLink, { color: C.textMuted, marginTop: 0 }]}>{tr('Done')}</Text>
             </TouchableOpacity>
           )}
         </View>

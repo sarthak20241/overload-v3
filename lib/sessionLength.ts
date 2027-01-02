@@ -10,6 +10,7 @@
  * reaches it.
  */
 
+import { tr } from './i18n.ts';
 export interface SessionLengthOption {
   minutes: number;
   title: string;
@@ -19,10 +20,10 @@ export interface SessionLengthOption {
 
 /** The onboarding choices, shortest first. 20 minutes was dropped 2026-11-28 (owner); Custom still takes it. */
 export const SESSION_LENGTH_OPTIONS: SessionLengthOption[] = [
-  { minutes: 30, title: '30 minutes', sub: 'Quick but complete', icon: 'zap' },
-  { minutes: 45, title: '45 minutes', sub: 'A normal session', icon: 'clock' },
-  { minutes: 60, title: '60 minutes', sub: 'Room for more work', icon: 'timer' },
-  { minutes: 90, title: '90 minutes', sub: 'Long sessions', icon: 'hourglass' },
+  { minutes: 30, title: '30 minutes', sub: tr('Quick but complete'), icon: 'zap' },
+  { minutes: 45, title: '45 minutes', sub: tr('A normal session'), icon: 'clock' },
+  { minutes: 60, title: '60 minutes', sub: tr('Room for more work'), icon: 'timer' },
+  { minutes: 90, title: '90 minutes', sub: tr('Long sessions'), icon: 'hourglass' },
 ];
 
 /** Pre-selected on the onboarding step, like the other single-select steps. */
@@ -53,7 +54,7 @@ export function isPresetSessionMinutes(minutes: unknown): boolean {
 /** The Custom card's second line: the custom time once one is set. */
 export function customSessionSub(minutes: unknown): string {
   const m = sessionMinutesValue(minutes);
-  return m != null && !isPresetSessionMinutes(m) ? `${m} minutes` : 'Set your own minutes';
+  return m != null && !isPresetSessionMinutes(m) ? tr('{m} minutes', { m }) : tr('Set your own minutes');
 }
 
 /**

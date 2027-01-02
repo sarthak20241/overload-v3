@@ -15,6 +15,7 @@
  */
 
 import { weightText, type WeightUnit } from './unitPrefs.ts';
+import { tr, trMuscle } from './i18n.ts';
 
 export interface ReasonSet {
   completed?: boolean;
@@ -83,7 +84,7 @@ export function todayReason(input: TodayReasonInput): string | null {
   if (!routine || workouts.length === 0) return null;
 
   const now = (input.now ?? new Date()).getTime();
-  const routineName = routine.name?.trim() || 'this session';
+  const routineName = routine.name?.trim() || tr('this session');
 
   // ── 1. The gap ─────────────────────────────────────────────────────────────
   // Match on routine_id, falling back to the name: a session started before the
@@ -99,10 +100,10 @@ export function todayReason(input: TodayReasonInput): string | null {
     lastRunMs != null
       ? (() => {
           const d = daysBetween(lastRunMs, now);
-          if (d === 0) return `Second ${routineName} today`;
-          return `${d} day${d === 1 ? '' : 's'} since ${routineName}`;
+          if (d === 0) return tr('Second {routineName} today', { routineName });
+          return (d === 1 ? tr('{d} day since {routineName}', { d, routineName }) : tr('{d} days since {routineName}', { d, routineName }));
         })()
-      : `First ${routineName} on record`;
+      : tr('First {routineName} on record', { routineName });
 
   // ── 2. The case ────────────────────────────────────────────────────────────
   // The routine's own muscles, ranked by how long since each was last worked.
@@ -159,17 +160,17 @@ export function todayReason(input: TodayReasonInput): string | null {
     if (!n) continue;
     const hit = heaviestByExercise.get(n);
     if (hit) {
-      aim = `${n} opens at ${weightText(hit.weight, unit, ' ')}`;
+      aim = tr('{n} opens at {weight}', { n, weight: weightText(hit.weight, unit, ' ') });
       break;
     }
   }
   if (!aim && lastRunMs == null) {
     const first = orderedExercises.find((re) => re?.exercises?.name?.trim());
     const n = first?.exercises?.name?.trim();
-    if (n) aim = `${n} sets your baseline`;
+    if (n) aim = tr('{n} sets your baseline', { n });
   }
 
-  const parts = [gap, rested ? `${rested} is your most rested` : null, aim].filter(
+  const parts = [gap, rested ? tr('{rested} is your most rested', { rested: trMuscle(rested) }) : null, aim].filter(
     (p): p is string => !!p,
   );
   return parts.join('. ') + '.';

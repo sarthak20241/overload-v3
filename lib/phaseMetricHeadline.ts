@@ -17,6 +17,7 @@
  * Pure, so `lib/phaseMetricHeadline.test.ts` covers it under deno.
  */
 import { focusLine, formatMetricValue, type MetricStatus, type PhaseMetricRow } from './phaseMetrics';
+import { lc, locale, tr, trMuscle } from './i18n.ts';
 
 /** The live values a screen can read without the weekly job. */
 export interface LiveReadings {
@@ -53,29 +54,29 @@ export function metricHeadline(m: PhaseMetricRow, live: LiveReadings | null): Me
     const v = formatMetricValue(m.kind, cur, m.unit);
     const status = m.status;
     switch (m.kind) {
-      case 'sessions_per_week': return { num: v, rest: `of ${t} sessions last week`, status };
-      case 'cardio_sessions': return { num: v, rest: `of ${t} cardio last week`, status };
-      case 'protein_days': return { num: v, rest: 'of 7 protein days last week', restShort: 'of 7 last week', status };
-      case 'sleep_hours': return { num: v, rest: 'h a night last week', status };
-      case 'steps': return { num: v, rest: 'steps a day last week', restShort: 'steps/day last week', status };
-      case 'sets_per_muscle': return { num: v, rest: `of ${t} sets last week`, status };
-      default: return { num: `${v}${unit}`, rest: m.direction === 'hold' ? 'now' : `of ${t}${unit}`, status };
+      case 'sessions_per_week': return { num: v, rest: tr('of {t} sessions last week', { t }), status };
+      case 'cardio_sessions': return { num: v, rest: tr('of {t} cardio last week', { t }), status };
+      case 'protein_days': return { num: v, rest: tr('of 7 protein days last week'), restShort: tr('of 7 last week'), status };
+      case 'sleep_hours': return { num: v, rest: tr('h a night last week'), status };
+      case 'steps': return { num: v, rest: tr('steps a day last week'), restShort: tr('steps/day last week'), status };
+      case 'sets_per_muscle': return { num: v, rest: tr('of {t} sets last week', { t }), status };
+      default: return { num: `${v}${unit}`, rest: m.direction === 'hold' ? tr('now') : tr('of {t}{unit}', { t, unit }), status };
     }
   }
   // No job reading yet.
   if (m.kind === 'sessions_per_week' && live) {
-    return { num: String(live.sessionsThisWeek), rest: `of ${t} sessions so far this week`, status: null };
+    return { num: String(live.sessionsThisWeek), rest: tr('of {t} sessions so far this week', { t }), status: null };
   }
   if (m.kind === 'sleep_hours' && live?.sleepAvg != null) {
     const n = live.sleepNights;
-    const rest = n < 4 ? `h a night from ${n} night${n === 1 ? '' : 's'}` : 'h a night, last 7 nights';
+    const rest = n < 4 ? (n === 1 ? tr('h a night from {n} night', { n }) : tr('h a night from {n} nights', { n })) : tr('h a night, last 7 nights');
     return { num: formatMetricValue('sleep_hours', live.sleepAvg), rest, status: null };
   }
   const due = m.status === 'due';
-  if (m.kind === 'custom') return { num: '', rest: 'Not logged yet', status: null };
-  if ((m.kind === 'steps' || m.kind === 'sleep_hours') && due) return { num: '', rest: 'Needs Health sync', status: null };
-  if (m.kind === 'lift_e1rm' && m.status === 'set') return { num: '', rest: 'Log the lift to start', status: null };
-  return { num: '', rest: 'No reading yet', status: due ? 'due' : null };
+  if (m.kind === 'custom') return { num: '', rest: tr('Not logged yet'), status: null };
+  if ((m.kind === 'steps' || m.kind === 'sleep_hours') && due) return { num: '', rest: tr('Needs Health sync'), status: null };
+  if (m.kind === 'lift_e1rm' && m.status === 'set') return { num: '', rest: tr('Log the lift to start'), status: null };
+  return { num: '', rest: tr('No reading yet'), status: due ? 'due' : null };
 }
 
 /** The live readings from what a screen already loaded (either part may be missing). */
@@ -114,10 +115,16 @@ function firstClause(s: string): string {
   return i > 12 ? `${s.slice(0, i).trimEnd()}.` : s;
 }
 
+/** "of 12 sets last week" -> "of 12 sets", in the app's language. */
+function withoutWhen(rest: string): string {
+  const when = [tr('last week'), tr('so far this week')].find((w) => rest.endsWith(` ${w}`));
+  return when ? rest.slice(0, -when.length - 1) : rest;
+}
+
 /** What a metric is about, said first on a plan row where the words alone would not say it. */
 function rowSubject(m: PhaseMetricRow): string | null {
-  if (m.kind === 'protein_days') return 'Protein';
-  if (m.kind === 'sets_per_muscle') return m.ref?.muscle ?? 'Muscle';
+  if (m.kind === 'protein_days') return tr('Protein');
+  if (m.kind === 'sets_per_muscle') return trMuscle(m.ref?.muscle ?? 'Muscle');
   return null;
 }
 
@@ -132,16 +139,16 @@ export function rowLine(m: PhaseMetricRow, live: LiveReadings | null): { text: s
   const h = metricHeadline(m, live);
   const subject = rowSubject(m);
   if (!h.num) {
-    const text = m.kind === 'protein_days' ? `Protein days: ${h.rest.toLowerCase()}` : subject ? `${subject}: ${h.rest.toLowerCase()}` : h.rest;
+    const text = m.kind === 'protein_days' ? tr('Protein days: {rest}', { rest: lc(h.rest) }) : subject ? `${subject}: ${lc(h.rest)}` : h.rest;
     return { text, short: text, status: h.status };
   }
   if (m.kind === 'protein_days') {
-    const when = h.rest.replace(/^of 7 protein days /, '');
-    return { text: `Protein ${h.num} of 7 days ${when}`, short: `${h.num} of 7 protein days ${when}`, status: h.status };
+    const when = tr('last week');
+    return { text: tr('Protein {num} of 7 days {when}', { num: h.num, when }), short: tr('{num} of 7 protein days {when}', { num: h.num, when }), status: h.status };
   }
   if (subject) {
     const full = `${subject} ${h.num} ${h.rest}`;
-    return { text: full, short: `${subject} ${h.num} ${h.rest.replace(/ (last week|so far this week)$/, '')}`, status: h.status };
+    return { text: full, short: `${subject} ${h.num} ${withoutWhen(h.rest)}`, status: h.status };
   }
   return { text: headlineText(h), short: headlineText(h, true), status: h.status };
 }
@@ -187,21 +194,21 @@ export function planRowLine(
   readinessToday: number | null = null,
 ): { text: string; status: MetricStatus | null } {
   if (pillar === 'train') {
-    const bits = [parts.split ? spacedSlashes(parts.split) : null, parts.days ? `${parts.days} days` : null].filter(Boolean);
-    return { text: bits.join(' · ') || 'Training plan', status: null };
+    const bits = [parts.split ? spacedSlashes(parts.split) : null, parts.days ? tr('{days} days', { days: parts.days }) : null].filter(Boolean);
+    return { text: bits.join(' · ') || tr('Training plan'), status: null };
   }
   if (pillar === 'eat') {
     const bits = [
-      parts.kcal != null ? `${parts.kcal.toLocaleString('en-US')} kcal` : null,
+      parts.kcal != null ? `${parts.kcal.toLocaleString(locale('en-US'))} kcal` : null,
       parts.proteinG != null ? `${parts.proteinG} g protein` : null,
     ].filter(Boolean);
-    return { text: bits.join(' · ') || 'Daily targets', status: null };
+    return { text: bits.join(' · ') || tr('Daily targets'), status: null };
   }
   if (parts.sleep) {
     const h = metricHeadline(parts.sleep, live);
-    if (h.num) return { text: `${h.num} h sleep`, status: h.status };
+    if (h.num) return { text: tr('{num} h sleep', { num: h.num }), status: h.status };
   }
-  return { text: readinessToday != null ? `Readiness ${Math.round(readinessToday)} today` : 'Sleep and readiness', status: null };
+  return { text: readinessToday != null ? tr('Readiness {round} today', { round: Math.round(readinessToday) }) : tr('Sleep and readiness'), status: null };
 }
 
 
@@ -211,5 +218,5 @@ export function planRowLine(
  * current value beside it reads); otherwise it reads as formatMetricValue does.
  */
 export function goalText(kind: Parameters<typeof formatMetricValue>[0], v: number, unit?: string): string {
-  return Number.isInteger(v) ? v.toLocaleString('en-US') : formatMetricValue(kind, v, unit);
+  return Number.isInteger(v) ? v.toLocaleString(locale('en-US')) : formatMetricValue(kind, v, unit);
 }

@@ -55,6 +55,7 @@ import { type FoodAgentWarm, type RecallFood, recallFoods } from "./foodWarmMemo
 import type { MemoryEntry } from "./userFoodMemory.ts";
 import { type FoodOneInput, type FoodOneMode, type FoodOneOutcome, ownFoodsFrom, runFoodOne } from "./foodOne.ts";
 import type { AppTopic } from "./foodOneApp.ts";
+import { withLanguage } from "./userLanguage.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 import type { ThreadHit, ThreadLine, ThreadTurn, WarmThread } from "./foodThreads.ts";
 import { ASK_COACH, asksBesideFood, besideFoodQuestion, ASK_COACH_RULE, ASK_COACH_TOOL, COACH_FAILED_REPLY, type CoachCard, type FoodBarCoach } from "./askCoach.ts";
@@ -434,6 +435,7 @@ export async function replyToFoodBarChat(
   fbTrace?: FoodBarTraceCollector,
   /** The rest of the app, on demand (askCoach.ts). Absent: today's prompt. */
   coach: FoodBarCoach | null = null,
+  language: string | null = null,
 ): Promise<{ reply: string | null; followup: FoodFollowup; coach?: boolean; card?: CoachCard | null }> {
   if (!env().anthropicApiKey) return { reply: null, followup: skippedFollowup("reply") };
   const t0 = Date.now();
@@ -461,7 +463,7 @@ export async function replyToFoodBarChat(
     // prompt, not the cap, keeps the reply to three sentences.
     max_tokens: 1024,
     output_config: { effort: "low" },
-    system:
+    system: withLanguage(
       "You are Coach Drona, answering inside the food logging box of a fitness app. The user typed something that is not a meal. " +
       `${canDo} ${canAsk}${diary}` +
       "Reply in one to three short sentences, warm and direct, like a coach. If they asked a real question, answer it briefly. " +
@@ -470,6 +472,7 @@ export async function replyToFoodBarChat(
         : "Only a long nutrition or training question is worth sending to Chat, never a question about logging or saving food. ") +
       "Never claim you did anything: you logged nothing and saved nothing. Never use em dashes. " +
       "Earlier turns of this conversation come with the message: a bare \"yes\" answers whatever you last asked.",
+      language),
     ...(coach ? { tools: [ASK_COACH_TOOL] } : {}),
     messages: historyMessages(recentTurns, text),
   }, readDiary, 6000, ...followupTrace(fbTrace, "reply", recentTurns.length > 0));
@@ -510,6 +513,7 @@ export async function draftFoodCreate(
   readDiary: DiaryReader | null = null,
   recentTurns: { role: "user" | "drona"; text: string }[] = [],
   fbTrace?: FoodBarTraceCollector,
+  language: string | null = null,
 ): Promise<{ create: { tool: string; input: Record<string, unknown> } | null; followup: FoodFollowup }> {
   if (!env().anthropicApiKey) return { create: null, followup: skippedFollowup("create") };
   const t0 = Date.now();
@@ -525,7 +529,7 @@ export async function draftFoodCreate(
     model: env().parseModel,
     // 1200, not 900: Haiku 5.5 counts the same text as ~30% more tokens.
     max_tokens: 1200,
-    system:
+    system: withLanguage(
       "The user asked to SAVE a food or meal in a fitness app. Call exactly one tool. " +
       "create_custom_food for one thing with no parts; create_custom_meal for a named dish described by its ingredients. " +
       "Use every number the user gave. Estimate any calories or macros they did not give, and mark each estimate " +
@@ -536,6 +540,7 @@ export async function draftFoodCreate(
       diary +
       "Earlier turns of this conversation come with the message, so \"yes, save it\" refers to what was just discussed. " +
       "Never use em dashes.",
+      language),
     tools: [CREATE_CUSTOM_FOOD_TOOL, CREATE_CUSTOM_MEAL_TOOL],
     // "any" and not a named tool: which of the two it is IS the judgment.
     tool_choice: { type: "any" },
@@ -655,6 +660,8 @@ export function startFoodAgent(args: {
   warm?: FoodBarWarm;
   /** ask_coach (askCoach.ts): the rest of the app, on demand. */
   coach?: FoodBarCoach | null;
+  /** The app's language when it is not English (userLanguage.ts). */
+  language?: string | null;
 }): Promise<FoodAgentOutcome | null> {
   const fb = args.fbTrace;
   // FOOD_WARM_MEMORY: the user's foods, loaded once for the whole message, on
@@ -733,7 +740,7 @@ export function startFoodAgent(args: {
         model: env().agentModel,
         callModel: async (b) => {
           const c0 = Date.now();
-          const res = await env().callAnthropic(b, 15000);
+          const res = await env().callAnthropic({ ...b, system: withLanguage(b.system, args.language ?? null) }, 15000);
           // When each turn's model call ENDED: the turn's step is stamped
           // there, so tool time between turns is real, not summed away.
           // Assumes one callModel per turn (foodAgent.test.ts pins it): a
@@ -926,6 +933,8 @@ export async function resolveFoodBarOutcome(args: {
   fbTrace?: FoodBarTraceCollector;
   /** ask_coach (askCoach.ts): the rest of the app, on demand. */
   coach?: FoodBarCoach | null;
+  /** The app's language when it is not English (userLanguage.ts). */
+  language?: string | null;
 }): Promise<FoodBarOutcome> {
   // Every outcome says whether a card was open, so the trace can tell a card
   // question that fell to the parse from a plain one. One place, not per return.
@@ -975,7 +984,7 @@ export async function resolveFoodBarOutcome(args: {
   }
   if (action === "reply") {
     const r = await replyToFoodBarChat(
-      args.text, args.supportsCreate, args.readDiary ?? null, args.recentTurns ?? [], args.fbTrace, args.coach ?? null,
+      args.text, args.supportsCreate, args.readDiary ?? null, args.recentTurns ?? [], args.fbTrace, args.coach ?? null, args.language ?? null,
     );
     const { reply, followup } = r;
     args.fbTrace?.step({ src: "reply", tool: "replyToFoodBarChat", result: followup });
@@ -989,7 +998,7 @@ export async function resolveFoodBarOutcome(args: {
   }
   if (action === "create") {
     const { create, followup } = await draftFoodCreate(
-      args.text, args.mealHint, args.readDiary ?? null, args.recentTurns ?? [], args.fbTrace,
+      args.text, args.mealHint, args.readDiary ?? null, args.recentTurns ?? [], args.fbTrace, args.language ?? null,
     );
     args.fbTrace?.step({ src: "create", tool: "draftFoodCreate", result: followup });
     return create
@@ -1201,6 +1210,8 @@ export async function runOneMessage(args: {
   coach?: FoodBarCoach | null;
   logUsage: (row: FoodBarUsageRow) => void;
   userId: string;
+  /** The app's language when it is not English (userLanguage.ts). */
+  language?: string | null;
   onStatus?: (label: string) => void;
   fbTrace?: FoodBarTraceCollector;
 }): Promise<{ outcome: FoodBarOutcome; result: ParseMealResult; firstParse: null; one: FoodOneOutcome } | null> {
@@ -1245,7 +1256,7 @@ export async function runOneMessage(args: {
         model: env().parseModel,
         callModel: async (b) => {
           const c0 = Date.now();
-          const res = await env().callAnthropic(b, ONE_AGENT_CALL_MS);
+          const res = await env().callAnthropic({ ...b, system: withLanguage(b.system, args.language ?? null) }, ONE_AGENT_CALL_MS);
           if (fb) callEnds.push(Date.now() - fb.t0);
           recordAnthropicCall(fb, "agent", b, res, Date.now() - c0, { turns: args.recentTurns.length > 0, card: cardOpen });
           return res;

@@ -16,6 +16,7 @@ import type { ThemeName } from '@/lib/themeNames';
 import type { WidgetMacros, WidgetSession } from '@/lib/widgetData';
 import type { WidgetKind } from '@/lib/widgetGuide';
 import { BodyPicture } from './BodyPicture';
+import { locale, tr } from '@/lib/i18n';
 
 // Where targets/widget/Theme.swift differs from the app's own palette.
 const OWN: Record<ThemeName, { foot: string; track: string; edge: string; kcal?: string; body: string; lit: string }> = {
@@ -84,7 +85,7 @@ function Training({ data, k, big = false }: Part & { big?: boolean }) {
     <View style={[styles.training, { height: height * k, paddingLeft: (big ? 20 : 18) * k }]}>
       <View style={[styles.words, { paddingVertical: (big ? 19 : 16) * k }]}>
         <View style={{ gap: (big ? 5 : 3) * k }}>
-          <Text allowFontScaling={false} numberOfLines={1} style={[styles.caption, { color: C.textSecondary }]}>{lead ? `Today · ${lead}` : 'Today'}</Text>
+          <Text allowFontScaling={false} numberOfLines={1} style={[styles.caption, { color: C.textSecondary }]}>{lead ? tr('Today · {lead}', { lead }) : tr('Today')}</Text>
           <Text allowFontScaling={false} numberOfLines={2} style={[styles.name, { color: C.foreground, fontSize: size, lineHeight: size * 1.12 }]}>{title}</Text>
           {line && (big || title.length <= 12) ? (
             <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[styles.caption, { color: C.textSecondary }]}>{line}</Text>
@@ -92,7 +93,7 @@ function Training({ data, k, big = false }: Part & { big?: boolean }) {
         </View>
         <View style={[styles.start, { backgroundColor: C.accent }]}>
           <Icon name="play" size={14} color={C.accentFg} />
-          <Text allowFontScaling={false} style={[styles.sayText, { color: C.accentFg }]}>Start</Text>
+          <Text allowFontScaling={false} style={[styles.sayText, { color: C.accentFg }]}>{tr('Start')}</Text>
         </View>
       </View>
       <View style={{ marginRight: (big ? 4 : 6) * k }}>
@@ -135,15 +136,15 @@ function Food({ data, k }: Part) {
         </View>
         <View style={styles.grow}>
           <Text allowFontScaling={false} numberOfLines={1} style={[styles.number, { color: C.foreground }]}>
-            {left == null ? 'Fuel' : Math.abs(left).toLocaleString('en-US')}
+            {left == null ? tr('Fuel') : Math.abs(left).toLocaleString(locale('en-US'))}
           </Text>
           <Text allowFontScaling={false} numberOfLines={1} style={[styles.caption, { color: C.textSecondary }]}>
-            {left == null ? 'Log your first meal' : left >= 0 ? 'kcal left' : 'kcal over'}
+            {left == null ? tr('Log your first meal') : left >= 0 ? tr('kcal left') : tr('kcal over')}
           </Text>
         </View>
         {eaten && goal ? (
           <View style={styles.macros}>
-            {([['Protein', 'protein', C.macro.protein], ['Carbs', 'carb', C.macro.carbs], ['Fat', 'fat', C.macro.fat]] as const).map(([name, key, color]) => (
+            {([[tr('Protein'), 'protein', C.macro.protein], [tr('Carbs'), 'carb', C.macro.carbs], [tr('Fat'), 'fat', C.macro.fat]] as const).map(([name, key, color]) => (
               <View key={key} style={styles.grow}>
                 <Text allowFontScaling={false} numberOfLines={1} adjustsFontSizeToFit style={[styles.macroName, { color: C.textSecondary }]}>{name}</Text>
                 <Text allowFontScaling={false} numberOfLines={1} style={[styles.macroNumber, { color: C.foreground }]}>
@@ -160,7 +161,7 @@ function Food({ data, k }: Part) {
       <View style={styles.row}>
         <View style={[styles.say, { backgroundColor: C.accent }]}>
           <Icon name={data.mic ? 'mic' : 'plus'} size={16} color={C.accentFg} />
-          <Text allowFontScaling={false} style={[styles.sayText, { color: C.accentFg }]}>{data.mic ? 'Say what you ate' : 'Log food'}</Text>
+          <Text allowFontScaling={false} style={[styles.sayText, { color: C.accentFg }]}>{data.mic ? tr('Say what you ate') : tr('Log food')}</Text>
         </View>
         {data.camera ? (
           <View style={[styles.camera, { backgroundColor: own.track }]}><Icon name="camera" size={16} color={C.foreground} /></View>

@@ -64,23 +64,24 @@ import { warmupLabel } from '@/lib/warmup';
 import { effortWord } from '@/lib/workoutEffort';
 import { ACTIVITY_ICON } from '@/components/workout/ActivityTodayRow';
 import { RouteParam } from '@/components/ui/RouteParam';
+import { locale, tr } from '@/lib/i18n';
 
 
 const WEEK_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WORKOUT_NOUN: [string, string] = ['workout', 'workouts'];
 const ACTIVITY_NOUN: [string, string] = ['activity', 'activities'];
 const MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  tr('January'), tr('February'), tr('March'), tr('April'), tr('May'), tr('June'),
+  tr('July'), tr('August'), tr('September'), tr('October'), tr('November'), tr('December'),
 ];
 const MONTH_SHORT = [
   'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
   'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
 ];
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY_NAMES = [tr('Sunday'), tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday')];
 const MONTH_FULL = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  tr('January'), tr('February'), tr('March'), tr('April'), tr('May'), tr('June'),
+  tr('July'), tr('August'), tr('September'), tr('October'), tr('November'), tr('December'),
 ];
 
 interface ExerciseDetail {
@@ -140,15 +141,15 @@ function formatDateShort(iso: string) {
     d.getFullYear() === today.getFullYear() &&
     d.getMonth() === today.getMonth() &&
     d.getDate() === today.getDate()
-  ) return 'Today';
+  ) return tr('Today');
 
   if (
     d.getFullYear() === yesterday.getFullYear() &&
     d.getMonth() === yesterday.getMonth() &&
     d.getDate() === yesterday.getDate()
-  ) return 'Yesterday';
+  ) return tr('Yesterday');
 
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(locale('en-US'), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function formatVolume(kg: number | undefined, unit: WeightUnit) {
@@ -257,8 +258,8 @@ function MonthCalendar({
           </Text>
           <Text style={[styles.calMonthSub, { color: C.textMuted }]}>
             {steps
-              ? `${monthStepDays} ${monthStepDays !== 1 ? 'days' : 'day'} logged`
-              : `${monthWorkoutCount} ${monthWorkoutCount !== 1 ? noun[1] : noun[0]}`}
+              ? (monthStepDays !== 1 ? tr('{monthStepDays} days logged', { monthStepDays }) : tr('{monthStepDays} day logged', { monthStepDays }))
+              : `${monthWorkoutCount} ${tr(monthWorkoutCount !== 1 ? noun[1] : noun[0])}`}
           </Text>
         </View>
 
@@ -268,7 +269,7 @@ function MonthCalendar({
               onPress={onToday}
               style={[styles.todayBtn, { backgroundColor: C.primaryMuted }]}
             >
-              <Text style={[styles.todayBtnText, { color: C.accentText }]}>Today</Text>
+              <Text style={[styles.todayBtnText, { color: C.accentText }]}>{tr('Today')}</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -376,7 +377,7 @@ function MonthCalendar({
       {/* Legend */}
       <View style={[styles.calLegend, { borderTopColor: C.borderSubtle }]}>
         {steps ? (
-          ['Under 5k', '5k to 10k', '10k+ steps'].map((l, i) => (
+          [tr('Under 5k'), tr('5k to 10k'), tr('10k+ steps')].map((l, i) => (
             <View key={l} style={styles.legendItem}>
               <View style={[styles.legendSquare, { backgroundColor: C.heatDay[i] }]} />
               <Text style={[styles.legendText, { color: C.textDim }]}>{l}</Text>
@@ -386,15 +387,15 @@ function MonthCalendar({
           <>
             <View style={styles.legendItem}>
               <View style={[styles.legendSquare, { backgroundColor: C.glowBg }]} />
-              <Text style={[styles.legendText, { color: C.textDim }]}>Rest</Text>
+              <Text style={[styles.legendText, { color: C.textDim }]}>{tr('Rest')}</Text>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.legendSquare, { backgroundColor: C.heatDay[0] }]} />
-              <Text style={[styles.legendText, { color: C.textDim }]}>Trained</Text>
+              <Text style={[styles.legendText, { color: C.textDim }]}>{tr('Trained')}</Text>
             </View>
             <View style={styles.legendItem}>
               <View style={[styles.legendSquare, { backgroundColor: C.heatDay[1], borderRadius: 999 }]} />
-              <Text style={[styles.legendText, { color: C.textDim }]}>Multiple sessions</Text>
+              <Text style={[styles.legendText, { color: C.textDim }]}>{tr('Multiple sessions')}</Text>
             </View>
           </>
         )}
@@ -409,7 +410,7 @@ function MonthCalendar({
 // week and scrolls back; a tap on a day filters the list to it.
 const GRID_CELL = 16;
 const GRID_GAP = 3;
-const GRID_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const GRID_MONTHS = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
 
 function dayKey(d: Date) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -507,11 +508,11 @@ const ActivityGrid = memo(function ActivityGrid({
   return (
     <View style={[styles.calendarCard, { backgroundColor: C.washCard, borderColor: C.borderSubtle }]}>
       <View style={styles.gridHeader}>
-        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>Last 12 months</Text>
+        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>{tr('Last 12 months')}</Text>
         <Text style={[styles.calMonthSub, { color: C.textMuted, marginTop: 0 }]}>
           {steps
-            ? `${logged} ${logged !== 1 ? 'days' : 'day'} logged`
-            : `${total} ${total !== 1 ? noun[1] : noun[0]}`}
+            ? (logged !== 1 ? tr('{logged} days logged', { logged }) : tr('{logged} day logged', { logged }))
+            : `${total} ${tr(total !== 1 ? noun[1] : noun[0])}`}
         </Text>
       </View>
 
@@ -519,7 +520,7 @@ const ActivityGrid = memo(function ActivityGrid({
         {/* Day names stay put while the weeks scroll. */}
         <View style={styles.gridDayNames}>
           {['', 'Mon', '', 'Wed', '', 'Fri', ''].map((l, i) => (
-            <Text key={i} style={[styles.gridDayName, { color: C.textDim }]}>{l}</Text>
+            <Text key={i} style={[styles.gridDayName, { color: C.textDim }]}>{tr(l)}</Text>
           ))}
         </View>
         <ScrollView
@@ -552,7 +553,7 @@ const ActivityGrid = memo(function ActivityGrid({
                         hitSlop={{ top: 1, bottom: 1, left: 1, right: 1 }}
                         onPress={() => onSelectDate(isSelected ? null : day)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${daySteps ? `${daySteps} steps` : level > 0 ? (steps ? 'activity' : 'trained') : steps ? 'no steps' : 'rest'}`}
+                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${daySteps ? tr('{daySteps} steps', { daySteps }) : level > 0 ? (steps ? 'activity' : 'trained') : steps ? tr('no steps') : 'rest'}`}
                         style={[
                           styles.gridCell,
                           { backgroundColor: levelColor(level) },
@@ -570,11 +571,11 @@ const ActivityGrid = memo(function ActivityGrid({
       </View>
 
       <View style={styles.gridLegend}>
-        <Text style={[styles.legendText, { color: C.textDim }]}>Less</Text>
+        <Text style={[styles.legendText, { color: C.textDim }]}>{tr('Less')}</Text>
         {[0, 1, 2, 3, 4].map((l) => (
           <View key={l} style={[styles.gridLegendCell, { backgroundColor: levelColor(l) }]} />
         ))}
-        <Text style={[styles.legendText, { color: C.textDim }]}>More</Text>
+        <Text style={[styles.legendText, { color: C.textDim }]}>{tr('More')}</Text>
       </View>
     </View>
   );
@@ -671,7 +672,7 @@ function SessionCardInner({
         onPress={() => { swipeable.close(); onEdit(); }}
         style={[styles.swipeBtn, { backgroundColor: C.muted, borderColor: C.borderSubtle }]}
         accessibilityRole="button"
-        accessibilityLabel="Edit workout"
+        accessibilityLabel={tr('Edit workout')}
       >
         <Icon name="edit-2" size={14} color={C.mutedFg} />
       </TouchableOpacity>
@@ -679,7 +680,7 @@ function SessionCardInner({
         onPress={() => { swipeable.close(); onDelete(); }}
         style={[styles.swipeBtn, { backgroundColor: Colors.dangerBg, borderColor: 'transparent' }]}
         accessibilityRole="button"
-        accessibilityLabel="Delete workout"
+        accessibilityLabel={tr('Delete workout')}
       >
         <Icon name="trash-2" size={14} color={C.dangerText} />
       </TouchableOpacity>
@@ -717,14 +718,14 @@ function SessionCardInner({
           }}
           style={[styles.workoutCardTop, { backgroundColor: 'transparent' }]}
           accessibilityRole="button"
-          accessibilityLabel={`${workout.name}, ${formatDateShort(workout.started_at)}${exerciseCount > 0 ? `, ${exerciseCount} exercise${exerciseCount !== 1 ? 's' : ''}` : ''}`}
-          accessibilityHint={activity ? 'Use the actions menu to edit or delete.' : 'Double tap to expand. Use the actions menu to edit or delete.'}
+          accessibilityLabel={`${activity ? tr(workout.name) : workout.name}, ${formatDateShort(workout.started_at)}${exerciseCount > 0 ? `, ${exerciseCount !== 1 ? tr('{n} exercises', { n: exerciseCount }) : tr('{n} exercise', { n: exerciseCount })}` : ''}`}
+          accessibilityHint={activity ? tr('Use the actions menu to edit or delete.') : tr('Double tap to expand. Use the actions menu to edit or delete.')}
           accessibilityState={activity ? undefined : { expanded }}
           // Screen-reader parity for the swipe actions — VoiceOver / TalkBack
           // expose these via the rotor, so editing / deleting never needs a swipe.
           accessibilityActions={[
-            { name: 'edit', label: 'Edit workout' },
-            { name: 'delete', label: 'Delete workout' },
+            { name: 'edit', label: tr('Edit workout') },
+            { name: 'delete', label: tr('Delete workout') },
           ]}
           onAccessibilityAction={(e) => {
             if (e.nativeEvent.actionName === 'edit') onEdit();
@@ -743,7 +744,7 @@ function SessionCardInner({
           {/* Info */}
           <View style={styles.wInfo}>
             <Text style={[styles.wName, { color: C.foreground }]} numberOfLines={1}>
-              {workout.name}
+              {activity ? tr(workout.name) : workout.name}
             </Text>
             <Text style={[styles.wDate, { color: C.textMuted }]}>
               {formatDateShort(workout.started_at)}
@@ -760,7 +761,7 @@ function SessionCardInner({
             {activity && workout.effort ? (
               <View style={styles.wMetaItem}>
                 <Icon name="activity" size={10} color={C.textSecondary} />
-                <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{`Effort ${workout.effort}/10 · ${effortWord(workout.effort)}`}</Text>
+                <Text style={[styles.wMetaText, { color: C.textSecondary }]}>{tr('Effort {effort}/10 · {effort2}', { effort: workout.effort, effort2: effortWord(workout.effort) })}</Text>
               </View>
             ) : null}
             {activity ? <ActivityMeta workout={workout} /> : (
@@ -785,7 +786,7 @@ function SessionCardInner({
                 <View style={styles.wMetaItem}>
                   <Icon name="activity" size={10} color={C.textSecondary} />
                   <Text style={[styles.wMetaText, { color: C.textSecondary }]}>
-                    {exerciseCount} exercise{exerciseCount !== 1 ? 's' : ''}
+                    {exerciseCount !== 1 ? tr('{exerciseCount} exercises', { exerciseCount }) : tr('{exerciseCount} exercise', { exerciseCount })}
                   </Text>
                 </View>
               )}
@@ -801,7 +802,7 @@ function SessionCardInner({
               onPress={() => swipeRef.current?.openRight()}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button"
-              accessibilityLabel="Edit or delete workout"
+              accessibilityLabel={tr('Edit or delete workout')}
               style={styles.moreBtn}
             >
               <Icon name="more-vertical" size={15} color={C.textMuted} />
@@ -845,7 +846,7 @@ function SessionCardInner({
                   {firstInGroup ? (
                     <View style={styles.supersetLabelRow}>
                       <Icon name="link" size={9} color={C.accentText} />
-                      <Text style={[styles.supersetLabelText, { color: C.accentText }]}>Superset</Text>
+                      <Text style={[styles.supersetLabelText, { color: C.accentText }]}>{tr('Superset')}</Text>
                     </View>
                   ) : null}
                   <View style={[styles.exerciseRow, grouped ? { borderLeftWidth: 3, borderLeftColor: C.primary, paddingLeft: 10 } : null]}>
@@ -854,7 +855,7 @@ function SessionCardInner({
                     {/* Says why there are no pills, so a note-only row doesn't
                         read as a rendering glitch. */}
                     {logged ? null : (
-                      <Text style={[styles.exerciseNoSets, { color: C.textMuted }]}>No sets logged</Text>
+                      <Text style={[styles.exerciseNoSets, { color: C.textMuted }]}>{tr('No sets logged')}</Text>
                     )}
                     <View style={styles.setPills}>
                       {completedSets.map((set, si) => (
@@ -893,7 +894,7 @@ function SessionCardInner({
                   {logged ? (
                     <View style={styles.exerciseBest}>
                       <Text style={[styles.bestWeight, { color: C.accentText }]}>{setBestLabel(mt, completedSets, units)}</Text>
-                      <Text style={[styles.bestLabel, { color: C.textMuted }]}>best</Text>
+                      <Text style={[styles.bestLabel, { color: C.textMuted }]}>{tr('best')}</Text>
                     </View>
                   ) : null}
                   </View>
@@ -902,13 +903,13 @@ function SessionCardInner({
             })
           ) : (
             <Text style={[styles.noExercises, { color: C.mutedFg }]}>
-              {workout.notes || 'No exercise details available.'}
+              {workout.notes || tr('No exercise details available.')}
             </Text>
           )}
           {workout.effort ? (
             <View style={styles.warmupRow}>
               <Icon name="activity" size={12} color={C.textMuted} />
-              <Text style={[styles.noExercises, { color: C.mutedFg }]}>{`Effort ${workout.effort}/10 · ${effortWord(workout.effort)}`}</Text>
+              <Text style={[styles.noExercises, { color: C.mutedFg }]}>{tr('Effort {effort}/10 · {effort2}', { effort: workout.effort, effort2: effortWord(workout.effort) })}</Text>
             </View>
           ) : null}
           {warmupLabel(workout.warmup, workout.warmup_moves) ? (
@@ -919,7 +920,7 @@ function SessionCardInner({
           ) : null}
           {workout.notes && workout.exercises && workout.exercises.length > 0 && (
             <View style={[styles.notesSection, { borderTopColor: C.borderSubtle }]}>
-              <Text style={[styles.notesLabel, { color: C.textMuted }]}>Notes</Text>
+              <Text style={[styles.notesLabel, { color: C.textMuted }]}>{tr('Notes')}</Text>
               <Text style={[styles.notesText, { color: C.mutedFg }]}>{workout.notes}</Text>
             </View>
           )}
@@ -929,7 +930,7 @@ function SessionCardInner({
               style={[styles.shareRow, { borderTopColor: C.borderSubtle }]}
             >
               <Icon name="share" size={13} color={C.textMuted} />
-              <Text style={[styles.shareText, { color: C.textMuted }]}>Share workout</Text>
+              <Text style={[styles.shareText, { color: C.textMuted }]}>{tr('Share workout')}</Text>
             </TouchableOpacity>
           )}
         </Animated.View>
@@ -942,7 +943,7 @@ function SessionCardInner({
 // ─── Activity (walks, runs, rides) ────────────────────────────────────────────
 
 function formatClock(iso: string) {
-  return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(locale('en-US'), { hour: 'numeric', minute: '2-digit' });
 }
 
 /** Time, distance and pace (or speed) of one activity. */
@@ -1004,17 +1005,17 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
     : null;
   const shownIsToday = !!shownDay && shownDay.date === week![week!.length - 1].date;
   const shownName = shownDay
-    ? shownIsToday ? 'Today' : DAY_NAMES[new Date(`${shownDay.date}T12:00:00`).getDay()]
+    ? shownIsToday ? tr('Today') : DAY_NAMES[new Date(`${shownDay.date}T12:00:00`).getDay()]
     : '';
   const stats: { label: string; value: string }[] = [
-    { label: sum.count === 1 ? 'Activity' : 'Activities', value: String(sum.count) },
-    { label: 'Time', value: sum.seconds > 0 ? formatDuration(sum.seconds) : '0m' },
-    { label: 'Distance', value: sum.distanceM > 0 ? formatDistance(sum.distanceM, units.distance) : `0 ${units.distance}` },
+    { label: sum.count === 1 ? tr('Activity') : tr('Activities'), value: String(sum.count) },
+    { label: tr('Time'), value: sum.seconds > 0 ? formatDuration(sum.seconds) : '0m' },
+    { label: tr('Distance'), value: sum.distanceM > 0 ? formatDistance(sum.distanceM, units.distance) : `0 ${units.distance}` },
   ];
   return (
     <View style={[styles.calendarCard, styles.actWeek, { backgroundColor: C.washCard }]}>
       <View style={styles.gridHeader}>
-        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>This week</Text>
+        <Text style={[styles.calMonthTitle, { color: C.foreground }]}>{tr('This week')}</Text>
       </View>
       <View style={styles.actStats}>
         {stats.map((st) => (
@@ -1034,10 +1035,10 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
           <View style={styles.actStepsHead}>
             <View style={{ flex: 1 }}>
               <Text style={[styles.actStatLabel, { color: C.textMuted }]}>
-                Steps · {shownName}
+                {tr('Steps · {shownName}', { shownName })}
               </Text>
               <Text style={[styles.actStepsBig, { color: C.foreground }]} maxFontSizeMultiplier={1.3}>
-                {shownDay?.steps != null ? shownDay.steps.toLocaleString('en-US') : '–'}
+                {shownDay?.steps != null ? shownDay.steps.toLocaleString(locale('en-US')) : '–'}
               </Text>
             </View>
             {avg != null && (
@@ -1072,7 +1073,7 @@ function ActivityWeekCard({ activities, clerkId }: { activities: WorkoutRaw[]; c
                   activeOpacity={0.7}
                   onPress={() => setPicked(d.date)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${isToday ? 'Today' : DAY_NAMES[day.getDay()]}: ${d.steps != null ? `${d.steps} steps` : 'no steps'}`}
+                  accessibilityLabel={`${isToday ? tr('Today') : DAY_NAMES[day.getDay()]}: ${d.steps != null ? tr('{steps} steps', { steps: d.steps }) : tr('no steps')}`}
                 >
                   <View style={[styles.actBarTrack, { backgroundColor: C.washFill }]}>
                     {h > 0 && (
@@ -1133,15 +1134,15 @@ function StepsRowCard({ date, steps }: { date: string; steps: number }) {
     <View
       style={[styles.stepsRow, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
       accessible
-      accessibilityLabel={`${formatDateShort(`${date}T12:00:00`)}: ${steps} steps`}
+      accessibilityLabel={tr('{x}: {steps} steps', { x: formatDateShort(`${date}T12:00:00`), steps })}
     >
       <Icon name="footprints" size={14} color={C.textMuted} />
       <Text style={[styles.stepsRowDay, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.4}>
         {formatDateShort(`${date}T12:00:00`)}
       </Text>
       <Text style={[styles.stepsRowValue, { color: C.foreground }]} maxFontSizeMultiplier={1.4}>
-        {steps.toLocaleString('en-US')}
-        <Text style={[styles.stepsRowUnit, { color: C.textMuted }]}> steps</Text>
+        {steps.toLocaleString(locale('en-US'))}
+        <Text style={[styles.stepsRowUnit, { color: C.textMuted }]}>{tr(' steps')}</Text>
       </Text>
     </View>
   );
@@ -1355,11 +1356,11 @@ function HistoryScreen() {
       // instead of letting the row silently reappear on the next refresh.
       if (!removeGuestWorkout(id)) {
         setWorkouts(previous);
-        toast.error("Couldn't delete workout");
+        toast.error(tr("Couldn't delete workout"));
         return;
       }
       track('history_workout_deleted', { backend: 'guest' });
-      toast.success('Workout deleted');
+      toast.success(tr('Workout deleted'));
       return;
     }
 
@@ -1369,7 +1370,7 @@ function HistoryScreen() {
     if (clerkId && getPendingWorkouts(clerkId).some((e) => e.clientId === id)) {
       removePendingWorkout(clerkId, id);
       track('history_workout_deleted', { backend: 'pending' });
-      toast.success('Workout deleted');
+      toast.success(tr('Workout deleted'));
       return;
     }
 
@@ -1405,11 +1406,11 @@ function HistoryScreen() {
       // After the row is gone, so a failed delete (rolled back above) never
       // counts. Retry re-enters this function but only reaches here once.
       track('history_workout_deleted', { backend: 'synced' });
-      toast.success('Workout deleted');
+      toast.success(tr('Workout deleted'));
     } catch {
       setWorkouts(previous);
-      toast.error("Couldn't delete workout", {
-        action: { label: 'Retry', onPress: () => performDelete(id) },
+      toast.error(tr("Couldn't delete workout"), {
+        action: { label: tr('Retry'), onPress: () => performDelete(id) },
       });
     }
   };
@@ -1615,11 +1616,11 @@ function HistoryScreen() {
                 style={[styles.kindPickPill, kind === k && { backgroundColor: C.primary }]}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: kind === k }}
-                accessibilityLabel={k === 'workouts' ? 'Workouts' : 'Activity: walks, runs and rides'}
+                accessibilityLabel={k === 'workouts' ? tr('Workouts') : tr('Activity: walks, runs and rides')}
               >
                 <Icon name={k === 'workouts' ? 'dumbbell' : 'footprints'} size={13} color={kind === k ? C.primaryFg : C.textSecondary} />
                 <Text style={[styles.kindPickText, { color: kind === k ? C.primaryFg : C.textSecondary }]}>
-                  {k === 'workouts' ? 'Workouts' : 'Activity'}
+                  {k === 'workouts' ? tr('Workouts') : tr('Activity')}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -1636,11 +1637,11 @@ function HistoryScreen() {
                   style={[styles.viewPickPill, calView === v && { backgroundColor: C.primary }]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: calView === v }}
-                  accessibilityLabel={v === 'grid' ? 'Year grid' : 'Month calendar'}
+                  accessibilityLabel={v === 'grid' ? tr('Year grid') : tr('Month calendar')}
                 >
                   <Icon name={v === 'grid' ? 'grid' : 'calendar'} size={12} color={calView === v ? C.primaryFg : C.textSecondary} />
                   <Text style={[styles.viewPickText, { color: calView === v ? C.primaryFg : C.textSecondary }]}>
-                    {v === 'grid' ? 'Grid' : 'Calendar'}
+                    {v === 'grid' ? tr('Grid') : tr('Calendar')}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1679,14 +1680,14 @@ function HistoryScreen() {
           <View style={styles.dateFilterWrap}>
             <View style={[styles.dateFilterBar, { backgroundColor: C.primaryMuted }]}>
               <Text style={[styles.dateFilterText, { color: C.accentText }]}>
-                Showing: {DAY_NAMES[selectedDate.getDay()]}, {MONTH_FULL[selectedDate.getMonth()]} {selectedDate.getDate()}, {selectedDate.getFullYear()}
+                {tr('Showing: {x}, {x2} {getDate}, {getFullYear}', { x: DAY_NAMES[selectedDate.getDay()], x2: MONTH_FULL[selectedDate.getMonth()], getDate: selectedDate.getDate(), getFullYear: selectedDate.getFullYear() })}
               </Text>
               <TouchableOpacity
                 onPress={() => setSelectedDate(null)}
                 style={[styles.dateFilterClose, { backgroundColor: C.accentText }]}
                 hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                 accessibilityRole="button"
-                accessibilityLabel="Clear date filter"
+                accessibilityLabel={tr('Clear date filter')}
               >
                 <Icon name="x" size={10} color={C.primaryFg} />
               </TouchableOpacity>
@@ -1705,7 +1706,7 @@ function HistoryScreen() {
               <TextInput
                 value={search}
                 onChangeText={setSearch}
-                placeholder={isActivity ? 'Search activities...' : 'Search workouts...'}
+                placeholder={isActivity ? tr('Search activities...') : tr('Search workouts...')}
                 placeholderTextColor={C.textMuted}
                 style={[styles.searchInput, { color: C.foreground }]}
                 returnKeyType="search"
@@ -1731,24 +1732,24 @@ function HistoryScreen() {
               <Icon name="clock" size={24} color={C.textDim} />
             </View>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>
-              {isActivity ? 'No walks, runs or rides yet' : 'No workouts logged yet'}
+              {isActivity ? tr('No walks, runs or rides yet') : tr('No workouts logged yet')}
             </Text>
             <Text style={[styles.emptySub, { color: C.textDim }]}>
               {isActivity
-                ? `Walks, runs and rides your phone or watch saves in ${Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect'} show up here.`
-                : "Get your first session in and it'll show up here."}
+                ? (Platform.OS === 'ios' ? tr('Walks, runs and rides your phone or watch saves in Apple Health show up here.') : tr('Walks, runs and rides your phone or watch saves in Health Connect show up here.'))
+                : tr("Get your first session in and it'll show up here.")}
             </Text>
           </View>
         ) : (stepItems ?? filtered).length === 0 ? (
           <View style={styles.emptyWrap}>
             <Text style={[styles.emptyTitle, { color: C.textMuted }]}>
               {selectedDate
-                ? `No ${stepItems ? 'activities or steps' : isActivity ? 'activities' : 'workouts'} on ${MONTH_FULL[selectedDate.getMonth()]} ${selectedDate.getDate()}, ${selectedDate.getFullYear()}`
-                : `No results for "${search}"`}
+                ? tr('No {x} on {x2} {getDate}, {getFullYear}', { x: stepItems ? tr('activities or steps') : isActivity ? tr('activities') : tr('workouts'), x2: MONTH_FULL[selectedDate.getMonth()], getDate: selectedDate.getDate(), getFullYear: selectedDate.getFullYear() })
+                : tr('No results for "{search}"', { search })}
             </Text>
             {selectedDate && (
               <TouchableOpacity onPress={() => setSelectedDate(null)}>
-                <Text style={[styles.clearFilterText, { color: C.accentText }]}>Clear filter</Text>
+                <Text style={[styles.clearFilterText, { color: C.accentText }]}>{tr('Clear filter')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -1765,28 +1766,27 @@ function HistoryScreen() {
       <HeroWash />
       {/* Header */}
       <View style={styles.header}>
-        <Text style={[styles.screenTitle, { color: C.foreground }]}>History</Text>
+        <Text style={[styles.screenTitle, { color: C.foreground }]}>{tr('History')}</Text>
         {/* Hidden while loading: "0 workouts" is not true then. It keeps its space. */}
         <View style={[styles.headerStats, loading && { opacity: 0 }]}>
           {isActivity ? (
             <>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
                 {hasSteps && split.activities.length === 0
-                  ? `${stepsYear.size} ${stepsYear.size === 1 ? 'day' : 'days'} with steps`
-                  : `${split.activities.length} ${split.activities.length === 1 ? 'activity' : 'activities'}`}
+                  ? (stepsYear.size === 1 ? tr('{n} day with steps', { n: stepsYear.size }) : tr('{n} days with steps', { n: stepsYear.size }))
+                  : `${split.activities.length} ${split.activities.length === 1 ? tr('activity') : tr('activities')}`}
               </Text>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
-                {totalDistance > 0 ? `${formatDistance(totalDistance, units.distance)} total` : ' '}
+                {totalDistance > 0 ? tr('{totalDistance} total', { totalDistance: formatDistance(totalDistance, units.distance) }) : ' '}
               </Text>
             </>
           ) : (
             <>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
-                {totalWorkouts} workouts
+                {tr('{totalWorkouts} workouts', { totalWorkouts })}
               </Text>
               <Text style={[styles.headerStat, { color: C.textMuted }]}>
-                {`${abbreviateNumber(weightIn(totalVolume, units.lift))} ${units.lift}`}{' '}
-                total volume
+                {tr('{totalVolume} {lift} total volume', { totalVolume: abbreviateNumber(weightIn(totalVolume, units.lift)), lift: units.lift })}
               </Text>
             </>
           )}
@@ -1826,11 +1826,11 @@ function HistoryScreen() {
       visible={!!deleteId}
       icon="trash-2"
       iconColor={Colors.danger}
-      title="Delete Workout"
-      message="Are you sure? This cannot be undone."
+      title={tr('Delete Workout')}
+      message={tr('Are you sure? This cannot be undone.')}
       buttons={[
-        { text: 'Cancel', onPress: () => setDeleteId(null) },
-        { text: 'Delete', style: 'destructive', onPress: confirmDelete },
+        { text: tr('Cancel'), onPress: () => setDeleteId(null) },
+        { text: tr('Delete'), style: 'destructive', onPress: confirmDelete },
       ]}
       onClose={() => setDeleteId(null)}
     />

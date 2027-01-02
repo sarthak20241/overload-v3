@@ -51,6 +51,7 @@ import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { buildStatusLine, nextScene, tapStep, TOUR_SCENE_MS, tourScenes, type TourBuildState, type TourSceneId } from '@/lib/signupTour';
 import { startSilentLoop } from '@/lib/silentVideo';
+import { tr } from '@/lib/i18n';
 
 const FILMS: Record<TourSceneId, number> = {
   welcome: require('@/assets/tour/welcome.mp4'),
@@ -239,7 +240,7 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
             pointerEvents="none"
           />
           <LinearGradient
-            colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.65)']}
+            colors={[tr('rgba(0,0,0,0)'), tr('rgba(0,0,0,0.65)')]}
             style={s.scrim}
             pointerEvents="none"
           />
@@ -261,7 +262,7 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
             </View>
             <View style={s.topRow} pointerEvents="box-none">
               <Text style={s.mark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                OVER<Text style={{ color: Colors.primary }}>LOAD</Text>
+                {tr('OVER')}<Text style={{ color: Colors.primary }}>{tr('LOAD')}</Text>
               </Text>
               {!isLast ? (
                 <Pressable
@@ -269,9 +270,9 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
                   hitSlop={12}
                   style={s.skip}
                   accessibilityRole="button"
-                  accessibilityLabel="Skip the tour"
+                  accessibilityLabel={tr('Skip the tour')}
                 >
-                  <Text style={s.skipText}>Skip</Text>
+                  <Text style={s.skipText}>{tr('Skip')}</Text>
                 </Pressable>
               ) : null}
             </View>
@@ -308,9 +309,9 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
                 onPress={() => finish('finished')}
                 style={s.pill}
                 accessibilityRole="button"
-                accessibilityLabel="See my plan"
+                accessibilityLabel={tr('See my plan')}
               >
-                <Text style={s.pillText}>See my plan</Text>
+                <Text style={s.pillText}>{tr('See my plan')}</Text>
               </PressableScale>
             ) : (
               <PressableScale
@@ -318,7 +319,7 @@ export function SignupTour({ firstName, phaseLine, onDone, buildState = null }: 
                 haptic={false}
                 style={s.next}
                 accessibilityRole="button"
-                accessibilityLabel="Next"
+                accessibilityLabel={tr('Next')}
               >
                 <Icon name="arrow-right" size={24} color="#0a0a0a" />
               </PressableScale>
