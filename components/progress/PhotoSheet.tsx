@@ -16,6 +16,7 @@ import { localDayISO, toKg, type MeasurementDayOut } from '@/lib/bodyLog';
 import { boxText, dayTape, PHOTO_SITES, readTape, type TapeEdit, type TapeTyped } from '@/lib/photoMeasures';
 import { dayText, FULL_FRAME, POSE_LABEL, POSES, weightNear, type Pose, type ProgressPhoto } from '@/lib/progressPhotos';
 import { tapeUnit, typedNumber, weightNum } from '@/lib/unitPrefs';
+import { tr } from '@/lib/i18n';
 
 export interface PhotoDraft {
   uri: string; width: number; height: number;
@@ -69,7 +70,7 @@ export function PhotoSheet({ draft, weights, tape, saving, onClose, onSave, onDe
     : auto !== null ? weightNum(auto, unit) : '';
   const bad = !!typed && typed.text.trim() !== '' && typedKg === null;
   const kg = typed ? typedKg : auto;
-  const from = typed ? null : editing && editing.day === day ? null : near && near.day !== day ? `From your weigh-in on ${dayText(near.day)}` : null;
+  const from = typed ? null : editing && editing.day === day ? null : near && near.day !== day ? tr('From your weigh-in on {day}', { day: dayText(near.day) }) : null;
 
   const logged = useMemo(() => dayTape(tape, day), [tape, day]);
   const count = PHOTO_SITES.filter(({ key }) => boxText(tapeTyped, logged, key, cmOrIn).trim() !== '').length;
@@ -81,7 +82,7 @@ export function PhotoSheet({ draft, weights, tape, saving, onClose, onSave, onDe
       <ProgressSheet visible={!!draft} onClose={onClose}>
         {shown && (
           <>
-            <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Photo details' : 'New photo'}</Text>
+            <Text style={[s.title, { color: C.foreground }]}>{editing ? tr('Photo details') : tr('New photo')}</Text>
             <View style={s.photo}>
               <PhotoPane photo={{ width: shown.width, height: shown.height, frame: editing?.frame ?? FULL_FRAME, pose, day }} uri={shown.uri} width={tapeOpen ? 56 : editing ? 120 : 165} />
             </View>
@@ -89,13 +90,13 @@ export function PhotoSheet({ draft, weights, tape, saving, onClose, onSave, onDe
               {POSES.map((p) => <Chip key={p} label={POSE_LABEL[p]} on={p === pose} onPress={() => setPose(p)} />)}
             </View>
 
-            <Pressable onPress={() => setPickDay(true)} style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]} accessibilityRole="button" accessibilityLabel={`Day: ${dayText(day)}. Change`}>
+            <Pressable onPress={() => setPickDay(true)} style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]} accessibilityRole="button" accessibilityLabel={tr('Day: {day}. Change', { day: dayText(day) })}>
               <Icon name="calendar" size={16} color={C.textSecondary} />
               <Text style={[s.rowText, { color: C.foreground }]}>{dayText(day)}</Text>
               <Icon name="chevron-right" size={16} color={C.textMuted} />
             </Pressable>
             {!editing && shown.day === null && day === localDayISO() && (
-              <Text style={[s.hint, { color: C.textMuted }]}>This photo does not say when it was taken. Set the day if it was not today.</Text>
+              <Text style={[s.hint, { color: C.textMuted }]}>{tr('This photo does not say when it was taken. Set the day if it was not today.')}</Text>
             )}
 
             <View style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]}>
@@ -104,22 +105,22 @@ export function PhotoSheet({ draft, weights, tape, saving, onClose, onSave, onDe
                 value={text}
                 onChangeText={(t) => setTyped({ text: t, unit })}
                 keyboardType="decimal-pad"
-                placeholder="Weight (optional)"
+                placeholder={tr('Weight (optional)')}
                 placeholderTextColor={C.textDim}
-                accessibilityLabel="Weight"
+                accessibilityLabel={tr('Weight')}
                 style={[s.rowText, s.input, { color: C.foreground }]}
               />
               <UnitSwitch kind="body" surface="progress_photo" />
             </View>
-            {bad ? <Text style={[s.hint, { color: C.dangerText }]}>That weight looks off. Check the number.</Text>
+            {bad ? <Text style={[s.hint, { color: C.dangerText }]}>{tr('That weight looks off. Check the number.')}</Text>
               : from ? <Text style={[s.hint, { color: C.textMuted }]}>{from}</Text> : null}
 
             <View style={[s.tape, { backgroundColor: C.muted, borderColor: C.border }]}>
               <View style={s.tapeHead}>
-                <Pressable onPress={() => setTapeOpen((v) => !v)} style={s.tapeTap} accessibilityRole="button" accessibilityState={{ expanded: tapeOpen }} accessibilityLabel="Measurements">
+                <Pressable onPress={() => setTapeOpen((v) => !v)} style={s.tapeTap} accessibilityRole="button" accessibilityState={{ expanded: tapeOpen }} accessibilityLabel={tr('Measurements')}>
                   <Icon name="ruler" size={16} color={C.textSecondary} />
                   <Text style={[s.rowText, { color: count ? C.foreground : C.textDim }]} numberOfLines={1}>
-                    {tapeOpen || count ? 'Measurements' : 'Measurements (optional)'}
+                    {tapeOpen || count ? tr('Measurements') : tr('Measurements (optional)')}
                   </Text>
                   {!tapeOpen && count > 0 && <Text style={[s.count, { color: C.textMuted }]}>{count}</Text>}
                   {!tapeOpen && <Icon name="chevron-down" size={16} color={C.textMuted} />}
@@ -147,8 +148,8 @@ export function PhotoSheet({ draft, weights, tape, saving, onClose, onSave, onDe
                 </View>
               )}
             </View>
-            {tapeBad ? <Text style={[s.hint, { color: C.dangerText }]}>One measurement looks off. Check the numbers.</Text>
-              : tapeOpen ? <Text style={[s.hint, { color: C.textMuted }]}>Fill in any you like. They are saved to your account, with your measurements in Analytics.</Text> : null}
+            {tapeBad ? <Text style={[s.hint, { color: C.dangerText }]}>{tr('One measurement looks off. Check the numbers.')}</Text>
+              : tapeOpen ? <Text style={[s.hint, { color: C.textMuted }]}>{tr('Fill in any you like. They are saved to your account, with your measurements in Analytics.')}</Text> : null}
 
             <PressableScale
               onPress={() => onSave({ day, pose, weightKg: kg, tape: tapeEdit })}
@@ -156,11 +157,11 @@ export function PhotoSheet({ draft, weights, tape, saving, onClose, onSave, onDe
               accessibilityRole="button"
               style={[s.save, { backgroundColor: C.accent, opacity: stop ? 0.5 : 1 }]}
             >
-              <Text style={[s.saveText, { color: C.primaryFg }]}>{saving ? 'Saving' : 'Save photo'}</Text>
+              <Text style={[s.saveText, { color: C.primaryFg }]}>{saving ? tr('Saving') : tr('Save photo')}</Text>
             </PressableScale>
             {editing && (
               <Pressable onPress={onDelete} style={s.del} accessibilityRole="button" hitSlop={6}>
-                <Text style={[s.delText, { color: C.dangerText }]}>Delete photo</Text>
+                <Text style={[s.delText, { color: C.dangerText }]}>{tr('Delete photo')}</Text>
               </Pressable>
             )}
           </>

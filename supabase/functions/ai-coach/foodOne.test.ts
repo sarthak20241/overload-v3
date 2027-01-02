@@ -16,6 +16,7 @@
 
 import { assert, assertEquals, assertFalse, assertMatch, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
 import {
+  askUnder,
   BUILD_RECIPE_ONE_TOOL,
   buildContext,
   buildLines,
@@ -34,6 +35,7 @@ import {
   type FoodOneInput,
   LOAD_APP_DATA,
   LOOKUP_FOOD_TOOL,
+  EDIT_LINE_ONE_TOOL,
   LOG_MEAL_ONE_TOOL,
   modeLine,
   type OwnFood,
@@ -49,6 +51,7 @@ import {
   oneRunMode,
   toolsForOne,
 } from "./foodOne.ts";
+import { ASKS } from "../../../scripts/food-one-eval/asks.ts";
 import { type CandidateFood, finishOrigins, type LabelFound, type ParsedItem } from "./parseMeal.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 
@@ -280,18 +283,25 @@ Deno.test("kg and litres become grams before the fact is used", () => {
   assertEquals(built.items[0].kcal, 300);
 });
 
-Deno.test("an amount the person did not give is marked on the line", async () => {
-  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 200, amount_assumed: true, kcal: 105, protein_g: 6, carb_g: 15, fat_g: 2.5 })] } }]]);
-  const [dal] = logged(await runFoodOne(input({ text: "dal" }), deps(m)));
-  assertEquals(dal.kcal, 210);
-  assertStringIncludes(dal.assumption ?? "", "Serving size is a usual one.");
+Deno.test("a plain estimate says nothing under the food: the card marks it as an estimate already", async () => {
+  // Owner, 2027-01-02: words under a food only when the person must know or answer something.
+  for (const over of [{}, { doubt: "kind" }, { amount_assumed: true }, { note: "counted as boneless breast, cooked" }, { doubt: "kind", amount_assumed: true, note: "a thick dal, about 200 g a bowl" }]) {
+    const m = scripted([[{ name: "log_meal", input: { lines: [est({ said: "dal", name: "Dal", quantity: 1, unit: "bowl", grams: 200, kcal: 105, protein_g: 6, carb_g: 15, fat_g: 2.5, ...over })] } }]]);
+    const out = await runFoodOne(input({ text: "1 bowl dal" }), deps(m));
+    const [dal] = logged(out);
+    assertEquals([dal.kcal, dal.source, dal.assumption, dal.confidence], [210, "estimate", null, "medium"], JSON.stringify(over));
+    // What the model was thinking is kept for the trace (food_bar_traces, turn_1).
+    const sent = (out.turns[0].tools[0].input as { lines: Record<string, unknown>[] }).lines[0];
+    for (const [k, v] of Object.entries(over)) assertEquals(sent[k], v);
+  }
+  for (const t of [LOG_MEAL_ONE_TOOL, EDIT_LINE_ONE_TOOL]) assertMatch(JSON.stringify(t.input_schema), /"note":.{0,60}For our records only/, t.name);
 });
 
-Deno.test("the model's note is the line's assumption (the chicken cut)", async () => {
-  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Chicken", quantity: 200, grams: 200, kcal: 165, protein_g: 31, carb_g: 0, fat_g: 3.6, note: "counted as boneless breast, cooked" })] } }]]);
-  const [chicken] = logged(await runFoodOne(input({ text: "200 g chicken" }), deps(m)));
-  assertEquals(chicken.protein_g, 62);
-  assertEquals(chicken.assumption, "counted as boneless breast, cooked");
+Deno.test("a note on an edit is for the trace too: the line keeps the words it had", async () => {
+  const m = scripted([[{ name: "edit_line", input: { line: "L1", quantity: 200, unit: "g", note: "less oil than before" } }]]);
+  const out = await runFoodOne(withCard([cardItem()], { text: "make it 200 g" }), deps(m));
+  assertEquals(logged(out)[0].assumption, cardItem().assumption);
+  assertEquals((out.turns[0].tools[0].input as { note: string }).note, "less oil than before");
 });
 
 Deno.test("numbers the person typed are theirs: a total stays a total", async () => {
@@ -599,7 +609,7 @@ Deno.test("a row the model itself calls another food gives way to its own fact, 
     const out = await run({ nearest });
     assertEquals(out.stats.calls, 1);
     assertEquals(logged(out).map((l) => [l.food_name, l.grams, l.kcal, l.source]), [["Soup", 200, 90, "estimate"], ["Toast", 30, 87, "estimate"]]);
-    assertStringIncludes(logged(out)[0].assumption ?? "", 'A guess: "soup" can be many foods');
+    assertEquals([logged(out)[0].assumption, logged(out)[0].confidence], [null, "medium"]);
   }
   // No fact, half a fact, or one that cannot be: the row stays, and the card says it is unsure. Still one call.
   for (const over of [{ per: null, kcal: null, protein_g: null, carb_g: null, fat_g: null }, { fat_g: null }, { kcal: 450 }]) {
@@ -607,7 +617,8 @@ Deno.test("a row the model itself calls another food gives way to its own fact, 
     assertEquals(out.stats.calls, 1);
     const [line] = logged(out);
     assertEquals([line.food_name, line.kcal, line.confidence], ["Tomato soup", 240, "low"]);
-    assertStringIncludes(line.assumption ?? "", 'A guess: this is the nearest food we have to "soup".');
+    assertStringIncludes(line.assumption ?? "", 'Counted as the nearest food we have to "soup".');
+    assertMatch(line.assumption ?? "", ASKS);
   }
 });
 
@@ -699,9 +710,9 @@ Deno.test("\"tuna, not salmon\" sent as one more line: the salmon's line becomes
     assertEquals(out.stats.calls, 1);
     const [rice, line] = logged(out);
     assertEquals([rice.food_name, line.food_name, line.meal_type, logged(out).length], ["Cooked rice", "Tuna steak", "lunch", 2]);
-    // No amount given: the line keeps its weight, and the card says so.
+    // No amount given: the line keeps its weight.
     assertEquals([line.quantity, line.serving_label, line.grams, line.kcal], [1, "serving", 150, 195]);
-    assertStringIncludes(line.assumption ?? "", "Same amount as the Salmon, grilled it replaces");
+    assertEquals(line.assumption, null);
   }
   // Their amount is theirs.
   assertEquals(logged(await send("log_meal", { quantity: 200, unit: "g", grams: 200, amount_assumed: false }, "tuna 200 g, not salmon"))[1].grams, 200);
@@ -729,16 +740,16 @@ Deno.test("the tool the model chose is not questioned: one call, and the card is
   }
 });
 
-Deno.test("a doubt that stays open: their word stays on the card, and the card says it is a guess", async () => {
+Deno.test("a doubt that stays open: their word stays on the card, and it asks only about a brand or a strange word", async () => {
   const run = async (over: Record<string, unknown>) => {
     const m = scripted([[{ name: "log_meal", input: { lines: [judged(over)] } }]]);
     return logged(await runFoodOne(input({ text: String(over.said ?? "guava") }), deps(m)))[0];
   };
   const kind = await run({ said: "some soup", doubt: "kind", name: "Soup" });
   assertEquals(kind.food_name, "Soup");
-  assertStringIncludes(kind.assumption ?? "", 'A guess: "some soup" can be many foods');
-  assertEquals(kind.confidence, "low");
-  assertStringIncludes((await run({ said: "zorblax bar", doubt: "word", name: "Zorblax bar" })).assumption ?? "", 'could not tell what "zorblax bar" is');
+  assertEquals(kind.assumption, null);
+  assertEquals(kind.confidence, "medium");
+  assertEquals((await run({ said: "zorblax bar", doubt: "word", name: "Zorblax bar", amount_assumed: true, note: "taken as a snack bar" })).assumption, 'What is "zorblax bar"? Say a bit more about it for a better number.');
   // No doubt, no words about one. Numbers of theirs are never a guess.
   assertEquals((await run({})).assumption, null);
   assertEquals((await run({ said: "zorblax bar", doubt: "word", source: "user_typed", per: "line", kcal: 210, protein_g: 20, carb_g: 22, fat_g: 5 })).confidence, "high");
@@ -770,12 +781,12 @@ Deno.test("a word it cannot place and never searched: its own doubt comes back o
   }
 });
 
-Deno.test("a match it is sure of costs no extra call, and its note on a saved food reaches the card", async () => {
+Deno.test("a match it is sure of costs no extra call, and a saved food says only where its numbers are from", async () => {
   const m = scripted([[{ name: "log_meal", input: { lines: [rowLine({ said: "lentils", name: "Dal", nearest: "O1, same food", same_food: "yes", source: "own_food", ref: "O1", quantity: 200, note: "lentils read as your dal" })] } }]]);
   const out = await runFoodOne(input({ text: "200 g lentils", mode: "auto" }), deps(m, { ownFoods: () => Promise.resolve([own("Dal")]) }));
   assertEquals(out.stats.calls, 1);
   assertEquals(logged(out)[0].kcal, 240);
-  assertStringIncludes(logged(out)[0].assumption ?? "", "lentils read as your dal");
+  assertMatch(logged(out)[0].assumption ?? "", /^(Same as you logged|From what you logged)[^.]*\.?$/);
 });
 
 Deno.test("a saved food under another name is not asked about as a food with no line", async () => {
@@ -807,18 +818,22 @@ Deno.test("each mode says when a doubt is worth a search, and the choice stays t
   assertStringIncludes(FOOD_ONE_SYSTEM, "when one is the very dish they typed, under its other name too");
 });
 
+Deno.test("the match eval still knows the card's words for a food we could not place", () => {
+  for (const doubt of ["brand", "word"] as const) assertMatch(askUnder({ doubt, said: "zorblax", name: "Zorblax" }) ?? "", ASKS);
+});
+
 Deno.test("a search is for a brand or a strange word: a general dish is a guess in one call", async () => {
   const found = { searchCatalog: () => Promise.resolve([]), findLabel: () => Promise.resolve(null) };
   const line = (doubt: string, said: string) => [{ name: "log_meal", input: { lines: [judged({ said, doubt, name: said })] } }];
   const run = (text: string, doubt: string, mode: "fast" | "auto", d = {}) => runFoodOne(input({ text, mode }), deps(scripted([line(doubt, text), line(doubt, text)]), d));
   const dish = await run("veg rice", "kind", "auto", found);
   assertEquals(dish.stats.calls, 1);
-  assertStringIncludes(logged(dish)[0].assumption ?? "", "can be many foods");
+  assertEquals(logged(dish)[0].assumption, null);
   // A brand it knows, with numbers it does not: handed back once, as a strange word is.
   const brand = await run("zorblax latte", "brand", "auto", found);
   assertEquals(brand.stats.calls, 2);
   assertMatch(brand.stats.warnings[0], /You do not know the label numbers of "zorblax latte", and you did not look/);
-  assertStringIncludes(logged(brand)[0].assumption ?? "", 'do not have the label numbers of "zorblax latte"');
+  assertStringIncludes(logged(brand)[0].assumption ?? "", 'We have no label for "zorblax latte". If you know its calories, say so.');
   assertEquals(logged(brand)[0].confidence, "low");
   // Quick stays one call. So does an account with no web: no label can be read there.
   assertEquals((await run("zorblax latte", "brand", "fast", found)).stats.calls, 1);
@@ -1096,6 +1111,15 @@ Deno.test("more of a food whose line keeps its own: numbers they typed, another 
   assertEquals(joinAgain([{ ...roti, brand: "Ashvale" }], [roti], [{ ...roti, brand: "Brixel" }], { text: "1 more roti" }).left.length, 1);
 });
 
+Deno.test("a card line from an earlier message that is asked about keeps its amount when the new line only assumed one", () => {
+  const old = cardItem({ food_name: "Dal", quantity: 2, serving_label: "bowl", grams: 400, kcal: 390, assumption: null });
+  const now = cardItem({ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 210, assumption: null });
+  const run = (assumed?: Set<ParsedItem>) => joinAgain([old], [old], [now], { text: "is that really 390?", assumed }).lines.map((l) => [l!.quantity, l!.grams, l!.kcal]);
+  assertEquals(run(new Set([now])), [[2, 400, 420]]);
+  // They gave the amount: it is theirs, and it stands.
+  assertEquals(run(new Set()), [[1, 200, 210]]);
+});
+
 Deno.test("edit_line with a new fact and no new amount keeps the line's own weight", async () => {
   const card = [cardItem(), cardItem({ food_name: "Dal", quantity: 1, serving_label: "bowl", grams: 200, kcal: 60, protein_g: 3, carb_g: 9, fat_g: 1 })];
   const m = scripted([[{ name: "edit_line", input: { line: "L2", source: "estimate", per: "100g", kcal: 105, protein_g: 6, carb_g: 15, fat_g: 2.5 } }]]);
@@ -1112,12 +1136,6 @@ Deno.test("their own foods may take longer than the catalog hints before the cal
   }, 20, 200);
   assertEquals(ctx.ownShown, 1);
   assertEquals(ctx.hintRows, 0);
-});
-
-Deno.test("a note and the assumed-amount sentence are two sentences, never run together", async () => {
-  const m = scripted([[{ name: "log_meal", input: { lines: [est({ name: "Dal", quantity: 1, unit: "bowl", grams: 180, amount_assumed: true, kcal: 110, protein_g: 6.5, carb_g: 15, fat_g: 3, note: "cooked lentil dal, usual bowl of about 180 g" })] } }]]);
-  const items = logged(await runFoodOne(input({ text: "dal" }), deps(m)));
-  assertEquals(items[0].assumption, "cooked lentil dal, usual bowl of about 180 g. Serving size is a usual one.");
 });
 
 Deno.test("a line the app could not build is kept in the stats and the trace, so a second call has a reason on record", async () => {

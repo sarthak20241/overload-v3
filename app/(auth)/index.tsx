@@ -21,6 +21,7 @@ import { claimAuthEvent, clearSSOMethod, noteSSOMethod } from '@/lib/authEventOn
 import { classifySSO, isNewSSOAccount, shouldReloadSSO, ssoDetail, ssoErrorCopy, SIGN_IN_INCOMPLETE_COPY, type SSOOutcome } from '@/lib/ssoOutcome';
 import { authFailProps, authModeSwitch, initialAuthMode, localCheck, pendingEmailSignUp } from '@/lib/authResume';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 function useWarmUpBrowser() {
   useEffect(() => {
@@ -193,17 +194,17 @@ export default function AuthScreen() {
         <HeroWash fade />
         <View style={styles.misconfigContainer}>
           <Text style={[styles.logoText, { color: C.foreground }]}>
-            OVER<Text style={{ color: C.accentText }}>LOAD</Text>
+            {tr('OVER')}<Text style={{ color: C.accentText }}>{tr('LOAD')}</Text>
           </Text>
           <View style={[styles.misconfigCard, { backgroundColor: C.elevated, borderColor: 'rgba(212,87,78,0.30)' }]}>
             <Icon name="alert-triangle" size={32} color={Colors.danger} />
             <Text style={[styles.misconfigTitle, { color: C.foreground }]}>
-              Build misconfigured
+              {tr('Build misconfigured')}
             </Text>
             <Text style={[styles.misconfigBody, { color: C.textMuted }]}>
-              This build is missing required authentication keys. Please contact{' '}
+              {tr('This build is missing required authentication keys. Please contact')}{' '}
               <Text style={{ color: C.accentText, fontWeight: FontWeight.semibold }}>
-                support@tryoverload.app
+                {tr('support@tryoverload.app')}
               </Text>
               .
             </Text>
@@ -245,7 +246,7 @@ export default function AuthScreen() {
     // but we refuse here too so a hot-reload or upstream regression can't
     // re-open the hole.
     if (!hasClerkKey) {
-      setError('This build is misconfigured. Please contact support@tryoverload.app');
+      setError(tr('This build is misconfigured. Please contact support@tryoverload.app'));
       return;
     }
     if (!signInLoaded || !signUpLoaded) return;
@@ -257,8 +258,8 @@ export default function AuthScreen() {
     try {
       if (mode === 'login') {
         // Checked here so an empty form never reaches Clerk as form_param_nil.
-        if (!email.trim()) throw localCheck('Enter your email');
-        if (!password) throw localCheck('Enter your password');
+        if (!email.trim()) throw localCheck(tr('Enter your email'));
+        if (!password) throw localCheck(tr('Enter your password'));
         const result = await signIn!.create({ identifier: email, password });
         if (result.status !== 'complete' || !result.createdSessionId) {
           // create() didn't throw but the attempt isn't finished. The status
@@ -268,7 +269,7 @@ export default function AuthScreen() {
             // Password checked out; the account has 2FA.
             if (!(await startSecondFactor(result))) {
               throw new Error(
-                'This account requires two-factor authentication, but no supported method is available. Please sign in with Google.'
+                tr('This account requires two-factor authentication, but no supported method is available. Please sign in with Google.')
               );
             }
             return;
@@ -282,11 +283,11 @@ export default function AuthScreen() {
             // error, since there's a clear next step.
             const factors: any[] = result.supportedFirstFactors ?? [];
             if (factors.some((f) => f.strategy === 'oauth_google')) {
-              setMethodHint('This email is registered with Google. Tap "Continue with Google" above.');
+              setMethodHint(tr('This email is registered with Google. Tap "Continue with Google" above.'));
             } else if (factors.some((f) => f.strategy === 'oauth_apple')) {
-              setMethodHint('This email is registered with Apple. Tap "Continue with Apple" above.');
+              setMethodHint(tr('This email is registered with Apple. Tap "Continue with Apple" above.'));
             } else {
-              setMethodHint('This account signs in with an email code. Use "Forgot password?" below.');
+              setMethodHint(tr('This account signs in with an email code. Use "Forgot password?" below.'));
             }
             return;
           }
@@ -298,12 +299,12 @@ export default function AuthScreen() {
         track('signed_in', { method: 'password' });
         router.replace('/(app)');
       } else if (mode === 'register') {
-        if (!name.trim()) throw localCheck('Please enter your name');
+        if (!name.trim()) throw localCheck(tr('Please enter your name'));
         // Matches Clerk's instance-side minimum (Configure → User & authentication
         // → Password → Minimum password length = 8). Keeping these in sync means
         // the app rejects too-short passwords locally instead of round-tripping
         // to Clerk only to surface the same error.
-        if (password.length < 8) throw localCheck('Password must be at least 8 characters');
+        if (password.length < 8) throw localCheck(tr('Password must be at least 8 characters'));
         const parts = name.trim().split(/\s+/);
         const firstName = parts[0];
         const lastName = parts.length > 1 ? parts.slice(1).join(' ') : undefined;
@@ -320,10 +321,10 @@ export default function AuthScreen() {
           setMode('verify');
         }
       } else if (mode === 'verify') {
-        if (!code.trim()) throw localCheck('Enter the 6-digit code from your email');
+        if (!code.trim()) throw localCheck(tr('Enter the 6-digit code from your email'));
         const result = await signUp!.attemptEmailAddressVerification({ code: code.trim() });
         if (result.status !== 'complete' || !result.createdSessionId) {
-          throw new Error('Verification failed. Please check the code and try again.');
+          throw new Error(tr('Verification failed. Please check the code and try again.'));
         }
         await setSignUpActive!({ session: result.createdSessionId });
         track('signed_up', { method: 'email', email_verification: true });
@@ -333,7 +334,7 @@ export default function AuthScreen() {
         // sign-in attempt, which emails the user a 6-digit code. Move to the
         // 'reset' step where they enter that code + a new password — the old
         // flow stopped here and bounced to login, so the reset never finished.
-        if (!email.trim()) throw localCheck('Enter your email');
+        if (!email.trim()) throw localCheck(tr('Enter your email'));
         await signIn!.create({ strategy: 'reset_password_email_code', identifier: email });
         setCode('');
         setPassword('');
@@ -342,15 +343,15 @@ export default function AuthScreen() {
         // Step 2: verify the code AND set the new password in one call.
         // attemptFirstFactor returns status 'complete' with a session on
         // success, which logs the user straight in.
-        if (!code.trim()) throw localCheck('Enter the 6-digit code from your email');
-        if (password.length < 8) throw localCheck('New password must be at least 8 characters');
+        if (!code.trim()) throw localCheck(tr('Enter the 6-digit code from your email'));
+        if (password.length < 8) throw localCheck(tr('New password must be at least 8 characters'));
         const result = await signIn!.attemptFirstFactor({
           strategy: 'reset_password_email_code',
           code: code.trim(),
           password,
         });
         if (result.status !== 'complete' || !result.createdSessionId) {
-          throw new Error('Reset failed. Check the code and try again.');
+          throw new Error(tr('Reset failed. Check the code and try again.'));
         }
         await setSignInActive!({ session: result.createdSessionId });
         router.replace('/(app)');
@@ -361,8 +362,8 @@ export default function AuthScreen() {
         if (!code.trim()) {
           throw new Error(
             secondFactorStrategy === 'backup_code'
-              ? 'Enter one of your backup codes'
-              : 'Enter your 6-digit authentication code'
+              ? tr('Enter one of your backup codes')
+              : tr('Enter your 6-digit authentication code')
           );
         }
         const result = await signIn!.attemptSecondFactor({
@@ -370,7 +371,7 @@ export default function AuthScreen() {
           code: code.trim(),
         });
         if (result.status !== 'complete' || !result.createdSessionId) {
-          throw new Error('Verification failed. Please check the code and try again.');
+          throw new Error(tr('Verification failed. Please check the code and try again.'));
         }
         await setSignInActive!({ session: result.createdSessionId });
         router.replace('/(app)');
@@ -386,7 +387,7 @@ export default function AuthScreen() {
         setMethodHint(moveTo.hint);
         return;
       }
-      setError(err?.errors?.[0]?.longMessage || err?.message || 'Something went wrong');
+      setError(err?.errors?.[0]?.longMessage || err?.message || tr('Something went wrong'));
     } finally {
       setLoading(false);
     }
@@ -399,7 +400,7 @@ export default function AuthScreen() {
       await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
       setError('');
     } catch (err: any) {
-      setError(err.errors?.[0]?.longMessage || err.message || 'Could not resend code');
+      setError(err.errors?.[0]?.longMessage || err.message || tr('Could not resend code'));
     }
   };
 
@@ -411,7 +412,7 @@ export default function AuthScreen() {
     try {
       await signIn.create({ strategy: 'reset_password_email_code', identifier: email });
     } catch (err: any) {
-      setError(err.errors?.[0]?.longMessage || err.message || 'Could not resend code');
+      setError(err.errors?.[0]?.longMessage || err.message || tr('Could not resend code'));
     }
   };
 
@@ -423,7 +424,7 @@ export default function AuthScreen() {
     try {
       await signIn.prepareSecondFactor({ strategy: 'phone_code', phoneNumberId: mfaPhoneId });
     } catch (err: any) {
-      setError(err.errors?.[0]?.longMessage || err.message || 'Could not resend code');
+      setError(err.errors?.[0]?.longMessage || err.message || tr('Could not resend code'));
     }
   };
 
@@ -498,7 +499,7 @@ export default function AuthScreen() {
       setError(ssoErrorCopy(outcome, provider) ?? ssoErrorCopy({ kind: 'no_session' }, provider)!);
     } catch (err: any) {
       track('auth_failed', authFailProps(method, err));
-      setError(err.errors?.[0]?.longMessage || err.message || `${provider} sign-in failed`);
+      setError(err.errors?.[0]?.longMessage || err.message || tr('{provider} sign-in failed', { provider }));
     } finally {
       setBusy(false);
     }
@@ -539,10 +540,10 @@ export default function AuthScreen() {
           {/* Logo */}
           <Animated.View entering={FadeInUp.delay(0).duration(500)} style={styles.logoContainer}>
             <Text style={[styles.logoText, { color: C.foreground }]}>
-              OVER<Text style={{ color: C.accentText }}>LOAD</Text>
+              {tr('OVER')}<Text style={{ color: C.accentText }}>{tr('LOAD')}</Text>
             </Text>
             <Text style={[styles.logoSub, { color: C.textMuted }]}>
-              For your next fitness goal
+              {tr('For your next fitness goal')}
             </Text>
           </Animated.View>
 
@@ -577,7 +578,7 @@ export default function AuthScreen() {
                         styles.tabText,
                         { color: mode === m ? C.primaryFg : C.textSecondary },
                       ]}>
-                        {m === 'login' ? 'Sign In' : 'Register'}
+                        {m === 'login' ? tr('Sign In') : tr('Register')}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -587,9 +588,9 @@ export default function AuthScreen() {
               {/* Forgot header */}
               {mode === 'forgot' && (
                 <View style={{ marginBottom: Spacing.xxl }}>
-                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>Reset Password</Text>
+                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>{tr('Reset Password')}</Text>
                   <Text style={[styles.sectionSub, { color: C.mutedFg }]}>
-                    We'll email you a 6-digit reset code
+                    {tr("We'll email you a 6-digit reset code")}
                   </Text>
                 </View>
               )}
@@ -597,9 +598,9 @@ export default function AuthScreen() {
               {/* Reset header (enter code + new password) */}
               {mode === 'reset' && (
                 <View style={{ marginBottom: Spacing.xxl }}>
-                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>Set a New Password</Text>
+                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>{tr('Set a New Password')}</Text>
                   <Text style={[styles.sectionSub, { color: C.mutedFg }]}>
-                    Enter the 6-digit code we sent to {email || 'your email'} and choose a new password
+                    {tr('Enter the 6-digit code we sent to {email} and choose a new password', { email: email || 'your email' })}
                   </Text>
                 </View>
               )}
@@ -607,9 +608,9 @@ export default function AuthScreen() {
               {/* Verify header */}
               {mode === 'verify' && (
                 <View style={{ marginBottom: Spacing.xxl }}>
-                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>Verify Your Email</Text>
+                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>{tr('Verify Your Email')}</Text>
                   <Text style={[styles.sectionSub, { color: C.mutedFg }]}>
-                    Enter the 6-digit code we sent to {email || 'your email'}
+                    {tr('Enter the 6-digit code we sent to {email}', { email: email || 'your email' })}
                   </Text>
                 </View>
               )}
@@ -617,13 +618,13 @@ export default function AuthScreen() {
               {/* MFA header (second factor after a password login) */}
               {mode === 'mfa' && (
                 <View style={{ marginBottom: Spacing.xxl }}>
-                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>Two-Step Verification</Text>
+                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>{tr('Two-Step Verification')}</Text>
                   <Text style={[styles.sectionSub, { color: C.mutedFg }]}>
                     {secondFactorStrategy === 'totp'
-                      ? 'Enter the 6-digit code from your authenticator app'
+                      ? tr('Enter the 6-digit code from your authenticator app')
                       : secondFactorStrategy === 'phone_code'
-                      ? `Enter the code we texted to ${mfaPhoneHint || 'your phone'}`
-                      : 'Enter one of your backup codes'}
+                      ? tr('Enter the code we texted to {mfaPhoneHint}', { mfaPhoneHint: mfaPhoneHint || 'your phone' })
+                      : tr('Enter one of your backup codes')}
                   </Text>
                 </View>
               )}
@@ -658,7 +659,7 @@ export default function AuthScreen() {
                           label per HIG; 24 would visually overpower the text. */}
                       <Ionicons name="logo-apple" size={18} color={Colors.appleFg} style={{ marginTop: -2 }} />
                       <Text style={[styles.appleText, { color: Colors.appleFg }]}>
-                        Continue with Apple
+                        {tr('Continue with Apple')}
                       </Text>
                     </>
                   )}
@@ -696,7 +697,7 @@ export default function AuthScreen() {
                     <>
                       <GoogleIcon />
                       <Text style={[styles.googleText, { color: C.foreground }]}>
-                        Continue with Google
+                        {tr('Continue with Google')}
                       </Text>
                     </>
                   )}
@@ -707,7 +708,7 @@ export default function AuthScreen() {
               {(mode === 'login' || mode === 'register') && hasClerkKey && (
                 <View style={styles.divider}>
                   <View style={[styles.dividerLine, { backgroundColor: C.borderLight }]} />
-                  <Text style={[styles.dividerText, { color: C.textMuted }]}>OR</Text>
+                  <Text style={[styles.dividerText, { color: C.textMuted }]}>{tr('OR')}</Text>
                   <View style={[styles.dividerLine, { backgroundColor: C.borderLight }]} />
                 </View>
               )}
@@ -717,13 +718,13 @@ export default function AuthScreen() {
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
                   <Icon name="user" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
-                    placeholder="Your name"
+                    placeholder={tr('Your name')}
                     placeholderTextColor={C.textMuted}
                     value={name}
                     onChangeText={setName}
                     textContentType="name"
                     autoComplete="name"
-                    accessibilityLabel="Your name"
+                    accessibilityLabel={tr('Your name')}
                     style={[styles.input, { color: C.foreground }]}
                   />
                 </View>
@@ -734,7 +735,7 @@ export default function AuthScreen() {
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
                   <Icon name="mail" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
-                    placeholder="Email address"
+                    placeholder={tr('Email address')}
                     placeholderTextColor={C.textMuted}
                     value={email}
                     onChangeText={(t) => { setEmail(t); if (methodHint) setMethodHint(''); }}
@@ -742,7 +743,7 @@ export default function AuthScreen() {
                     autoCapitalize="none"
                     textContentType="emailAddress"
                     autoComplete="email"
-                    accessibilityLabel="Email address"
+                    accessibilityLabel={tr('Email address')}
                     style={[styles.input, { color: C.foreground }]}
                   />
                 </View>
@@ -763,7 +764,7 @@ export default function AuthScreen() {
                     maxLength={6}
                     textContentType="oneTimeCode"
                     autoComplete="sms-otp"
-                    accessibilityLabel="Reset code"
+                    accessibilityLabel={tr('Reset code')}
                     style={[styles.input, { color: C.foreground, letterSpacing: 4 }]}
                   />
                 </View>
@@ -774,14 +775,14 @@ export default function AuthScreen() {
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
                   <Icon name="lock" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
-                    placeholder={mode === 'reset' ? 'New password' : 'Password'}
+                    placeholder={mode === 'reset' ? tr('New password') : tr('Password')}
                     placeholderTextColor={C.textMuted}
                     value={password}
                     onChangeText={setPassword}
                     secureTextEntry={!showPass}
                     textContentType={mode === 'register' || mode === 'reset' ? 'newPassword' : 'password'}
                     autoComplete={mode === 'register' || mode === 'reset' ? 'password-new' : 'password'}
-                    accessibilityLabel={mode === 'reset' ? 'New password' : 'Password'}
+                    accessibilityLabel={mode === 'reset' ? tr('New password') : tr('Password')}
                     style={[styles.input, { color: C.foreground }]}
                   />
                   <TouchableOpacity onPress={() => setShowPass(!showPass)} style={styles.eyeBtn}>
@@ -804,7 +805,7 @@ export default function AuthScreen() {
                     maxLength={6}
                     textContentType="oneTimeCode"
                     autoComplete="sms-otp"
-                    accessibilityLabel="Verification code"
+                    accessibilityLabel={tr('Verification code')}
                     style={[styles.input, { color: C.foreground, letterSpacing: 4 }]}
                   />
                 </View>
@@ -816,7 +817,7 @@ export default function AuthScreen() {
                 <View style={[styles.inputWrap, { backgroundColor: C.muted, borderColor: C.border }]}>
                   <Icon name="shield" size={15} color={C.textMuted} style={styles.inputIcon} />
                   <TextInput
-                    placeholder={secondFactorStrategy === 'backup_code' ? 'Backup code' : '123456'}
+                    placeholder={secondFactorStrategy === 'backup_code' ? tr('Backup code') : '123456'}
                     placeholderTextColor={C.textMuted}
                     value={code}
                     onChangeText={setCode}
@@ -825,7 +826,7 @@ export default function AuthScreen() {
                     maxLength={secondFactorStrategy === 'backup_code' ? undefined : 6}
                     textContentType="oneTimeCode"
                     autoComplete="one-time-code"
-                    accessibilityLabel="Authentication code"
+                    accessibilityLabel={tr('Authentication code')}
                     style={[styles.input, { color: C.foreground, letterSpacing: secondFactorStrategy === 'backup_code' ? 0 : 4 }]}
                   />
                 </View>
@@ -857,7 +858,7 @@ export default function AuthScreen() {
                   onPress={() => { setMode('forgot'); setError(''); }}
                   style={{ alignSelf: 'flex-end', marginBottom: 4 }}
                 >
-                  <Text style={[styles.forgotText, { color: C.mutedFg }]}>Forgot password?</Text>
+                  <Text style={[styles.forgotText, { color: C.mutedFg }]}>{tr('Forgot password?')}</Text>
                 </TouchableOpacity>
               )}
 
@@ -873,12 +874,12 @@ export default function AuthScreen() {
                 ) : (
                   <>
                     <Text style={[styles.submitText, { color: C.primaryFg }]}>
-                      {mode === 'login' ? 'Sign In'
-                        : mode === 'register' ? 'Create Account'
-                        : mode === 'verify' ? 'Verify Email'
-                        : mode === 'reset' ? 'Reset Password'
-                        : mode === 'mfa' ? 'Verify'
-                        : 'Send Reset Code'}
+                      {mode === 'login' ? tr('Sign In')
+                        : mode === 'register' ? tr('Create Account')
+                        : mode === 'verify' ? tr('Verify Email')
+                        : mode === 'reset' ? tr('Reset Password')
+                        : mode === 'mfa' ? tr('Verify')
+                        : tr('Send Reset Code')}
                     </Text>
                     <Icon name="arrow-right" size={15} color={C.primaryFg} />
                   </>
@@ -889,10 +890,10 @@ export default function AuthScreen() {
               {mode === 'verify' && (
                 <View style={{ alignItems: 'center', marginTop: Spacing.md, gap: Spacing.sm }}>
                   <TouchableOpacity onPress={handleResendCode}>
-                    <Text style={[styles.forgotText, { color: C.mutedFg }]}>Resend code</Text>
+                    <Text style={[styles.forgotText, { color: C.mutedFg }]}>{tr('Resend code')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => { setMode('register'); setError(''); setCode(''); }}>
-                    <Text style={[styles.forgotText, { color: C.textMuted }]}>Cancel</Text>
+                    <Text style={[styles.forgotText, { color: C.textMuted }]}>{tr('Cancel')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -901,10 +902,10 @@ export default function AuthScreen() {
               {mode === 'reset' && (
                 <View style={{ alignItems: 'center', marginTop: Spacing.md, gap: Spacing.sm }}>
                   <TouchableOpacity onPress={handleResendResetCode}>
-                    <Text style={[styles.forgotText, { color: C.mutedFg }]}>Resend code</Text>
+                    <Text style={[styles.forgotText, { color: C.mutedFg }]}>{tr('Resend code')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => { setMode('login'); setError(''); setCode(''); }}>
-                    <Text style={[styles.forgotText, { color: C.textMuted }]}>Back to Sign In</Text>
+                    <Text style={[styles.forgotText, { color: C.textMuted }]}>{tr('Back to Sign In')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -914,11 +915,11 @@ export default function AuthScreen() {
                 <View style={{ alignItems: 'center', marginTop: Spacing.md, gap: Spacing.sm }}>
                   {secondFactorStrategy === 'phone_code' && (
                     <TouchableOpacity onPress={handleResendMfaCode}>
-                      <Text style={[styles.forgotText, { color: C.mutedFg }]}>Resend code</Text>
+                      <Text style={[styles.forgotText, { color: C.mutedFg }]}>{tr('Resend code')}</Text>
                     </TouchableOpacity>
                   )}
                   <TouchableOpacity onPress={() => { setMode('login'); setError(''); setCode(''); setPassword(''); }}>
-                    <Text style={[styles.forgotText, { color: C.textMuted }]}>Back to Sign In</Text>
+                    <Text style={[styles.forgotText, { color: C.textMuted }]}>{tr('Back to Sign In')}</Text>
                   </TouchableOpacity>
                 </View>
               )}
@@ -929,7 +930,7 @@ export default function AuthScreen() {
                   onPress={() => { setMode('login'); setError(''); }}
                   style={{ alignItems: 'center', marginTop: Spacing.md }}
                 >
-                  <Text style={[styles.forgotText, { color: C.mutedFg }]}>Back to Sign In</Text>
+                  <Text style={[styles.forgotText, { color: C.mutedFg }]}>{tr('Back to Sign In')}</Text>
                 </TouchableOpacity>
               )}
             </Animated.View>
@@ -945,7 +946,7 @@ export default function AuthScreen() {
                 await setGuestMode(true);
                 router.replace('/(app)');
               }}>
-                <Text style={[styles.guestText, { color: C.textMuted }]}>Continue as guest</Text>
+                <Text style={[styles.guestText, { color: C.textMuted }]}>{tr('Continue as guest')}</Text>
               </TouchableOpacity>
             </Animated.View>
           )}

@@ -18,6 +18,7 @@ import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { SheetView } from '@/components/ui/SheetView';
 import { SectionLabel } from '@/components/program/finish';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -46,7 +47,7 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
       <View collapsable={false} style={s.backdrop} pointerEvents={visible ? 'auto' : 'none'}>
         {visible && (
           <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}>
-            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+            <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={tr('Close')} />
           </Animated.View>
         )}
         <SheetView
@@ -56,10 +57,10 @@ export function AboutGoalSheet({ visible, title, objective, onClose }: Props) {
           <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={s.header}>
             <View style={{ flex: 1 }}>
-              <SectionLabel>About this goal</SectionLabel>
+              <SectionLabel>{tr('About this goal')}</SectionLabel>
               <Text style={[s.title, { color: C.foreground }]}>{title}</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+            <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
               <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>

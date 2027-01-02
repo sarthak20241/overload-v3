@@ -15,6 +15,7 @@
  * Pure: no React, no storage. Covered by lib/warmup.test.ts.
  */
 import { isYoga, YOGA_POSES } from '../supabase/functions/_shared/yogaPoses.ts';
+import { tr } from './i18n.ts';
 
 export type WarmupKind = 'moves' | 'yoga';
 
@@ -137,60 +138,60 @@ export const YOGA_FLOWS: readonly (readonly WarmupMove[])[] = [[
 
 /** Three short lines a move, in the order they show while it runs (tipAt). The full steps: lib/exerciseSteps.ts. */
 export const WARMUP_TIPS: Record<string, readonly [string, string, string]> = {
-  'March in Place': ['Lift one knee, then the other', 'Swing the other arm forward', 'Land softly, keep an easy pace'],
-  'Jumping Jacks': ['Jump your feet apart, arms up', 'Land softly', 'Keep your knees loose'],
-  'Arm Circles': ['Start with small circles', 'Halfway, turn the circles around', 'Keep your shoulders down'],
-  'Arm Swings': ['Swing your arms across in a hug', 'Open them wide again', 'Change which arm is on top'],
-  'Ankle Rocks': ['Push your knee over your toes', 'Keep your heel on the floor', 'Go slowly, there and back'],
-  'Standing Knee Hug': ['Pull one knee to your chest', 'Stand tall for a moment', 'Lower it with control'],
-  'Leg Swings': ['Start small, like a pendulum', 'Swing a little higher', 'Keep your body tall and still'],
-  'Bodyweight Squat': ['Sit down between your hips', 'Keep your heels on the floor', 'Push the floor away, go slowly'],
-  'Leg Circles': ['Draw slow, small circles', 'Make them a little bigger', 'Keep your hips level'],
-  'Side Lunge': ['Sit back over one foot', 'Keep the other leg straight', 'Keep both feet flat'],
-  Inchworm: ['Fold and walk your hands out', 'Make one straight line', 'Walk your feet up, then stand'],
-  "World's Greatest Stretch": ['Take a long step into a lunge', 'Reach one arm to the ceiling', 'Look up at your hand'],
-  'Scapular Push-up': ['Keep your arms straight', 'Let your chest sink', 'Push until your upper back is round'],
-  'Kneeling Back Rotation': ['Open one arm to the ceiling', 'Follow your hand with your eyes', 'Keep your hips still'],
-  'Bird Dog': ['Reach one arm and the other leg', 'Keep your back flat', 'Hold for a moment, then lower'],
-  'Glute Bridge': ['Push through your heels', 'Squeeze your glutes at the top', 'Lower slowly'],
-  'Wrist Circles': ['Make slow, full circles', 'Turn them the other way', 'Keep your arms still'],
-  'Chest Opener': ['Open your arms wide', 'Feel your chest stretch', 'Bring your hands together again'],
-  'Overhead Reach': ['Swing both arms up', 'Reach tall at the top', 'Let them fall back down'],
-  'Side Bend': ['Reach one arm over your head', 'Bend straight to the side', 'Keep both feet flat'],
-  'Torso Twist': ['Hands on your hips', 'Turn your chest to one side', 'Keep your feet still'],
-  'Toe Touch': ['Reach up tall', 'Fold down toward your toes', 'Keep your knees soft'],
-  'Knee Circles': ['Feet together, knees bent', 'Draw small circles with your knees', 'Turn the circles around'],
-  'Hip Hinge': ['Push your hips back', 'Keep your back flat', 'Stand tall and squeeze your glutes'],
-  'High Knees': ['Run on the spot', 'Lift your knees to hip height', 'Stay tall, land softly'],
-  'Butt Kicks': ['Kick your heels to your glutes', 'Keep your knees pointing down', 'Swing your arms, light feet'],
-  'Pogo Hops': ['Hop low with both feet', 'Bounce from your ankles', 'Quick and light on your toes'],
-  'Shoulder Taps': ['Tap one shoulder, then the other', 'Keep your hips still', 'Feet wide makes it easier'],
-  'Fire Hydrant': ['Lift your bent knee to the side', 'Keep your back flat', 'Lower it slowly'],
-  'Floor Y Raise': ['Arms in a Y, thumbs up', 'Lift them with your upper back', 'Look down, neck long'],
-  'Warrior I': ['Bend the front knee', 'Reach both arms up', 'Press the back heel down'],
-  'Tree Pose': ['Foot on the thigh, not the knee', 'Look at one point to stay steady', 'Hold a wall if you need it'],
-  'Pigeon Pose': ['Keep your hips level', 'Fold over your front leg', 'Ease off if your knee hurts'],
-  'Butterfly Pose': ['Soles together, sit tall', 'Let your knees sink', 'Do not push them down'],
-  'Wide-Leg Seated Fold': ['Legs wide, toes up', 'Reach along one leg', 'Breathe out and fold a little more'],
-  'Knee to Chest': ['Hug one knee in', 'Keep the other leg long', 'Shoulders stay on the floor'],
-  'Upward-Facing Dog': ['Press your hands down', 'Lift your chest and your hips', 'Shoulders away from your ears'],
-  'Mountain Pose': ['Breathe in and reach up', 'Keep your shoulders down', 'Breathe out, lower your arms'],
-  'Cat-Cow': ['Breathe in and lift your chest', 'Breathe out, round your back', 'Move with your breath'],
-  'Thread the Needle': ['Slide one arm under the other', 'Rest your shoulder on the floor', 'Keep your hips over your knees'],
-  'Downward-Facing Dog': ['Push the floor away', 'Keep your knees a little bent', 'Press one heel down, then the other'],
-  'Low Lunge': ['Let your hips sink forward', 'Keep your knee over the ankle', 'Lift your chest'],
-  'Cobra Pose': ['Lift your chest slowly', 'Keep your elbows bent', 'Shoulders away from your ears'],
-  'Standing Forward Fold': ['Fold from your hips', 'Keep your knees soft', 'Let your head hang'],
-  "Child's Pose": ['Sit back to your heels', 'Rest your forehead on the floor', 'Breathe slowly into your back'],
-  'Warrior II': ['Bend the front knee over the ankle', 'Reach both arms out level', 'Look over your front hand'],
-  'Triangle Pose': ['Keep both legs straight', 'Rest your hand on your shin', 'Open your chest to the side'],
-  'Chair Pose': ['Sit back as if there is a chair', 'Keep your heels down', 'Lift your chest'],
-  'Seated Twist': ['Sit tall', 'Breathe in and grow', 'Breathe out and turn a little more'],
-  'Puppy Pose': ['Let your chest sink', 'Keep your hips over your knees', 'Breathe into your upper back'],
-  'Camel Pose': ['Lift your chest up', 'Push your hips forward', 'Stop if your lower back pinches'],
-  'Boat Pose': ['Keep your chest lifted', 'Bend your knees if it is hard', 'Keep breathing'],
-  'Seated Forward Fold': ['Reach forward along your legs', 'Let your head relax', 'Breathe out and fold a little more'],
-  'Supine Twist': ['Let your knees sink to one side', 'Keep both shoulders down', 'Breathe and let go'],
+  'March in Place': [tr('Lift one knee, then the other'), tr('Swing the other arm forward'), tr('Land softly, keep an easy pace')],
+  'Jumping Jacks': [tr('Jump your feet apart, arms up'), tr('Land softly'), tr('Keep your knees loose')],
+  'Arm Circles': [tr('Start with small circles'), tr('Halfway, turn the circles around'), tr('Keep your shoulders down')],
+  'Arm Swings': [tr('Swing your arms across in a hug'), tr('Open them wide again'), tr('Change which arm is on top')],
+  'Ankle Rocks': [tr('Push your knee over your toes'), tr('Keep your heel on the floor'), tr('Go slowly, there and back')],
+  'Standing Knee Hug': [tr('Pull one knee to your chest'), tr('Stand tall for a moment'), tr('Lower it with control')],
+  'Leg Swings': [tr('Start small, like a pendulum'), tr('Swing a little higher'), tr('Keep your body tall and still')],
+  'Bodyweight Squat': [tr('Sit down between your hips'), tr('Keep your heels on the floor'), tr('Push the floor away, go slowly')],
+  'Leg Circles': [tr('Draw slow, small circles'), tr('Make them a little bigger'), tr('Keep your hips level')],
+  'Side Lunge': [tr('Sit back over one foot'), tr('Keep the other leg straight'), tr('Keep both feet flat')],
+  Inchworm: [tr('Fold and walk your hands out'), tr('Make one straight line'), tr('Walk your feet up, then stand')],
+  "World's Greatest Stretch": [tr('Take a long step into a lunge'), tr('Reach one arm to the ceiling'), tr('Look up at your hand')],
+  'Scapular Push-up': [tr('Keep your arms straight'), tr('Let your chest sink'), tr('Push until your upper back is round')],
+  'Kneeling Back Rotation': [tr('Open one arm to the ceiling'), tr('Follow your hand with your eyes'), tr('Keep your hips still')],
+  'Bird Dog': [tr('Reach one arm and the other leg'), tr('Keep your back flat'), tr('Hold for a moment, then lower')],
+  'Glute Bridge': [tr('Push through your heels'), tr('Squeeze your glutes at the top'), tr('Lower slowly')],
+  'Wrist Circles': [tr('Make slow, full circles'), tr('Turn them the other way'), tr('Keep your arms still')],
+  'Chest Opener': [tr('Open your arms wide'), tr('Feel your chest stretch'), tr('Bring your hands together again')],
+  'Overhead Reach': [tr('Swing both arms up'), tr('Reach tall at the top'), tr('Let them fall back down')],
+  'Side Bend': [tr('Reach one arm over your head'), tr('Bend straight to the side'), tr('Keep both feet flat')],
+  'Torso Twist': [tr('Hands on your hips'), tr('Turn your chest to one side'), tr('Keep your feet still')],
+  'Toe Touch': [tr('Reach up tall'), tr('Fold down toward your toes'), tr('Keep your knees soft')],
+  'Knee Circles': [tr('Feet together, knees bent'), tr('Draw small circles with your knees'), tr('Turn the circles around')],
+  'Hip Hinge': [tr('Push your hips back'), tr('Keep your back flat'), tr('Stand tall and squeeze your glutes')],
+  'High Knees': [tr('Run on the spot'), tr('Lift your knees to hip height'), tr('Stay tall, land softly')],
+  'Butt Kicks': [tr('Kick your heels to your glutes'), tr('Keep your knees pointing down'), tr('Swing your arms, light feet')],
+  'Pogo Hops': [tr('Hop low with both feet'), tr('Bounce from your ankles'), tr('Quick and light on your toes')],
+  'Shoulder Taps': [tr('Tap one shoulder, then the other'), tr('Keep your hips still'), tr('Feet wide makes it easier')],
+  'Fire Hydrant': [tr('Lift your bent knee to the side'), tr('Keep your back flat'), tr('Lower it slowly')],
+  'Floor Y Raise': [tr('Arms in a Y, thumbs up'), tr('Lift them with your upper back'), tr('Look down, neck long')],
+  'Warrior I': [tr('Bend the front knee'), tr('Reach both arms up'), tr('Press the back heel down')],
+  'Tree Pose': [tr('Foot on the thigh, not the knee'), tr('Look at one point to stay steady'), tr('Hold a wall if you need it')],
+  'Pigeon Pose': [tr('Keep your hips level'), tr('Fold over your front leg'), tr('Ease off if your knee hurts')],
+  'Butterfly Pose': [tr('Soles together, sit tall'), tr('Let your knees sink'), tr('Do not push them down')],
+  'Wide-Leg Seated Fold': [tr('Legs wide, toes up'), tr('Reach along one leg'), tr('Breathe out and fold a little more')],
+  'Knee to Chest': [tr('Hug one knee in'), tr('Keep the other leg long'), tr('Shoulders stay on the floor')],
+  'Upward-Facing Dog': [tr('Press your hands down'), tr('Lift your chest and your hips'), tr('Shoulders away from your ears')],
+  'Mountain Pose': [tr('Breathe in and reach up'), tr('Keep your shoulders down'), tr('Breathe out, lower your arms')],
+  'Cat-Cow': [tr('Breathe in and lift your chest'), tr('Breathe out, round your back'), tr('Move with your breath')],
+  'Thread the Needle': [tr('Slide one arm under the other'), tr('Rest your shoulder on the floor'), tr('Keep your hips over your knees')],
+  'Downward-Facing Dog': [tr('Push the floor away'), tr('Keep your knees a little bent'), tr('Press one heel down, then the other')],
+  'Low Lunge': [tr('Let your hips sink forward'), tr('Keep your knee over the ankle'), tr('Lift your chest')],
+  'Cobra Pose': [tr('Lift your chest slowly'), tr('Keep your elbows bent'), tr('Shoulders away from your ears')],
+  'Standing Forward Fold': [tr('Fold from your hips'), tr('Keep your knees soft'), tr('Let your head hang')],
+  "Child's Pose": [tr('Sit back to your heels'), tr('Rest your forehead on the floor'), tr('Breathe slowly into your back')],
+  'Warrior II': [tr('Bend the front knee over the ankle'), tr('Reach both arms out level'), tr('Look over your front hand')],
+  'Triangle Pose': [tr('Keep both legs straight'), tr('Rest your hand on your shin'), tr('Open your chest to the side')],
+  'Chair Pose': [tr('Sit back as if there is a chair'), tr('Keep your heels down'), tr('Lift your chest')],
+  'Seated Twist': [tr('Sit tall'), tr('Breathe in and grow'), tr('Breathe out and turn a little more')],
+  'Puppy Pose': [tr('Let your chest sink'), tr('Keep your hips over your knees'), tr('Breathe into your upper back')],
+  'Camel Pose': [tr('Lift your chest up'), tr('Push your hips forward'), tr('Stop if your lower back pinches')],
+  'Boat Pose': [tr('Keep your chest lifted'), tr('Bend your knees if it is hard'), tr('Keep breathing')],
+  'Seated Forward Fold': [tr('Reach forward along your legs'), tr('Let your head relax'), tr('Breathe out and fold a little more')],
+  'Supine Twist': [tr('Let your knees sink to one side'), tr('Keep both shoulders down'), tr('Breathe and let go')],
 };
 
 /** What the app's muscle groups mean here, the finer custom ones too ("Upper Chest", "Lats"). First match wins. */
@@ -256,7 +257,7 @@ const SESSION_TITLES: Partial<Record<SessionKind, string>> = {
 };
 /** The name over the moves. */
 export const warmupTitle = (w: WarmupState): string =>
-  w.kind === 'yoga' ? 'Yoga warm-up' : (w.session && SESSION_TITLES[w.session]) ?? 'Warm-up';
+  w.kind === 'yoga' ? tr('Yoga warm-up') : (w.session && SESSION_TITLES[w.session] && tr(SESSION_TITLES[w.session]!)) || tr('Warm-up');
 
 /** Ticks one move, or takes the tick off. The last tick finishes the warm-up. */
 export function tickMove(w: WarmupState, name: string, on = !w.ticked?.includes(name)): WarmupState {
@@ -300,7 +301,7 @@ export const mirrored = (step: TimerStep): boolean => step.side === 'Other side'
 
 /** The one line under the clip: what to do now, then the move's three tips, each for a third of the hold. */
 export function tipAt(step: TimerStep, left: number): string {
-  if (step.kind === 'ready') return step.side === 'Other side' ? 'Change sides' : 'Get in place';
+  if (step.kind === 'ready') return step.side === 'Other side' ? tr('Change sides') : tr('Get in place');
   return WARMUP_TIPS[step.move.name]?.[Math.min(2, Math.floor((1 - left / step.seconds) * 3))] ?? '';
 }
 
@@ -356,8 +357,8 @@ export const warmupMovesToSave = (w: WarmupState | null | undefined): string[] |
 
 /** History's line for a saved one, with the moves when only some were done; null for a workout without it. */
 export const warmupLabel = (saved: unknown, moves?: readonly string[] | null): string | null => {
-  const name = saved === 'yoga' ? 'Yoga warm-up' : saved === 'moves' ? 'Warm-up' : null;
-  return name && (moves?.length ? `${name}: ${moves.join(', ')}` : `${name} done`);
+  const name = saved === 'yoga' ? tr('Yoga warm-up') : saved === 'moves' ? tr('Warm-up') : null;
+  return name && (moves?.length ? `${name}: ${moves.map((m) => tr(m)).join(', ')}` : tr('{name} done', { name }));
 };
 
 /** Skipped this many workouts in a row: stop opening with it. */

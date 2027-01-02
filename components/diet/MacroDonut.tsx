@@ -13,6 +13,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { FontSize, FontWeight, LetterSpacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { locale, tr } from '@/lib/i18n';
 
 interface Props {
   kcal: number;
@@ -70,8 +71,8 @@ export function MacroDonut({ kcal, protein_g, carb_g, fat_g, size = 116, thickne
           })}
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
-        <Text style={[styles.num, { color: C.foreground }]}>{Math.round(kcal).toLocaleString()}</Text>
-        <Text style={[styles.lbl, { color: C.textDim }]}>Cal</Text>
+        <Text style={[styles.num, { color: C.foreground }]}>{Math.round(kcal).toLocaleString(locale())}</Text>
+        <Text style={[styles.lbl, { color: C.textDim }]}>{tr('Cal')}</Text>
       </View>
     </View>
   );

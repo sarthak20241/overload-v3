@@ -14,6 +14,7 @@
 
 import { round1, type RepResult, type SetAnalysis } from './engine';
 import type { CueSpec, FormRuleSpec } from './spec';
+import { tr } from '../i18n.ts';
 
 export interface RepSummary {
   n: number;
@@ -207,11 +208,11 @@ export function scoreOf(reps: readonly RepResult[], spec: FormRuleSpec): number 
 export function unusableMessage(reason: UnusableReason, spec: FormRuleSpec): string {
   switch (reason) {
     case 'wrong_view':
-      return `I need a different angle for this one. ${spec.setup}`;
+      return tr('I need a different angle for this one. {setup}', { setup: spec.setup });
     case 'too_unclear':
-      return 'I lost track of you for too much of that set. Try more light, and make sure your whole body is in frame.';
+      return tr('I lost track of you for too much of that set. Try more light, and make sure your whole body is in frame.');
     case 'no_reps':
-      return 'I did not catch a full rep in that clip. Start from the top, and give me the whole movement.';
+      return tr('I did not catch a full rep in that clip. Start from the top, and give me the whole movement.');
   }
 }
 

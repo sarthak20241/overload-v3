@@ -35,6 +35,7 @@ import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
+import { breaks } from '@/lib/ruledOut';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
 import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
@@ -99,6 +100,7 @@ import { setVolumeKg } from '@/lib/sets';
 import { endRestAt, pairedAfter, totalRestSeconds } from '@/lib/restTime';
 import { effortToSave, guessEffort } from '@/lib/workoutEffort';
 import { EffortPicker } from '@/components/workout/EffortPicker';
+import { FinishCheckRow, FinishRow, FinishRows, FinishScroll, FinishStats, finishRow } from '@/components/workout/FinishSheetParts';
 import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
@@ -121,6 +123,7 @@ import {
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { dec, tr, trMuscle } from '@/lib/i18n';
 
 // Paused-state colour now lives in Colors.paused (constants/theme.ts).
 
@@ -170,7 +173,7 @@ function headerTarget(ex: ActiveWorkoutExercise, unit: DistanceUnit): string {
   }, unit);
   if (target) return ` × ${target}`;
   if (!usesReps(ex.exercise.metric_type)) return '';
-  return ` × ${ex.repsMin === ex.repsMax ? ex.repsMin : `${ex.repsMin}-${ex.repsMax}`} reps`;
+  return tr(' × {x} reps', { x: ex.repsMin === ex.repsMax ? ex.repsMin : `${ex.repsMin}-${ex.repsMax}` });
 }
 
 // The member the pager WILL hop to after the current set on `fromIdx` is logged —
@@ -258,15 +261,15 @@ function buildRoutineSyncMessage(offer: RoutineSyncOffer): string {
   const list = (names: string[]) =>
     names.length <= 1
       ? names[0] ?? ''
-      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+      : tr('{join} and {x}', { join: names.slice(0, -1).join(', '), x: names[names.length - 1] });
   const { routineName, addedNames, removedNames } = offer;
   if (addedNames.length > 0 && removedNames.length === 0) {
-    return `You added ${list(addedNames)} this session. Want ${addedNames.length === 1 ? 'it' : 'them'} in “${routineName}” for next time?`;
+    return (addedNames.length === 1 ? tr('You added {addedNames} this session. Want it in “{routineName}” for next time?', { addedNames: list(addedNames), routineName }) : tr('You added {addedNames} this session. Want them in “{routineName}” for next time?', { addedNames: list(addedNames), routineName }));
   }
   if (removedNames.length > 0 && addedNames.length === 0) {
-    return `You skipped ${list(removedNames)} this session. Take ${removedNames.length === 1 ? 'it' : 'them'} out of “${routineName}” too?`;
+    return (removedNames.length === 1 ? tr('You skipped {removedNames} this session. Take it out of “{routineName}” too?', { removedNames: list(removedNames), routineName }) : tr('You skipped {removedNames} this session. Take them out of “{routineName}” too?', { removedNames: list(removedNames), routineName }));
   }
-  return `Make “${routineName}” match today's workout? We'll add ${list(addedNames)} and remove ${list(removedNames)}.`;
+  return tr("Make “{routineName}” match today's workout? We'll add {addedNames} and remove {removedNames}.", { routineName, addedNames: list(addedNames), removedNames: list(removedNames) });
 }
 
 export default function ActiveWorkoutScreen() {
@@ -351,6 +354,7 @@ export default function ActiveWorkoutScreen() {
   // Swap the open exercise for a like-for-like one (lib/exerciseSwaps ranks
   // the list). Signed-in only: guests have no catalog with swap tags.
   const [showSwapSheet, setShowSwapSheet] = useState(false);
+  // No phase passed: today's limits count, also for a routine of another phase. It is trained today.
   const swapCatalog = useSwapCatalog(!isGuestSession, showSwapSheet, showSwapSheet);
   // Unilateral "L+R" (migration 0056/0059). The active set logs one side then the
   // other into ONE row. activeUnilateral persists across the exercise's sets (reset
@@ -843,7 +847,7 @@ export default function ActiveWorkoutScreen() {
         }
 
         if (!routine) {
-          setShowErrorAlert("Couldn't load this routine. You may be offline.");
+          setShowErrorAlert(tr("Couldn't load this routine. You may be offline."));
           return;
         }
 
@@ -934,7 +938,7 @@ export default function ActiveWorkoutScreen() {
           setInputReps(String(activeExs[0].previousSets[0].reps));
         }
       } catch {
-        setShowErrorAlert('Failed to load routine');
+        setShowErrorAlert(tr('Failed to load routine'));
       } finally {
         setLoading(false);
       }
@@ -961,7 +965,7 @@ export default function ActiveWorkoutScreen() {
     track('warmup_skipped', { kind: warmup.kind, how, turned_off: stop });
     if (!stop) return;
     setPreference('warmupBlock', false);
-    toast.success('No more warm-ups. Turn them on in Workout settings.', { durationMs: 4000 });
+    toast.success(tr('No more warm-ups. Turn them on in Workout settings.'), { durationMs: 4000 });
   };
   // The first exercise is never held up: starting one is the same as Skip. It counts
   // toward the 3 on purpose: a block that is always passed by is one nobody wants.
@@ -1967,6 +1971,7 @@ export default function ActiveWorkoutScreen() {
       exercise_index: currentIdx,
       done_before: !!prevSets?.length,
       tagged: !!row.swap_pattern,
+      ruled_out: !!breaks(row, swapCatalog.ruledOut),
       workout_elapsed_seconds: elapsedClock.get(),
     });
     haptics.selection();
@@ -2168,7 +2173,7 @@ export default function ActiveWorkoutScreen() {
       skipped: result.skipped.length,
     });
     if (result.applied > 0) {
-      toast.success(result.applied === 1 ? 'Workout updated' : `${result.applied} changes applied`);
+      toast.success(result.applied === 1 ? tr('Workout updated') : tr('{applied} changes applied', { applied: result.applied }));
     }
     return result;
   }, [applyCoachWorkoutEdit, toast]);
@@ -2378,12 +2383,13 @@ export default function ActiveWorkoutScreen() {
         .filter((g): g is string => !!g && g !== 'Other')
     ));
     const hour = new Date().getHours();
-    const timeOfDay = hour < 12 ? 'Morning' : hour < 17 ? 'Afternoon' : 'Evening';
-    if (groups.length === 1) return `${groups[0]} Day`;
-    if (groups.length === 2) return `${groups[0]} & ${groups[1]}`;
-    if (groups.length === 3) return `${groups[0]}, ${groups[1]} & ${groups[2]}`;
-    if (groups.length >= 4) return 'Full Body';
-    return `${timeOfDay} Workout`;
+    const timeOfDay = hour < 12 ? tr('Morning') : hour < 17 ? tr('Afternoon') : tr('Evening');
+    const said = groups.map(trMuscle);
+    if (groups.length === 1) return tr('{x} Day', { x: said[0] });
+    if (groups.length === 2) return `${said[0]} & ${said[1]}`;
+    if (groups.length === 3) return `${said[0]}, ${said[1]} & ${said[2]}`;
+    if (groups.length >= 4) return tr('Full Body');
+    return tr('{timeOfDay} Workout', { timeOfDay });
   };
 
   // Finish workout
@@ -2451,7 +2457,7 @@ export default function ActiveWorkoutScreen() {
         id: routineId,
         user_id: 'guest',
         name,
-        description: 'Saved from a logged workout',
+        description: tr('Saved from a logged workout'),
         color: undefined as any,
         created_at: new Date().toISOString(),
         routine_exercises: performed.map((ex, i) => ({
@@ -2482,7 +2488,7 @@ export default function ActiveWorkoutScreen() {
       routineId,
       ownerId: clerkId,
       name,
-      description: 'Saved from a logged workout',
+      description: tr('Saved from a logged workout'),
       color: null,
       createdAtIso: new Date().toISOString(),
       exercises: performed.map((ex, i) => {
@@ -2590,7 +2596,7 @@ export default function ActiveWorkoutScreen() {
       routineId: rid,
       routineName: routine.name,
       addedNames: added.map(e => e.exercise.name),
-      removedNames: removed.map(re => re.exercises?.name || 'Unknown'),
+      removedNames: removed.map(re => re.exercises?.name || tr('Unknown')),
       added: [],
       guestExercises,
     };
@@ -2646,7 +2652,7 @@ export default function ActiveWorkoutScreen() {
       routineId: rid,
       routineName: (routineRow as any).name || workout.routineName,
       addedNames: added.map(e => e.exercise.name),
-      removedNames: removed.map(re => re.exercises?.name || 'Unknown'),
+      removedNames: removed.map(re => re.exercises?.name || tr('Unknown')),
       added: added.map((ex, i) => ({
         def: {
           name: ex.exercise.name,
@@ -2712,7 +2718,7 @@ export default function ActiveWorkoutScreen() {
     if (resolved.some((a) => !a.exerciseId)) {
       // Don't half-apply: a name we couldn't link is a transient failure, so
       // surface it and let the Retry action rerun the whole offer.
-      throw new Error("Couldn't link every exercise");
+      throw new Error(tr("Couldn't link every exercise"));
     }
     const alreadyPresent = new Set(current.map((re) => re.exercise_id));
     const toInsert = resolved.filter((a) => !alreadyPresent.has(a.exerciseId));
@@ -2786,12 +2792,12 @@ export default function ActiveWorkoutScreen() {
   // Runs after navigating away, so completion is reported via global toasts
   // (same pattern as the routine editor's save).
   const runRoutineSync = (offer: RoutineSyncOffer) => {
-    toast.info(`Updating “${offer.routineName}”…`);
+    toast.info(tr('Updating “{routineName}”…', { routineName: offer.routineName }));
     applyRoutineSync(offer)
-      .then(() => toast.success(`“${offer.routineName}” updated`))
+      .then(() => toast.success(tr('“{routineName}” updated', { routineName: offer.routineName })))
       .catch(() => {
-        toast.error(`Couldn't update “${offer.routineName}”`, {
-          action: { label: 'Retry', onPress: () => runRoutineSync(offer) },
+        toast.error(tr("Couldn't update “{routineName}”", { routineName: offer.routineName }), {
+          action: { label: tr('Retry'), onPress: () => runRoutineSync(offer) },
         });
       });
   };
@@ -2877,7 +2883,7 @@ export default function ActiveWorkoutScreen() {
     setShowFinishSheet(false);
     Keyboard.dismiss();
     setSaving(true);
-    toast.info('Saving workout…');
+    toast.info(tr('Saving workout…'));
     try {
       const workoutName = opts?.name?.trim() || workout.routineName;
       // The saved note is the session reflection alone. Per-exercise notes are
@@ -2913,9 +2919,9 @@ export default function ActiveWorkoutScreen() {
         }
       }
       const finishToast = () => {
-        if (routineCreated) toast.success('Workout saved · routine created');
-        else if (routineFailed) toast.error("Workout saved, but the routine couldn't be created");
-        else toast.success('Workout saved');
+        if (routineCreated) toast.success(tr('Workout saved · routine created'));
+        else if (routineFailed) toast.error(tr("Workout saved, but the routine couldn't be created"));
+        else toast.success(tr('Workout saved'));
       };
 
       // Backdated start (from the save sheet) parsed once and guarded: a
@@ -3133,7 +3139,7 @@ export default function ActiveWorkoutScreen() {
       leaveAfterFinish();
     } catch (err: any) {
       pendingRecapRef.current = null;
-      setShowErrorAlert(err?.message || 'Failed to save workout');
+      setShowErrorAlert(err?.message || tr('Failed to save workout'));
       toast.hide();
     } finally {
       setSaving(false);
@@ -3314,7 +3320,7 @@ export default function ActiveWorkoutScreen() {
       : a === 'duration' ? formatDuration(s.duration_seconds)
       : a === 'distance' ? distanceNum(s.distance_m, units.distance)
       : a === 'resistance' ? String(s.resistance ?? 0)
-      : uniWeightDiffers(s) ? `${weightNum(s.weight_kg, units.lift)}/${weightNum(s.weight_kg_right as number, units.lift)}` : weightNum(s.weight_kg, units.lift);
+      : dec(uniWeightDiffers(s) ? `${weightNum(s.weight_kg, units.lift)}/${weightNum(s.weight_kg_right as number, units.lift)}` : weightNum(s.weight_kg, units.lift));
 
     // One input cell per axis in the active row. Weight-ish axes share the
     // inputWeight/editField='weight' state (a type never uses two of them);
@@ -3343,7 +3349,7 @@ export default function ActiveWorkoutScreen() {
               onPress={() => { haptics.tick(); markEdited(); if (swRunning) { pauseStopwatch(); } else { startStopwatch(); } }}
               style={[styles.swBtn, { backgroundColor: swRunning ? C.muted : C.primary }]}
               hitSlop={6}
-              accessibilityLabel={swRunning ? 'Pause timer' : 'Start timer'}
+              accessibilityLabel={swRunning ? tr('Pause timer') : tr('Start timer')}
             >
               <Icon name={swRunning ? 'pause' : 'play'} size={13} color={swRunning ? C.foreground : C.primaryFg} />
             </TouchableOpacity>
@@ -3356,7 +3362,7 @@ export default function ActiveWorkoutScreen() {
                 keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
                 style={[styles.swTime, styles.swTimeInput, { color: C.foreground, backgroundColor: C.muted }]}
                 selectTextOnFocus
-                accessibilityLabel="Edit time"
+                accessibilityLabel={tr('Edit time')}
                 onFocus={() => { setEditField('duration'); kbScrollTargetRef.current = 'logger'; }}
                 onBlur={() => { setEditField((p) => (p === 'duration' ? null : p)); kbScrollTargetRef.current = null; }}
               />
@@ -3433,7 +3439,7 @@ export default function ActiveWorkoutScreen() {
             value={cfg.value}
             onChangeText={cfg.onChangeText}
             keyboardType={cfg.keyboardType}
-            accessibilityLabel={`${axisHeader(a)} value`}
+            accessibilityLabel={tr('{a} value', { a: axisHeader(a) })}
             placeholder={a === 'duration' ? '0:00' : '0'}
             placeholderTextColor={C.textMuted}
             // "132.3" does not fit between - and + at full size (lib/fitNumber.ts).
@@ -3482,7 +3488,7 @@ export default function ActiveWorkoutScreen() {
                     whole width and wraps in full: a name is never cut here. */}
                 <View style={styles.exerciseTopRow}>
                   <Text style={[styles.muscleLabel, { color: C.textDim }]} numberOfLines={1}>
-                    {currentEx.exercise.muscle_group || 'Exercise'}
+                    {trMuscle(currentEx.exercise.muscle_group || 'Exercise')}
                   </Text>
                   {swapCatalog.available && canSwapLive(currentEx, !!exerciseFinished[currentIdx]) ? (
                     <TouchableOpacity
@@ -3492,7 +3498,7 @@ export default function ActiveWorkoutScreen() {
                       style={[styles.removeBtn, { backgroundColor: currentEx.swappedFrom ? C.primaryMuted : C.muted }]}
                       hitSlop={8}
                       accessibilityRole="button"
-                      accessibilityLabel={`Swap ${currentEx.exercise.name}`}
+                      accessibilityLabel={tr('Swap {name}', { name: currentEx.exercise.name })}
                     >
                       <Icon name="shuffle" size={12} color={currentEx.swappedFrom ? C.accentText : C.textDim} />
                     </TouchableOpacity>
@@ -3502,7 +3508,7 @@ export default function ActiveWorkoutScreen() {
                     style={[styles.removeBtn, { backgroundColor: C.muted }]}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove ${currentEx.exercise.name}`}
+                    accessibilityLabel={tr('Remove {name}', { name: currentEx.exercise.name })}
                   >
                     <Icon name="trash-2" size={12} color={C.textDim} />
                   </TouchableOpacity>
@@ -3523,7 +3529,7 @@ export default function ActiveWorkoutScreen() {
                   style={({ pressed }) => [styles.exerciseNameRow, { opacity: pressed ? 0.6 : 1 }]}
                   accessibilityRole="button"
                   accessibilityLabel={currentEx.exercise.name}
-                  accessibilityHint="Opens how to do it and the coach's tip"
+                  accessibilityHint={tr("Opens how to do it and the coach's tip")}
                 >
                   <Text
                     style={[
@@ -3538,11 +3544,11 @@ export default function ActiveWorkoutScreen() {
                 </Pressable>
                 {currentEx.swappedFrom ? (
                   <Text style={[styles.exerciseMeta, { color: C.accentText }]}>
-                    Swapped from {currentEx.swappedFrom.exercise.name}
+                    {tr('Swapped from {name}', { name: currentEx.swappedFrom.exercise.name })}
                   </Text>
                 ) : null}
                 <Text style={[styles.exerciseMeta, { color: C.textMuted }]}>
-                  {currentEx.targetSets} sets{headerTarget(currentEx, units.distance)}{currentEx.restSeconds > 0 ? ` · ${currentEx.restSeconds}s rest` : ''}
+                  {tr('{n} sets', { n: currentEx.targetSets })}{headerTarget(currentEx, units.distance)}{currentEx.restSeconds > 0 ? ` · ${tr('{restSeconds}s rest', { restSeconds: currentEx.restSeconds })}` : ''}
                 </Text>
                 {(() => {
                   // Supersets: name the group + the members so the back-to-back flow is
@@ -3558,8 +3564,8 @@ export default function ActiveWorkoutScreen() {
                     <View style={styles.supersetBanner}>
                       <Icon name="repeat" size={11} color={C.accentText} />
                       <Text style={[styles.supersetBannerText, { color: C.accentText }]} numberOfLines={3}>
-                        Superset · {members.map(m => m.exercise.name).join(' + ')}
-                        {nextName ? <Text style={styles.supersetNext}>{`   ·   up next: ${nextName}`}</Text> : null}
+                        {tr('Superset ·')}{' '}{members.map(m => m.exercise.name).join(' + ')}
+                        {nextName ? <Text style={styles.supersetNext}>{tr('   ·   up next: {nextName}', { nextName })}</Text> : null}
                       </Text>
                     </View>
                   );
@@ -3580,11 +3586,11 @@ export default function ActiveWorkoutScreen() {
                         style={[styles.supersetActionChip, { borderColor: grouped ? C.border : colorWithAlpha(C.accentText, 0.4) }]}
                         hitSlop={6}
                         accessibilityRole="button"
-                        accessibilityLabel={grouped ? 'Edit superset' : 'Make a superset'}
+                        accessibilityLabel={grouped ? tr('Edit superset') : tr('Make a superset')}
                       >
                         <Icon name="link-2" size={10} color={grouped ? C.textMuted : C.accentText} />
                         <Text style={[styles.supersetActionText, { color: grouped ? C.textMuted : C.accentText }]}>
-                          {grouped ? 'Edit superset' : 'Superset'}
+                          {grouped ? tr('Edit superset') : tr('Superset')}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -3605,18 +3611,18 @@ export default function ActiveWorkoutScreen() {
             {/* Previous Session */}
             {currentEx.previousSets && currentEx.previousSets.length > 0 && !isStarted && (
               <View style={styles.prevSection}>
-                <Text style={[styles.sectionLabel, { color: C.textDim }]}>PREVIOUS SESSION</Text>
+                <Text style={[styles.sectionLabel, { color: C.textDim }]}>{tr('PREVIOUS SESSION')}</Text>
                 <View style={[styles.prevTable, { borderColor: C.border }]}>
                   <View style={[styles.prevHeader, { backgroundColor: C.muted }]}>
-                    <Text style={[styles.prevHeaderText, { flex: 1, color: C.textDim }]}>Set</Text>
-                    <Text style={[styles.prevHeaderText, { flex: 1, textAlign: 'center', color: C.textDim }]}>Weight</Text>
-                    <Text style={[styles.prevHeaderText, { flex: 1, textAlign: 'right', color: C.textDim }]}>Reps</Text>
+                    <Text style={[styles.prevHeaderText, { flex: 1, color: C.textDim }]}>{tr('Set')}</Text>
+                    <Text style={[styles.prevHeaderText, { flex: 1, textAlign: 'center', color: C.textDim }]}>{tr('Weight')}</Text>
+                    <Text style={[styles.prevHeaderText, { flex: 1, textAlign: 'right', color: C.textDim }]}>{tr('Reps')}</Text>
                   </View>
                   {currentEx.previousSets.map((s, i) => (
                     <View key={i} style={[styles.prevRow, { borderTopColor: C.border, backgroundColor: C.elevated }]}>
                       <Text style={[styles.prevCell, { color: C.textMuted, flex: 1 }]}>{i + 1}</Text>
                       <Text style={[styles.prevCellBold, { color: C.foreground, flex: 1, textAlign: 'center' }]}>
-                        {weightNum(s.weight_kg, units.lift)} <Text style={{ color: C.textDim }}>{units.lift}</Text>
+                        {dec(weightNum(s.weight_kg, units.lift))} <Text style={{ color: C.textDim }}>{units.lift}</Text>
                       </Text>
                       <Text style={[styles.prevCellBold, { color: C.foreground, flex: 1, textAlign: 'right' }]}>
                         {s.reps}
@@ -3641,11 +3647,11 @@ export default function ActiveWorkoutScreen() {
                     style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'center', gap: 5, backgroundColor: C.primary, paddingHorizontal: 12, paddingVertical: 5, borderRadius: Radius.full, marginBottom: 10 }}
                   >
                     <Icon name="award" size={13} color={C.primaryFg} />
-                    <Text style={{ fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: C.primaryFg }}>New PR</Text>
+                    <Text style={{ fontSize: FontSize.sm, fontWeight: FontWeight.bold, color: C.primaryFg }}>{tr('New PR')}</Text>
                   </Animated.View>
                 )}
                 <View style={styles.setHeadRow}>
-                  <Text style={[styles.setHeadCell, styles.colSet, { color: C.textDim }]}>SET</Text>
+                  <Text style={[styles.setHeadCell, styles.colSet, { color: C.textDim }]}>{tr('SET')}</Text>
                   {showIntensity && (
                     <Text style={[styles.setHeadCell, styles.colRpe, { color: C.textDim }]}>{rpeScale === 'rir' ? 'RIR' : 'RPE'}</Text>
                   )}
@@ -3673,7 +3679,7 @@ export default function ActiveWorkoutScreen() {
                     type badge (tap to retype); warmups etc. read as W/D/F. */}
                 {doneSets.map(({ s, realIdx, workNum }, i) => (
                   <Animated.View key={realIdx} entering={FadeInDown.duration(220)} style={[styles.setRowDone, { borderTopColor: C.borderSubtle }]}>
-                    <TouchableOpacity style={styles.colSet} onPress={() => { if (!isFinished) setSetTypeSheetIdx(realIdx); }} hitSlop={6} disabled={isFinished} accessibilityLabel={`Set ${i + 1} type`}>
+                    <TouchableOpacity style={styles.colSet} onPress={() => { if (!isFinished) setSetTypeSheetIdx(realIdx); }} hitSlop={6} disabled={isFinished} accessibilityLabel={tr('Set {i} type', { i: i + 1 })}>
                       <SetTypeBadge type={s.set_type ?? 'normal'} num={workNum ?? undefined} numColor={C.textDim} />
                     </TouchableOpacity>
                     {showIntensity && (
@@ -3689,7 +3695,7 @@ export default function ActiveWorkoutScreen() {
                     {isFinished ? (
                       <View style={styles.colCheck}><Icon name="check" size={14} color={C.accentText} /></View>
                     ) : (
-                      <TouchableOpacity onPress={() => handleDeleteSet(realIdx)} style={styles.colCheck} hitSlop={6} accessibilityLabel={`Delete set ${i + 1}`}>
+                      <TouchableOpacity onPress={() => handleDeleteSet(realIdx)} style={styles.colCheck} hitSlop={6} accessibilityLabel={tr('Delete set {i}', { i: i + 1 })}>
                         <Icon name="x" size={12} color={Colors.danger} />
                       </TouchableOpacity>
                     )}
@@ -3707,18 +3713,18 @@ export default function ActiveWorkoutScreen() {
                           style={styles.sideHint}
                           onPress={() => { haptics.selection(); const next = firstSide === 'left' ? 'right' : 'left'; setFirstSide(next); setSideEntering(next); }}
                           hitSlop={8}
-                          accessibilityLabel="Swap which side you log first"
+                          accessibilityLabel={tr('Swap which side you log first')}
                         >
                           <Icon name="repeat" size={12} color={C.accentText} />
                           <Text style={[styles.sideHintText, { color: C.accentText }]}>
-                            {sideEntering === 'left' ? 'Left side first' : 'Right side first'} · tap to swap
+                            {sideEntering === 'left' ? tr('Left side first · tap to swap') : tr('Right side first · tap to swap')}
                           </Text>
                         </TouchableOpacity>
                       ) : (
                         <View style={styles.sideHint}>
                           <Icon name="corner-down-right" size={12} color={C.accentText} />
                           <Text style={[styles.sideHintText, { color: C.accentText }]}>
-                            Now {sideEntering} side · carried over, edit if different
+                            {tr('Now {sideEntering} side · carried over, edit if different', { sideEntering: tr(`${sideEntering}||side`) })}
                           </Text>
                         </View>
                       )
@@ -3737,7 +3743,7 @@ export default function ActiveWorkoutScreen() {
                         // Using the set-types hint (before the sheet opens and pauses it).
                         onPress={() => { setTypesUsed(); setSetTypeSheetIdx(-1); }}
                         hitSlop={6}
-                        accessibilityLabel="Set type"
+                        accessibilityLabel={tr('Set type')}
                       >
                         <SetTypeBadge type={activeSetType} num={countsAsWorkingSet(activeSetType) ? completedWorking + 1 : undefined} numColor={C.accentText} />
                         <Icon name="chevron-down" size={9} color={C.textMuted} style={{ marginTop: 1 }} />
@@ -3749,7 +3755,7 @@ export default function ActiveWorkoutScreen() {
                           style={styles.colRpe}
                           onPress={() => { Keyboard.dismiss(); setEditField(null); if (inputRpe == null) setInputRpe(8); setShowRpeSheet(true); }}
                           hitSlop={6}
-                          accessibilityLabel={rpeScale === 'rir' ? 'Set RIR' : 'Set RPE'}
+                          accessibilityLabel={rpeScale === 'rir' ? tr('Set RIR') : tr('Set RPE')}
                         >
                           <Text numberOfLines={1} style={[styles.rpeVal, { color: inputRpe == null ? C.textMuted : C.foreground }]}>{inputRpe == null ? '+' : dispRpe(inputRpe)}</Text>
                         </TouchableOpacity>
@@ -3759,7 +3765,7 @@ export default function ActiveWorkoutScreen() {
                           until tapped; tapping focuses it (keypad) and reveals its −/+. */}
                       {axes.map((a) => renderAxisInput(a))}
 
-                      <TouchableOpacity onPress={() => { Keyboard.dismiss(); handleLogSet(); setEditField(null); }} style={[styles.colCheck, [styles.commitBtn, { backgroundColor: C.primary }]]} accessibilityLabel={`Log set ${doneCount + 1}`}>
+                      <TouchableOpacity onPress={() => { Keyboard.dismiss(); handleLogSet(); setEditField(null); }} style={[styles.colCheck, [styles.commitBtn, { backgroundColor: C.primary }]]} accessibilityLabel={tr('Log set {doneCount}', { doneCount: doneCount + 1 })}>
                         <Icon name="check" size={18} color={C.primaryFg} />
                       </TouchableOpacity>
                     </View>
@@ -3770,10 +3776,10 @@ export default function ActiveWorkoutScreen() {
                       <TouchableOpacity
                         onPress={() => { haptics.tick(); resetStopwatch(); setInputDuration('0:00'); }}
                         style={styles.resetTimerBtn}
-                        accessibilityLabel="Reset timer"
+                        accessibilityLabel={tr('Reset timer')}
                       >
                         <Icon name="rotate-ccw" size={13} color={C.textMuted} />
-                        <Text style={[styles.resetTimerText, { color: C.textMuted }]}>Reset timer</Text>
+                        <Text style={[styles.resetTimerText, { color: C.textMuted }]}>{tr('Reset timer')}</Text>
                       </TouchableOpacity>
                     )}
 
@@ -3785,16 +3791,16 @@ export default function ActiveWorkoutScreen() {
                         const usesWeightAxis = axes.some(a => a === 'weight' || a === 'added_weight' || a === 'assist_weight');
                         const usesRepsAxis = axes.includes('reps');
                         const prev = prevSets && prevSets[doneCount];
-                        if (prev && usesWeightAxis && usesRepsAxis) return `Last time: ${weightText(prev.weight_kg, units.lift, ' ')} × ${prev.reps}`;
-                        if (prev && usesRepsAxis && !usesWeightAxis) return `Last time: ${prev.reps} reps`;
-                        if (prevSets && prevSets.length > 0) return 'Past your last session. Keep going.';
-                        return usesWeightAxis ? 'First time on this one. Find a weight you own.' : 'First time on this one. Set your baseline.';
+                        if (prev && usesWeightAxis && usesRepsAxis) return tr('Last time: {weight_kg} × {reps}', { weight_kg: weightText(prev.weight_kg, units.lift, ' '), reps: prev.reps });
+                        if (prev && usesRepsAxis && !usesWeightAxis) return tr('Last time: {reps} reps', { reps: prev.reps });
+                        if (prevSets && prevSets.length > 0) return tr('Past your last session. Keep going.');
+                        return usesWeightAxis ? tr('First time on this one. Find a weight you own.') : tr('First time on this one. Set your baseline.');
                       })()}
                     </Text>
 
                     {doneCount > 0 && (
                       <TouchableOpacity onPress={handleFinishExercise} style={[styles.finishExBtn, { backgroundColor: C.muted }]}>
-                        <Text style={[styles.finishExBtnText, { color: C.mutedFg }]}>Finish exercise</Text>
+                        <Text style={[styles.finishExBtnText, { color: C.mutedFg }]}>{tr('Finish exercise')}</Text>
                       </TouchableOpacity>
                     )}
                   </>
@@ -3807,7 +3813,7 @@ export default function ActiveWorkoutScreen() {
               <View style={styles.startArea}>
                 <TouchableOpacity onPress={handleStartExercise} style={[styles.startBtn, { backgroundColor: C.accent }]}>
                   <Icon name="play" size={18} color={C.primaryFg} />
-                  <Text style={[styles.startBtnText, { color: C.primaryFg }]}>Start Exercise</Text>
+                  <Text style={[styles.startBtnText, { color: C.primaryFg }]}>{tr('Start Exercise')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -3818,9 +3824,9 @@ export default function ActiveWorkoutScreen() {
                 <View style={[styles.finishedIcon, { backgroundColor: C.primarySubtle, borderWidth: 1, borderColor: C.primaryBorder }]}>
                   <Icon name="check" size={28} color={C.accentText} />
                 </View>
-                <Text style={[styles.finishedText, { color: C.foreground }]}>Done</Text>
+                <Text style={[styles.finishedText, { color: C.foreground }]}>{tr('Done')}</Text>
                 <Text style={[styles.finishedSub, { color: C.textMuted }]}>
-                  {currentEx.sets.filter(s => s.completed).length} sets · {abbreviateNumber(weightIn(currentEx.sets.filter(s => s.completed).reduce((a, s) => a + setVolumeKg(s), 0), units.lift))} {units.lift} total volume
+                  {tr('{n} sets · {reduce} {lift} total volume', { n: currentEx.sets.filter(s => s.completed).length, reduce: abbreviateNumber(weightIn(currentEx.sets.filter(s => s.completed).reduce((a, s) => a + setVolumeKg(s), 0), units.lift)), lift: units.lift })}
                 </Text>
                 <TouchableOpacity
                   onPress={() => {
@@ -3832,7 +3838,7 @@ export default function ActiveWorkoutScreen() {
                   }}
                   style={[styles.addMoreSetsBtn, { backgroundColor: C.muted }]}
                 >
-                  <Text style={[styles.addMoreSetsBtnText, { color: C.textMuted }]}>+ Add More Sets</Text>
+                  <Text style={[styles.addMoreSetsBtnText, { color: C.textMuted }]}>{tr('+ Add More Sets')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -3856,9 +3862,9 @@ export default function ActiveWorkoutScreen() {
               {
                 kind: 'today' as const,
                 icon: 'message-square' as const,
-                label: 'HOW TODAY WENT',
-                empty: 'How did this one feel today?',
-                editorPlaceholder: 'Shoulders felt sore on the last two sets',
+                label: tr('HOW TODAY WENT'),
+                empty: tr('How did this one feel today?'),
+                editorPlaceholder: tr('Shoulders felt sore on the last two sets'),
                 a11y: 'session note',
                 value: currentEx.sessionNote ?? '',
                 onChange: handleSessionNoteChange,
@@ -3866,12 +3872,12 @@ export default function ActiveWorkoutScreen() {
               {
                 kind: 'sticky' as const,
                 icon: 'bookmark' as const,
-                label: 'EXERCISE NOTE',
-                empty: 'Add a note that stays with this exercise',
+                label: tr('EXERCISE NOTE'),
+                empty: tr('Add a note that stays with this exercise'),
                 // A worked example, not an explanation. The label and the
                 // collapsed row already say what this note is for, so the
                 // placeholder's job is to show the shape of a good one.
-                editorPlaceholder: 'Incline at 45 degrees',
+                editorPlaceholder: tr('Incline at 45 degrees'),
                 a11y: 'exercise note',
                 value: stickyNotes[exerciseNoteKey(currentEx.exercise.name)] ?? '',
                 onChange: handleStickyNoteChange,
@@ -3895,10 +3901,10 @@ export default function ActiveWorkoutScreen() {
                         style={styles.stickyNoteDone}
                         hitSlop={10}
                         accessibilityRole="button"
-                        accessibilityLabel={`Save ${n.a11y}`}
+                        accessibilityLabel={tr('Save {a11y}', { a11y: tr(n.a11y) })}
                       >
                         <Icon name="check" size={13} color={C.primary} />
-                        <Text style={[styles.stickyNoteDoneText, { color: C.primary }]}>Done</Text>
+                        <Text style={[styles.stickyNoteDoneText, { color: C.primary }]}>{tr('Done')}</Text>
                       </TouchableOpacity>
                     </View>
                     <TextInput
@@ -3925,7 +3931,7 @@ export default function ActiveWorkoutScreen() {
                   style={[styles.stickyNoteRow, { marginTop }]}
                   hitSlop={6}
                   accessibilityRole="button"
-                  accessibilityLabel={hasNote ? `Edit ${n.a11y}` : `Add ${n.a11y}`}
+                  accessibilityLabel={hasNote ? tr('Edit {a11y}', { a11y: tr(n.a11y) }) : tr('Add {a11y}', { a11y: tr(n.a11y) })}
                 >
                   <Icon name={hasNote ? n.icon : 'plus'} size={10} color={C.textMuted} />
                   <Text
@@ -3949,10 +3955,10 @@ export default function ActiveWorkoutScreen() {
     <TouchableOpacity
       onPress={() => setShowSettings(true)}
       style={styles.settingsLink}
-      accessibilityLabel="Workout settings"
+      accessibilityLabel={tr('Workout settings')}
     >
       <Icon name="sliders" size={13} color={C.textMuted} />
-      <Text style={[styles.settingsLinkText, { color: C.textMuted }]}>Workout settings</Text>
+      <Text style={[styles.settingsLinkText, { color: C.textMuted }]}>{tr('Workout settings')}</Text>
     </TouchableOpacity>
   );
 
@@ -3985,7 +3991,7 @@ export default function ActiveWorkoutScreen() {
             style={[styles.topRoundBtn, { backgroundColor: C.muted }]}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Minimize workout"
+            accessibilityLabel={tr('Minimize workout')}
           >
             <Icon name="chevron-down" size={16} color={C.mutedFg} />
           </TouchableOpacity>
@@ -3994,7 +4000,7 @@ export default function ActiveWorkoutScreen() {
             style={styles.cancelBtn}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Cancel workout"
+            accessibilityLabel={tr('Cancel workout')}
           >
             <Icon name="x" size={14} color={Colors.danger} />
           </TouchableOpacity>
@@ -4009,7 +4015,7 @@ export default function ActiveWorkoutScreen() {
             <ClockText clock={elapsedClock} style={[styles.timerText, { color: workout.isPaused ? Colors.paused : C.textMuted }]} />
             {workout.isPaused && (
               <View style={styles.pausedBadge}>
-                <Text style={styles.pausedBadgeText}>PAUSED</Text>
+                <Text style={styles.pausedBadgeText}>{tr('PAUSED')}</Text>
               </View>
             )}
           </View>
@@ -4025,7 +4031,7 @@ export default function ActiveWorkoutScreen() {
               style={[styles.topRoundBtn, { backgroundColor: C.muted }]}
               hitSlop={8}
               accessibilityRole="button"
-              accessibilityLabel="Open your music app"
+              accessibilityLabel={tr('Open your music app')}
             >
               <Icon name="music" size={13} color={C.mutedFg} />
             </TouchableOpacity>
@@ -4041,7 +4047,7 @@ export default function ActiveWorkoutScreen() {
             ) : (
               <>
                 <Icon name="check" size={12} color={C.primaryFg} />
-                <Text style={[styles.finishBtnText, { color: C.primaryFg }]}>Finish</Text>
+                <Text style={[styles.finishBtnText, { color: C.primaryFg }]}>{tr('Finish')}</Text>
               </>
             )}
           </TouchableOpacity>
@@ -4079,11 +4085,11 @@ export default function ActiveWorkoutScreen() {
             <View style={[styles.emptyIcon, { backgroundColor: C.muted }]}>
               <Icon name="target" size={28} color={C.textDim} />
             </View>
-            <Text style={[styles.emptyTitle, { color: C.foreground }]}>No exercises yet</Text>
-            <Text style={[styles.emptySub, { color: C.textMuted }]}>Pick your first move and let's get to work.</Text>
+            <Text style={[styles.emptyTitle, { color: C.foreground }]}>{tr('No exercises yet')}</Text>
+            <Text style={[styles.emptySub, { color: C.textMuted }]}>{tr("Pick your first move and let's get to work.")}</Text>
             <TouchableOpacity onPress={() => setShowAddExercise(true)} style={[styles.addExerciseBtn, { backgroundColor: C.accent }]}>
               <Icon name="plus" size={15} color={C.primaryFg} />
-              <Text style={[styles.addExerciseBtnText, { color: C.primaryFg }]}>Add Exercise</Text>
+              <Text style={[styles.addExerciseBtnText, { color: C.primaryFg }]}>{tr('Add Exercise')}</Text>
             </TouchableOpacity>
             {renderSettingsLink()}
           </View>
@@ -4156,19 +4162,19 @@ export default function ActiveWorkoutScreen() {
             <View style={styles.bottomStats}>
               <View style={styles.bottomStatItem}>
                 <Text style={[styles.bottomStatValue, { color: C.foreground }]}>{completedSets}</Text>
-                <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>Sets</Text>
+                <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>{tr('Sets')}</Text>
               </View>
               <View style={styles.bottomStatItem}>
                 <Text style={[styles.bottomStatValue, { color: C.foreground }]}>
                   {finishedCount}<Text style={{ color: C.textDim, fontWeight: FontWeight.regular }}>/{exercises.length}</Text>
                 </Text>
-                <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>Done</Text>
+                <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>{tr('Done')}</Text>
               </View>
               <View style={styles.bottomStatItem}>
                 <Text style={[styles.bottomStatValue, { color: C.foreground }]}>
                   {shownVolume}<Text style={[styles.bottomStatUnit, { color: C.textDim }]}>{units.lift}</Text>
                 </Text>
-                <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>Vol</Text>
+                <Text style={[styles.bottomStatLabel, { color: C.textDim }]}>{tr('Vol')}</Text>
               </View>
             </View>
           )}
@@ -4250,6 +4256,7 @@ export default function ActiveWorkoutScreen() {
           exercises={swapCatalog.exercises}
           doneIds={swapCatalog.doneIds}
           kit={swapCatalog.kit}
+          ruledOut={swapCatalog.ruledOut}
           excludeIds={new Set(exercises.map((e) => e.exercise.id))}
           onPick={(row, tier) => swapCurrentExercise(row, tier)}
           onRestore={() => {
@@ -4333,43 +4340,32 @@ export default function ActiveWorkoutScreen() {
               },
             ]}
           >
-            <Pressable style={{ flexShrink: 1 }}>
+            {/* A plain View, never a Pressable: on Android a pressed Pressable takes
+                the touch from the ScrollView inside it, and the scroll stops dead. */}
+            <View style={{ flexShrink: 1 }}>
               <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={() => setShowFinishSheet(false)} />
               <View style={styles.modalHeader}>
-                <Text style={[styles.modalTitle, { color: C.foreground }]}>Finish Workout</Text>
+                <Text style={[styles.modalTitle, { color: C.foreground }]}>{tr('Finish Workout')}</Text>
                 <TouchableOpacity
                   onPress={() => setShowFinishSheet(false)}
                   style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="Close finish workout"
+                  accessibilityLabel={tr('Close finish workout')}
                 >
                   <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
-              <ScrollView
-                keyboardDismissMode="on-drag"
-                style={{ flexGrow: 0, flexShrink: 1 }}
-                contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg }}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                canCancelContentTouches={false}
-              >
-                {/* Session summary */}
-                <View style={styles.finishStatsRow}>
-                  {[
-                    { label: 'Sets', value: String(finishSetCount) },
-                    { label: 'Duration', value: <ClockText clock={elapsedClock} format={(s) => `${Math.floor(s / 60)}m`} /> },
-                    ...(finishRest != null ? [{ label: 'Rest between sets', value: `${Math.floor(finishRest / 60)}m` }] : []),
-                    { label: 'Volume', value: `${shownVolume}${units.lift}` },
-                  ].map((s) => (
-                    <View key={s.label} style={[styles.finishStatCard, finishRest != null && styles.finishStatHalf, { backgroundColor: C.muted }]}>
-                      <Text style={[styles.finishStatValue, { color: C.foreground }]}>{s.value}</Text>
-                      <Text style={[styles.finishStatLabel, { color: C.textMuted }]}>{s.label}</Text>
-                    </View>
-                  ))}
-                </View>
+              <FinishScroll>
+                <FinishStats
+                  items={[
+                    { label: tr('Sets'), value: String(finishSetCount) },
+                    { label: tr('Time'), value: <ClockText clock={elapsedClock} format={(s) => String(Math.floor(s / 60))} />, unit: tr('min') },
+                    ...(finishRest != null ? [{ label: tr('Rest||between sets'), value: String(Math.floor(finishRest / 60)), unit: tr('min') }] : []),
+                    { label: tr('Volume'), value: String(shownVolume), unit: units.lift },
+                  ]}
+                />
 
                 <EffortPicker
                   value={finishEffort.value}
@@ -4377,102 +4373,69 @@ export default function ActiveWorkoutScreen() {
                   onChange={(value) => setFinishEffort({ value, guessed: false })}
                 />
 
-                {/* Workout name — pre-filled suggestion, selectTextOnFocus so
-                    replacing it is a single tap + type */}
-                {/* SheetTextInput + autocorrect off, same reasoning as the
-                    custom-exercise field in ExercisePickerSheet; the per-second
-                    `elapsed` re-render gives this sheet the most to lose.
-                    Prefill runs before setShowFinishSheet mounts it. */}
-                <Text style={[styles.formLabel, { color: C.textDim }]}>WORKOUT NAME</Text>
-                <SheetTextInput
-                  key={`name-${finishOpenId}`}
-                  defaultValue={finishName}
-                  onChangeText={setFinishName}
-                  autoCorrect={false}
-                  spellCheck={false}
-                  autoCapitalize="words"
-                  placeholder="e.g. Push Day"
-                  placeholderTextColor={C.textMuted}
-                  selectTextOnFocus
-                  returnKeyType="done"
-                  style={[styles.formInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
-                />
-
-                {/* Notes — a workout-level reflection written at finish. Saved
-                    to workouts.notes and shown in history. */}
-                <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>NOTES (OPTIONAL)</Text>
-                <SheetTextInput
-                  key={`notes-${finishOpenId}`}
-                  defaultValue={finishNotes}
-                  onChangeText={setFinishNotes}
-                  placeholder="How did it go?"
-                  placeholderTextColor={C.textMuted}
-                  multiline
-                  maxLength={1000}
-                  style={[styles.formInput, styles.finishNotesInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
-                />
-
-                {/* Started — editable for backdating a forgotten workout */}
-                <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>STARTED</Text>
-                <StartTimeEditor value={finishStartedAt} onChange={setFinishStartedAt} />
-
-                {/* Save as routine — only for blank workouts; routine workouts are already routines */}
-                {workout.routineId === 'new' && (
-                <>
-                <TouchableOpacity
-                  onPress={toggleSaveAsRoutine}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.routineToggle,
-                    {
-                      backgroundColor: saveAsRoutine ? C.primarySubtle : C.muted,
-                      borderColor: saveAsRoutine ? C.primaryBorder : C.border,
-                    },
-                  ]}
-                >
-                  <View style={[styles.routineToggleIcon, { backgroundColor: saveAsRoutine ? C.primary : C.elevated }]}>
-                    <Icon name="repeat" size={14} color={saveAsRoutine ? C.primaryFg : C.textMuted} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.routineToggleTitle, { color: C.foreground }]}>Save as routine</Text>
-                    <Text style={[styles.routineToggleSub, { color: C.textMuted }]}>
-                      Repeat this workout anytime from Routines
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.routineCheckbox,
-                      {
-                        borderColor: saveAsRoutine ? C.primary : C.border,
-                        backgroundColor: saveAsRoutine ? C.primary : 'transparent',
-                      },
-                    ]}
-                  >
-                    {saveAsRoutine && <Icon name="check" size={12} color={C.primaryFg} />}
-                  </View>
-                </TouchableOpacity>
-
-                {saveAsRoutine && (
-                  <Animated.View entering={FadeIn.duration(200)}>
-                    <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>ROUTINE NAME</Text>
+                {/* Text boxes: SheetTextInput, and autocorrect off for the names, same
+                    reasoning as the custom-exercise field in ExercisePickerSheet.
+                    Prefill runs before setShowFinishSheet mounts them. */}
+                <FinishRows>
+                  <FinishRow label={tr('Name')}>
+                    {/* selectTextOnFocus: one tap, then type over the suggestion. */}
                     <SheetTextInput
-                      key={`routine-${finishOpenId}`}
-                      defaultValue={routineNameInput}
-                      onChangeText={setRoutineNameInput}
+                      key={`name-${finishOpenId}`}
+                      defaultValue={finishName}
+                      onChangeText={setFinishName}
                       autoCorrect={false}
                       spellCheck={false}
                       autoCapitalize="words"
-                      placeholder={finishName.trim() || 'Routine name'}
+                      placeholder={tr('e.g. Push Day')}
                       placeholderTextColor={C.textMuted}
                       selectTextOnFocus
                       returnKeyType="done"
-                      style={[styles.formInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
+                      accessibilityLabel={tr('Workout name')}
+                      style={[finishRow.input, { color: C.foreground }]}
                     />
-                  </Animated.View>
-                )}
-                </>
-                )}
-              </ScrollView>
+                  </FinishRow>
+                  {/* Saved to workouts.notes and shown in history. */}
+                  <FinishRow label={tr('Notes')}>
+                    <SheetTextInput
+                      key={`notes-${finishOpenId}`}
+                      defaultValue={finishNotes}
+                      onChangeText={setFinishNotes}
+                      placeholder={tr('How did it go?')}
+                      placeholderTextColor={C.textMuted}
+                      multiline
+                      maxLength={1000}
+                      accessibilityLabel={tr('Notes, optional')}
+                      style={[finishRow.input, finishRow.lines, { color: C.foreground }]}
+                    />
+                  </FinishRow>
+                  {/* Editable, for a workout that was started late. */}
+                  <StartTimeEditor value={finishStartedAt} onChange={setFinishStartedAt} />
+                  {/* Blank workouts only: a routine workout is a routine already. */}
+                  {workout.routineId === 'new' && (
+                    <FinishCheckRow label={tr('Save as routine')} checked={saveAsRoutine} onPress={toggleSaveAsRoutine} />
+                  )}
+                  {workout.routineId === 'new' && saveAsRoutine && (
+                    <Animated.View entering={FadeIn.duration(200)}>
+                      <FinishRow label={tr('Routine')}>
+                        <SheetTextInput
+                          key={`routine-${finishOpenId}`}
+                          defaultValue={routineNameInput}
+                          onChangeText={setRoutineNameInput}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          autoCapitalize="words"
+                          placeholder={finishName.trim() || tr('Routine name')}
+                          placeholderTextColor={C.textMuted}
+                          selectTextOnFocus
+                          returnKeyType="done"
+                          accessibilityLabel={tr('Routine name')}
+                          style={[finishRow.input, { color: C.foreground }]}
+                        />
+                      </FinishRow>
+                    </Animated.View>
+                  )}
+                </FinishRows>
+              </FinishScroll>
 
               <View style={[styles.formFooter, { borderTopColor: C.borderSubtle, paddingBottom: Math.max(insets.bottom, Spacing.xl) }]}>
                 <TouchableOpacity
@@ -4489,7 +4452,7 @@ export default function ActiveWorkoutScreen() {
                     <>
                       <Icon name="check" size={15} color={C.primaryFg} />
                       <Text style={[styles.formSaveBtnText, { color: C.primaryFg }]}>
-                        {saveAsRoutine ? 'Save Workout & Routine' : 'Save Workout'}
+                        {saveAsRoutine ? tr('Save Workout & Routine') : tr('Save Workout')}
                       </Text>
                     </>
                   )}
@@ -4502,10 +4465,10 @@ export default function ActiveWorkoutScreen() {
                   style={[styles.reviewCoachBtn, { backgroundColor: C.muted }]}
                   activeOpacity={0.75}
                 >
-                  <Text style={[styles.reviewCoachBtnText, { color: C.foreground }]}>Review with Coach</Text>
+                  <Text style={[styles.reviewCoachBtnText, { color: C.foreground }]}>{tr('Review with Coach')}</Text>
                 </TouchableOpacity>
               </View>
-            </Pressable>
+            </View>
           </SheetView>
         </View>
         )}
@@ -4516,11 +4479,11 @@ export default function ActiveWorkoutScreen() {
         visible={showCancelAlert}
         icon="alert-triangle"
         iconColor={C.foreground}
-        title="Cancel Workout?"
-        message="Your progress won't be saved if you cancel now."
+        title={tr('Cancel Workout?')}
+        message={tr("Your progress won't be saved if you cancel now.")}
         buttons={[
-          { text: 'Keep Going', onPress: () => setShowCancelAlert(false) },
-          { text: 'Cancel Workout', style: 'destructive', onPress: confirmCancel },
+          { text: tr('Keep Going'), onPress: () => setShowCancelAlert(false) },
+          { text: tr('Cancel Workout'), style: 'destructive', onPress: confirmCancel },
         ]}
         onClose={() => setShowCancelAlert(false)}
       />
@@ -4529,11 +4492,11 @@ export default function ActiveWorkoutScreen() {
         visible={showNoSetsAlert}
         icon="info"
         iconColor={C.foreground}
-        title="No Sets Logged"
-        message="This workout won’t be saved."
+        title={tr('No Sets Logged')}
+        message={tr('This workout won’t be saved.')}
         buttons={[
-          { text: 'Keep Going', onPress: () => setShowNoSetsAlert(false) },
-          { text: 'Finish Workout', style: 'primary', onPress: confirmFinishWithoutSaving },
+          { text: tr('Keep Going'), onPress: () => setShowNoSetsAlert(false) },
+          { text: tr('Finish Workout'), style: 'primary', onPress: confirmFinishWithoutSaving },
         ]}
         onClose={() => setShowNoSetsAlert(false)}
       />
@@ -4546,13 +4509,11 @@ export default function ActiveWorkoutScreen() {
         visible={showSwitchAlert}
         icon="alert-triangle"
         iconColor={C.foreground}
-        title="Finish this one first?"
-        message={`You're still in the middle of ${
-          workout.routineName ? `“${workout.routineName}”` : 'a workout'
-        }. Want to keep going, or drop it and start fresh?`}
+        title={tr('Finish this one first?')}
+        message={tr("You're still in the middle of {x}. Want to keep going, or drop it and start fresh?", { x: workout.routineName ? `“${workout.routineName}”` : tr('a workout') })}
         buttons={[
-          { text: 'Keep Going', style: 'primary', onPress: keepCurrentWorkout },
-          { text: 'Discard & Start New', style: 'destructive', onPress: discardAndSwitch },
+          { text: tr('Keep Going'), style: 'primary', onPress: keepCurrentWorkout },
+          { text: tr('Discard & Start New'), style: 'destructive', onPress: discardAndSwitch },
         ]}
         onClose={keepCurrentWorkout}
       />
@@ -4565,11 +4526,11 @@ export default function ActiveWorkoutScreen() {
         visible={!!routineSync}
         icon="refresh-cw"
         iconColor={C.primary}
-        title="Update Routine?"
+        title={tr('Update Routine?')}
         message={routineSync ? buildRoutineSyncMessage(routineSync) : ''}
         buttons={[
-          { text: 'Update Routine', style: 'primary', onPress: confirmRoutineSync },
-          { text: 'No Thanks', onPress: declineRoutineSync },
+          { text: tr('Update Routine'), style: 'primary', onPress: confirmRoutineSync },
+          { text: tr('No Thanks'), onPress: declineRoutineSync },
         ]}
         onClose={declineRoutineSync}
       />
@@ -4602,7 +4563,7 @@ export default function ActiveWorkoutScreen() {
         visible={!!showErrorAlert}
         icon="alert-circle"
         iconColor={Colors.danger}
-        title="Error"
+        title={tr('Error')}
         message={showErrorAlert}
         buttons={[{
           text: 'OK',
@@ -4624,7 +4585,7 @@ export default function ActiveWorkoutScreen() {
           there are exercises, else above the nav. */}
       <TouchableOpacity
         onPress={openCoach}
-        accessibilityLabel="Ask Drona AI about this workout"
+        accessibilityLabel={tr('Ask Drona AI about this workout')}
         activeOpacity={0.85}
         style={[
           styles.coachFab,
@@ -4635,7 +4596,7 @@ export default function ActiveWorkoutScreen() {
         ]}
       >
         <DronaMark size={15} color={C.primaryFg} state="static" />
-        <Text style={[styles.coachFabText, { color: C.primaryFg }]}>Coach</Text>
+        <Text style={[styles.coachFabText, { color: C.primaryFg }]}>{tr('Coach')}</Text>
       </TouchableOpacity>
 
       {/* In-workout AI coach — reuses the full Coach Drona sheet (access gate,
@@ -5021,22 +4982,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  // Finish sheet form fields
-  formLabel: {
-    fontSize: 10,
-    fontWeight: FontWeight.semibold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: 6,
-  },
-  formInput: {
-    height: 44,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
-  },
+  // Finish sheet
   formFooter: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
@@ -5056,55 +5002,6 @@ const styles = StyleSheet.create({
     color: Colors.primaryFg,
   },
 
-  // Finish sheet (blank workouts)
-  finishStatsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: Spacing.lg,
-  },
-  finishStatCard: {
-    flex: 1,
-    padding: 12,
-    borderRadius: Radius.xl,
-    alignItems: 'center',
-  },
-  // Four tiles: two rows of two, so a 360 px phone has room for each.
-  finishStatHalf: { flexBasis: '45%' },
-  finishStatValue: { fontSize: FontSize.lg, fontWeight: FontWeight.black },
-  finishStatLabel: { fontSize: 10, marginTop: 2 },
-  finishNotesInput: {
-    height: undefined,
-    minHeight: 64,
-    paddingVertical: 10,
-    textAlignVertical: 'top',
-  },
-  routineToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: Spacing.lg,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    marginTop: Spacing.xl,
-  },
-  routineToggleIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  routineToggleTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
-  routineToggleSub: { fontSize: FontSize.xs, marginTop: 2 },
-  routineCheckbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   // Mirrors ThemedAlert's default (muted) action button so the coach-review
   // action looks the same in both finish flows; marginTop matches the alert's
   // 12px button gap.

@@ -14,6 +14,7 @@
  * lib/widgetGuideHost.ts, the screens in components/widgets/WidgetGuide.tsx.
  */
 
+import { tr } from './i18n.ts';
 export const GUIDE_FOOD_DAYS = 2;
 /** Logs often come in a row (a tap for each usual food): wait until they stop. */
 export const GUIDE_QUIET_MS = 2500;
@@ -56,8 +57,8 @@ export function remindAt(now: Date): Date {
 }
 
 export const REMINDER = {
-  title: 'Your Home Screen widget',
-  body: 'You asked me to remind you. It takes a few seconds, and I show you each step.',
+  title: tr('Your Home Screen widget'),
+  body: tr('You asked me to remind you. It takes a few seconds, and I show you each step.'),
 } as const;
 
 /** Only over a calm screen: never over a workout, the paywall or the camera. */
@@ -95,48 +96,48 @@ export const firstWay = (phone: Phone, kind: WidgetKind): GuideWay =>
 const micAlone = (phone: Phone) => phone.os === 'android' || phone.version >= 18;
 
 /** The name on the tab; `NAME` is the one in the phone's own list of widgets. */
-export const TAB: Record<WidgetKind, string> = { fuel: 'Food', training: 'Workout', today: 'Your day' };
-const NAME = { training: 'Today’s workout', today: 'Your day' } as const;
+export const TAB: Record<WidgetKind, string> = { fuel: tr('Food'), training: tr('Workout'), today: tr('Your day') };
+const NAME = { training: tr('Today’s workout'), today: tr('Your day') } as const;
 
 /** With the mic the food widget logs by itself; without it, it shows the day and opens the app. */
 export function pitch(kind: WidgetKind, a: { mic: boolean; phone: Phone }): { title: string; body: string } {
   if (kind === 'training') {
-    return { title: 'See today’s workout', body: 'Your session and the muscles it trains, right on your Home Screen. One tap opens it.' };
+    return { title: tr('See today’s workout'), body: tr('Your session and the muscles it trains, right on your Home Screen. One tap opens it.') };
   }
   if (kind === 'today') {
-    return { title: 'Your whole day, one look', body: 'Today’s workout and what is left to eat, together on one big widget.' };
+    return { title: tr('Your whole day, one look'), body: tr('Today’s workout and what is left to eat, together on one big widget.') };
   }
   if (!a.mic) {
-    return { title: 'Keep your day in sight', body: 'Put me on your Home Screen. You see what is left to eat, and one tap opens your log.' };
+    return { title: tr('Keep your day in sight'), body: tr('Put me on your Home Screen. You see what is left to eat, and one tap opens your log.') };
   }
   return {
-    title: 'Next time, just say it',
-    body: `Put me on your Home Screen. Tap the mic, say what you ate, and I write it down.${micAlone(a.phone) ? ' No need to open the app.' : ''}`,
+    title: tr('Next time, just say it'),
+    body: (micAlone(a.phone) ? tr('Put me on your Home Screen. Tap the mic, say what you ate, and I write it down. No need to open the app.') : tr('Put me on your Home Screen. Tap the mic, say what you ate, and I write it down.')),
   };
 }
 
 export function howTo(way: GuideWay, phone: Phone, kind: WidgetKind): { title: string; steps: string[] } {
-  if (way === 'icon') return { title: 'Turn my icon into the widget', steps: ['Hold the Overload icon', 'Tap the wide shape'] };
+  if (way === 'icon') return { title: tr('Turn my icon into the widget'), steps: [tr('Hold the Overload icon'), tr('Tap the wide shape')] };
   if (phone.os === 'android') {
     return {
-      title: 'Add me next to your apps',
-      steps: ['Hold an empty Home Screen spot', 'Tap Widgets', kind === 'fuel' ? 'Find Overload, drag out the wide one' : `Find Overload, drag out ${NAME[kind]}`],
+      title: tr('Add me next to your apps'),
+      steps: [tr('Hold an empty Home Screen spot'), tr('Tap Widgets'), kind === 'fuel' ? tr('Find Overload, drag out the wide one') : tr('Find Overload, drag out {x}', { x: NAME[kind] })],
     };
   }
   return {
-    title: 'Add me next to your apps',
+    title: tr('Add me next to your apps'),
     steps: [
-      'Hold an empty Home Screen spot',
-      phone.version >= 18 ? 'Tap Edit, then Add Widget' : 'Tap the plus at the top',
-      kind === 'fuel' ? 'Search Overload and add the wide one' : `Search Overload, swipe to ${NAME[kind]}`,
+      tr('Hold an empty Home Screen spot'),
+      phone.version >= 18 ? tr('Tap Edit, then Add Widget') : tr('Tap the plus at the top'),
+      kind === 'fuel' ? tr('Search Overload and add the wide one') : tr('Search Overload, swipe to {x}', { x: NAME[kind] }),
     ],
   };
 }
 
 export function added(kind: WidgetKind, mic: boolean): { title: string; body: string } {
-  const body = kind === 'training' ? 'Each day I put your session there. One tap opens it.'
-    : kind === 'today' ? 'Your workout and your food sit there together, and change as you log.'
-    : mic ? 'Next meal, tap the mic and say it. If I get it wrong, tap the arrow and I take it off.'
-    : 'Your numbers there change each time you log.';
-  return { title: 'I’m on your Home Screen', body };
+  const body = kind === 'training' ? tr('Each day I put your session there. One tap opens it.')
+    : kind === 'today' ? tr('Your workout and your food sit there together, and change as you log.')
+    : mic ? tr('Next meal, tap the mic and say it. If I get it wrong, tap the arrow and I take it off.')
+    : tr('Your numbers there change each time you log.');
+  return { title: tr('I’m on your Home Screen'), body };
 }

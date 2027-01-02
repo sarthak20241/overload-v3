@@ -24,6 +24,7 @@ import Animated, {
 import { FontWeight, FontSize, LetterSpacing, colorWithAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import { locale, tr } from '@/lib/i18n';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -54,7 +55,7 @@ interface MacroRingProps {
   belowCaption?: string;
 }
 
-const fmtInt = (n: number) => Math.round(n).toLocaleString();
+const fmtInt = (n: number) => Math.round(n).toLocaleString(locale());
 
 /** SVG arc path, angles in degrees clockwise from 12 o'clock. */
 function arcPath(cx: number, cy: number, r: number, startDeg: number, endDeg: number): string {
@@ -151,10 +152,10 @@ export function MacroRing({
     : baseCenterFontSize;
   const centerMaxWidth = Math.max(size * 0.52, size - thickness * 2.6);
 
-  const a11yUnit = unit || 'calories';
+  const a11yUnit = unit || tr('calories');
   const a11yText = isOverBudget
-    ? `${fmtInt(value)} of ${fmtInt(target)} ${a11yUnit}, ${fmtInt(value - target)} over`
-    : `${fmtInt(value)} of ${fmtInt(target)} ${a11yUnit}, ${fmtInt(remaining)} ${display === 'remaining' ? 'left' : 'remaining'}`;
+    ? tr('{value} of {target} {a11yUnit}, {value2} over', { value: fmtInt(value), target: fmtInt(target), a11yUnit, value2: fmtInt(value - target) })
+    : (display === 'remaining' ? tr('{value} of {target} {a11yUnit}, {remaining} left', { value: fmtInt(value), target: fmtInt(target), a11yUnit, remaining: fmtInt(remaining) }) : tr('{value} of {target} {a11yUnit}, {remaining} remaining', { value: fmtInt(value), target: fmtInt(target), a11yUnit, remaining: fmtInt(remaining) }));
 
   return (
     <View
@@ -214,7 +215,7 @@ export function MacroRing({
                 entering={snap ? undefined : FadeIn.duration(160)}
                 style={[styles.caption, plain && { fontWeight: FontWeight.regular, letterSpacing: 0 }, { color: C.textMuted }]}
               >
-                {isOverBudget ? 'over' : 'left'}
+                {isOverBudget ? tr('over') : tr('left')}
               </Animated.Text>
             </>
           ) : (
@@ -230,7 +231,7 @@ export function MacroRing({
                 style={[styles.value, plain && { fontWeight: FontWeight.medium }, { color: heroColor, fontSize: baseCenterFontSize, maxWidth: centerMaxWidth }]}
               />
               {showSubline && (
-                <Text style={[styles.subline, plain && { fontWeight: FontWeight.regular }, { color: C.textMuted }]}>of {fmtInt(target)}{unit ? ` ${unit}` : ''}</Text>
+                <Text style={[styles.subline, plain && { fontWeight: FontWeight.regular }, { color: C.textMuted }]}>{tr('of {target}{x}', { target: fmtInt(target), x: unit ? ` ${unit}` : '' })}</Text>
               )}
             </>
           )}

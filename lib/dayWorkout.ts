@@ -15,6 +15,7 @@
  */
 import { addDaysISO, cleanDayWorkout, isISODay, PLAN_DAYS_AHEAD, type DayWorkout, type DayWorkoutExercise } from '../supabase/functions/_shared/plannedDays';
 import { distanceNum, loadableKg, weightText, type Units } from './unitPrefs';
+import { tr } from './i18n.ts';
 
 export type { DayWorkout, DayWorkoutExercise };
 
@@ -64,9 +65,9 @@ export function parseCoachDayWorkout(
     : null;
   const base = baseName ? matchRoutine(baseName, routines) : null;
   const problems: string[] = [];
-  if (baseName && !base) problems.push(`You have no saved routine called "${baseName}".`);
-  if (day < today) problems.push('That day has passed.');
-  else if (day > addDaysISO(today, PLAN_DAYS_AHEAD)) problems.push('That day is more than four weeks away.');
+  if (baseName && !base) problems.push(tr('You have no saved routine called "{baseName}".', { baseName }));
+  if (day < today) problems.push(tr('That day has passed.'));
+  else if (day > addDaysISO(today, PLAN_DAYS_AHEAD)) problems.push(tr('That day is more than four weeks away.'));
   return {
     summary: typeof input.summary === 'string' ? input.summary.trim().slice(0, 300) : '',
     day,
@@ -90,7 +91,7 @@ export function dayExerciseLine(e: DayWorkoutExercise, units: Pick<Units, 'lift'
   if (e.weight_kg) parts.push(weightText(loadableKg(e.weight_kg, units.lift), units.lift, ' '));
   const m = Math.floor(e.rest_seconds / 60);
   const sec = e.rest_seconds % 60;
-  parts.push(`rest ${m}:${String(sec).padStart(2, '0')}`);
+  parts.push(tr('rest {m}:{padStart}', { m, padStart: String(sec).padStart(2, '0') }));
   return parts.join(' · ');
 }
 

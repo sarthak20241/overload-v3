@@ -20,6 +20,7 @@ import { logParsedMeal, ymd, type LoggedParseRef, type ParsedMeal, type ParsedMe
 import { missingColumn } from '@/lib/missingColumn';
 import { PATTERN_WINDOW_DAYS, relogLabels, type HistoryEntry } from '@/lib/foodPatterns';
 import type { MealType } from '@/lib/foods';
+import { tr } from './i18n.ts';
 
 type Supa = NonNullable<ReturnType<typeof useSupabaseClient>>;
 const num = (v: unknown) => (v == null ? 0 : Number(v));
@@ -172,7 +173,7 @@ export function relogLines(
   date: Date,
   via: 'pattern' | 'copy_day',
 ): { ref?: LoggedParseRef; error?: string } {
-  if (lines.length === 0) return { error: 'Nothing to add' };
+  if (lines.length === 0) return { error: tr('Nothing to add') };
   const meal: ParsedMeal = {
     meal_type: mealType,
     items: lines.map((l) => lineAsItem(l, mealType)),

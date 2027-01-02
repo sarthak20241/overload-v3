@@ -9,6 +9,7 @@ import { recapCoachLine, formatDate } from '@/lib/share/shareCopy';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { abbreviateNumber } from '@/lib/format';
 import { weightIn } from '@/lib/unitPrefs';
+import { dec, tr } from '@/lib/i18n';
 
 const UNTRAINED = '#2c2c31';
 const OUTLINE = 'rgba(255,255,255,0.16)';
@@ -44,31 +45,31 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
     const vol = lift === 'lbs'
       ? `${abbreviateNumber(weightIn(totalVolumeKg, 'lbs'))} lbs`
       : totalVolumeKg >= 1000
-      ? `${(totalVolumeKg / 1000).toFixed(1)}t`
+      ? `${dec((totalVolumeKg / 1000).toFixed(1))}t`
       : `${Math.round(totalVolumeKg)}kg`;
 
     const stats: { label: string; value: string; dotColor?: string }[] = [
-      { label: 'Volume', value: vol },
+      { label: tr('Volume'), value: vol },
     ];
 
     if (prCount > 0) {
       stats.push({ label: 'PRs', value: String(prCount), dotColor: '#c8ff00' });
     } else {
-      stats.push({ label: 'Sets', value: String(setCount) });
+      stats.push({ label: tr('Sets'), value: String(setCount) });
     }
 
-    stats.push({ label: 'Time', value: `${Math.floor(durationSeconds / 60)}m` });
+    stats.push({ label: tr('Time'), value: `${Math.floor(durationSeconds / 60)}m` });
     return stats;
   }, [totalVolumeKg, setCount, durationSeconds, prCount, lift]);
 
   const d = typeof startedAt === 'string' ? new Date(startedAt) : startedAt;
-  const subline = `${exerciseCount} exercise${exerciseCount !== 1 ? 's' : ''} · ${formatDate(d)}`;
+  const subline = (exerciseCount !== 1 ? tr('{exerciseCount} exercises · {d}', { exerciseCount, d: formatDate(d) }) : tr('{exerciseCount} exercise · {d}', { exerciseCount, d: formatDate(d) }));
 
   return (
     <ShareCanvas
       ref={ref}
-      eyebrow="WORKOUT RECAP"
-      headline={name || 'Workout done.'}
+      eyebrow={tr('WORKOUT RECAP')}
+      headline={name || tr('Workout done.')}
       subline={subline}
       footer={formatDate(d)}
       statRow={statRow}
@@ -94,7 +95,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
                 defaultFill={UNTRAINED}
               />
               <Text allowFontScaling={false} style={styles.sideLabel}>
-                {side === 'front' ? 'Front' : 'Back'}
+                {side === 'front' ? tr('Front') : tr('Back||side')}
               </Text>
             </View>
           ))}

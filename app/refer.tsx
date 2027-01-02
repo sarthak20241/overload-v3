@@ -33,6 +33,7 @@ import {
   referralTally,
   type MyReferral,
 } from '@/lib/invite';
+import { tr } from '@/lib/i18n';
 
 export default function ReferScreen() {
   const { C } = useTheme();
@@ -80,7 +81,7 @@ export default function ReferScreen() {
         <TouchableOpacity
           onPress={leave}
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={tr('Close')}
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
           style={[s.closeBtn, { backgroundColor: C.card }]}
         >
@@ -90,16 +91,16 @@ export default function ReferScreen() {
 
       <View style={s.body}>
         <View style={s.main}>
-          <Text style={[s.eyebrow, { color: C.accentText }]}>INVITE FRIENDS</Text>
+          <Text style={[s.eyebrow, { color: C.accentText }]}>{tr('INVITE FRIENDS')}</Text>
           <Text style={[s.title, { color: C.foreground }]}>
-            {!loaded ? 'Invite friends.' : paying ? 'Give a friend a free month.' : 'Give a month, get a month.'}
+            {!loaded ? tr('Invite friends.') : paying ? tr('Give a friend a free month.') : tr('Give a month, get a month.')}
           </Text>
           <Text style={[s.sub, { color: C.textSecondary }]}>
             {!loaded
-              ? 'Send your link to a friend. They get a month of Pro free.'
+              ? tr('Send your link to a friend. They get a month of Pro free.')
               : paying
-              ? 'Send your link. Your friend gets a month of Pro free.'
-              : 'Send your link. When a friend joins with it, you both get a month of Pro free. No limit on friends.'}
+              ? tr('Send your link. Your friend gets a month of Pro free.')
+              : tr('Send your link. When a friend joins with it, you both get a month of Pro free. No limit on friends.')}
           </Text>
 
           {mine === null ? (
@@ -109,7 +110,7 @@ export default function ReferScreen() {
           ) : mine.ok ? (
             <>
               <View style={[s.codeBox, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-                <Text style={[s.codeLabel, { color: C.textMuted }]}>YOUR CODE</Text>
+                <Text style={[s.codeLabel, { color: C.textMuted }]}>{tr('YOUR CODE')}</Text>
                 <Text selectable style={[s.code, { color: C.foreground }]}>{mine.code}</Text>
               </View>
               <Text style={[s.tally, { color: C.textMuted }]}>{referralTally(mine.friends, mine.monthsEarned)}</Text>
@@ -121,7 +122,7 @@ export default function ReferScreen() {
               </Text>
               {mine.reason === 'network' && (
                 <TouchableOpacity onPress={load} accessibilityRole="button" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Text style={[s.link, { color: C.accentText }]}>Try again</Text>
+                  <Text style={[s.link, { color: C.accentText }]}>{tr('Try again')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -134,9 +135,9 @@ export default function ReferScreen() {
             disabled={!mine?.ok}
             style={[[s.cta, { backgroundColor: C.accent }], Shadow.playBtn, !mine?.ok && { opacity: 0.5 }]}
             accessibilityRole="button"
-            accessibilityLabel="Share my link"
+            accessibilityLabel={tr('Share my link')}
           >
-            <Text style={[s.ctaText, { color: C.primaryFg }]}>Share my link</Text>
+            <Text style={[s.ctaText, { color: C.primaryFg }]}>{tr('Share my link')}</Text>
           </PressableScale>
           <TouchableOpacity
             onPress={() => router.push('/invite' as any)}
@@ -144,7 +145,7 @@ export default function ReferScreen() {
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={s.codeLink}
           >
-            <Text style={[s.link, { color: C.textMuted }]}>Got a code from someone? Enter it</Text>
+            <Text style={[s.link, { color: C.textMuted }]}>{tr('Got a code from someone? Enter it')}</Text>
           </TouchableOpacity>
         </View>
       </View>

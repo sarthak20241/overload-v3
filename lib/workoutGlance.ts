@@ -14,6 +14,7 @@ import { nextSupersetStep } from '@/lib/supersets';
 import { distanceNum, liftInput, parseLift, typedNumber, type WeightUnit } from '@/lib/unitPrefs';
 import { knownWeights, type InputUnits } from '@/lib/workoutUnits';
 import type { ActiveSet, ActiveWorkoutExercise } from '@/lib/types';
+import { dec, lc, tr } from './i18n.ts';
 
 /** The parts of the workout the card reads and changes. */
 export interface GlanceSession {
@@ -103,7 +104,7 @@ const kgOf = (ex: ActiveWorkoutExercise, inputs: GlanceInputs) => parseLift(inpu
 function weightLabel(ex: ActiveWorkoutExercise, kg: number, unit: WeightUnit): string {
   if (!usesWeight(ex) || kg <= 0) return '';
   const sign = hasAxis(ex, 'added_weight') ? '+' : hasAxis(ex, 'assist_weight') ? '−' : '';
-  return `${sign}${liftInput(kg, unit)} ${unit}`;
+  return `${sign}${dec(liftInput(kg, unit))} ${unit}`;
 }
 
 /** "0:45", "5 km" or "3.11 mi", for work that is not counted in reps. */
@@ -153,7 +154,7 @@ export function buildCardState(input: CardInput): CardState {
   if (!open) {
     return {
       ...base, phase: input.pausedElapsed != null ? 'paused' : 'lift', setKey: 'none',
-      exercise: 'Your workout', setLabel: 'Add your first exercise', weight: '', reps: 0, measure: '',
+      exercise: tr('Your workout'), setLabel: tr('Add your first exercise'), weight: '', reps: 0, measure: '',
       canLog: false, setsDone: 0, setsPlanned: 0, afterRest: 'lift',
     };
   }
@@ -178,12 +179,12 @@ export function buildCardState(input: CardInput): CardState {
   const planned = ex.targetSets ?? 0;
   const warmup = due === 'lift' && !!input.warmup;
   const setLabel = due === 'next'
-    ? `Next exercise${planned > 0 ? ` · ${planned} ${planned === 1 ? 'set' : 'sets'}` : ''}`
-    : `${warmup ? 'Warm-up, set' : 'Set'} ${done + 1}${planned > 0 ? ` of ${Math.max(planned, done + 1)}` : ''}`;
+    ? `${tr('Next exercise')}${planned > 0 ? ` · ${planned === 1 ? tr('{n} set', { n: planned }) : tr('{n} sets', { n: planned })}` : ''}`
+    : `${warmup ? tr('Warm-up, set') : tr('Set')} ${done + 1}${planned > 0 ? tr(' of {n}', { n: Math.max(planned, done + 1) }) : ''}`;
   const text = {
     ...base,
     setKey: dueSetKey(s),
-    exercise: due === 'done' ? 'All sets done' : ex.exercise.name,
+    exercise: due === 'done' ? tr('All sets done') : ex.exercise.name,
     setLabel: due === 'done' ? '' : setLabel,
     weight: due === 'done' ? '' : weightLabel(ex, kg, input.units.lift),
     reps: due === 'done' ? 0 : count,
@@ -211,12 +212,12 @@ export interface RestOverNote { atMs: number; title: string; body: string }
 /** The notification at the end of a rest, for a phone in a pocket (lib/notifications setRestOver). Null: none is due. */
 export function restOverNote(card: CardState): RestOverNote | null {
   if (card.phase !== 'rest' || card.restEnd == null || card.afterRest === 'done') return null;
-  const load = card.reps > 0 ? [card.weight, card.weight ? String(card.reps) : `${card.reps} reps`].filter(Boolean).join(' × ') : card.measure;
-  const label = card.setLabel && card.setLabel[0].toLowerCase() + card.setLabel.slice(1);
+  const load = card.reps > 0 ? [card.weight, card.weight ? String(card.reps) : tr('{reps} reps', { reps: card.reps })].filter(Boolean).join(' × ') : card.measure;
+  const label = card.setLabel && lc(card.setLabel[0]) + card.setLabel.slice(1);
   return {
     atMs: card.restEnd * 1000,
-    title: 'Rest is over',
-    body: card.afterRest === 'next' ? `Next up: ${card.exercise}` : `${card.exercise}, ${label}${load ? `: ${load}` : ''}`,
+    title: tr('Rest is over'),
+    body: card.afterRest === 'next' ? tr('Next up: {exercise}', { exercise: card.exercise }) : `${card.exercise}, ${label}${load ? `: ${load}` : ''}`,
   };
 }
 

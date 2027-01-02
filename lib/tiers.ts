@@ -13,6 +13,7 @@
  * purchase that never went through a store. Both bugs existed in two screens
  * before this file, which is why the logic lives here now.
  */
+import { tr } from './i18n.ts';
 export type Tier =
   | 'free'
   | 'monthly'
@@ -56,11 +57,11 @@ export function isStorePurchase(tier: string | null | undefined): boolean {
 /** Human label for a tier. Falls back to "Active" for anything unrecognized. */
 export function tierLabel(tier: string | null | undefined): string {
   switch (tier) {
-    case 'monthly': return 'Monthly';
-    case 'annual': return 'Annual';
-    case 'founding_lifetime': return 'Founding Lifetime';
-    case 'appsumo_lifetime': return 'AppSumo Lifetime';
-    default: return 'Active';
+    case 'monthly': return tr('Monthly');
+    case 'annual': return tr('Annual');
+    case 'founding_lifetime': return tr('Founding Lifetime');
+    case 'appsumo_lifetime': return tr('AppSumo Lifetime');
+    default: return tr('Active');
   }
 }
 
@@ -74,9 +75,9 @@ export function tierLabel(tier: string | null | undefined): string {
  * changes, both need editing.
  */
 export const PLAN_BENEFITS = [
-  'Unlimited coach chat',
-  'Unlimited AI food logs',
-  'Personalized plans, rewritten every week',
+  tr('Unlimited coach chat'),
+  tr('Unlimited AI food logs'),
+  tr('Personalized plans, rewritten every week'),
 ];
 
 /**
@@ -84,7 +85,7 @@ export const PLAN_BENEFITS = [
  * (epoch / 86400), so it is rounded up to whole days here.
  */
 export function trialDaysLeftLabel(daysLeft: number | null | undefined): string {
-  if (typeof daysLeft !== 'number' || !Number.isFinite(daysLeft)) return '… days left';
+  if (typeof daysLeft !== 'number' || !Number.isFinite(daysLeft)) return tr('… days left');
   const n = Math.max(0, Math.ceil(daysLeft));
-  return `${n} day${n === 1 ? '' : 's'} left`;
+  return (n === 1 ? tr('{n} day left', { n }) : tr('{n} days left', { n }));
 }

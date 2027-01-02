@@ -24,6 +24,7 @@ import { Portal } from '@/components/ui/Portal';
 import { coachBlocksPlainText } from '@/lib/coachBlocks';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 export interface MessageSheetTarget {
   role: 'user' | 'assistant';
@@ -71,7 +72,7 @@ export function SelectTextSheet({
 
   if (!target) return <Portal>{null}</Portal>;
 
-  const who = target.role === 'user' ? 'Your message' : 'Drona AI';
+  const who = target.role === 'user' ? tr('Your message') : 'Drona AI';
 
   return (
     <Portal>
@@ -88,13 +89,13 @@ export function SelectTextSheet({
                   onPress={onClose}
                   hitSlop={8}
                   accessibilityRole="button"
-                  accessibilityLabel="Done"
+                  accessibilityLabel={tr('Done')}
                   style={({ pressed }) => [s.doneBtn, { backgroundColor: pressed ? C.muted : C.card, borderColor: C.border }]}
                 >
-                  <Text style={[s.doneText, { color: C.foreground }]}>Done</Text>
+                  <Text style={[s.doneText, { color: C.foreground }]}>{tr('Done')}</Text>
                 </Pressable>
               </View>
-              <Text style={[s.hint, { color: C.textSecondary }]}>Press and hold a word to start selecting.</Text>
+              <Text style={[s.hint, { color: C.textSecondary }]}>{tr('Press and hold a word to start selecting.')}</Text>
               <ScrollView
                 style={[s.selectScroll, { backgroundColor: C.card, borderColor: C.border }]}
                 contentContainerStyle={s.selectContent}

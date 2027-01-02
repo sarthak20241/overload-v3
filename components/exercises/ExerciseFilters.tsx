@@ -7,6 +7,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-nati
 import { FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { EquipmentFilter } from '@/lib/exerciseSearch';
+import { tr, trMuscle } from '@/lib/i18n';
 
 interface Props {
   muscles: readonly string[];
@@ -20,8 +21,8 @@ interface Props {
 export function ExerciseFilters({ muscles, muscle, onMuscle, equipment, tool, onTool }: Props) {
   return (
     <View style={s.wrap}>
-      <PillRow all="All" options={muscles} value={muscle} onChange={onMuscle} />
-      {equipment.length > 0 && <PillRow all="Any equipment" options={equipment} value={tool} onChange={onTool} />}
+      <PillRow all={tr('All')} options={muscles} value={muscle} onChange={onMuscle} />
+      {equipment.length > 0 && <PillRow all={tr('Any equipment')} options={equipment} value={tool} onChange={onTool} />}
     </View>
   );
 }
@@ -51,7 +52,7 @@ function PillRow<T extends string>({ all, options, value, onChange }: {
       contentContainerStyle={s.rowContent}
     >
       {pill(all, value === null, () => onChange(null))}
-      {options.map((o) => pill(o, value === o, () => onChange(value === o ? null : o)))}
+      {options.map((o) => pill(trMuscle(o), value === o, () => onChange(value === o ? null : o)))}
     </ScrollView>
   );
 }

@@ -10,6 +10,7 @@
  */
 
 /** The range around a day's goal that counts as on target: goal ±10%. */
+import { locale, tr } from './i18n.ts';
 export const RANGE_PCT = 0.1;
 
 export type BarStatus = 'none' | 'under' | 'in' | 'over';
@@ -104,8 +105,8 @@ export function versusGoal(bars: CalorieBar[]): { avgGoal: number; diff: number 
 /** "158 under goal", "On goal" (within 2%), "12 over goal". */
 export function versusText(diff: number, goal: number, unit = ''): string {
   if (!(goal > 0)) return '';
-  if (Math.abs(diff) <= goal * 0.02) return 'On goal';
-  return `${Math.abs(Math.round(diff)).toLocaleString('en-US')}${unit} ${diff < 0 ? 'under' : 'over'} goal`;
+  if (Math.abs(diff) <= goal * 0.02) return tr('On goal');
+  return (diff < 0 ? tr('{abs}{unit} under goal', { abs: Math.abs(Math.round(diff)).toLocaleString(locale('en-US')), unit }) : tr('{abs}{unit} over goal', { abs: Math.abs(Math.round(diff)).toLocaleString(locale('en-US')), unit }));
 }
 
 /** The periods the card can show, in days. */

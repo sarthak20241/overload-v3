@@ -13,6 +13,7 @@ import { todayLocalISO } from '@/lib/programData';
 import { bandForScore, directive, type ReadinessBand } from '@/lib/readiness';
 import { liveFrom, type LiveReadings } from '@/lib/phaseMetricHeadline';
 import { fetchShared, peek, prune } from '@/lib/screenCache';
+import { tr } from './i18n.ts';
 
 function localISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -38,7 +39,7 @@ export function weekdayIndex(iso: string): number {
 }
 
 export const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
-export const DAY_NAMES_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+export const DAY_NAMES_LONG = [tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday'), tr('Sunday')] as const;
 
 export interface WeekSessions {
   /** Finished workouts this local week, by weekday (0 = Monday): the first routine name done that day, or '' for a freestyle session. */
@@ -180,20 +181,20 @@ export function readinessVerdict(score: number): { text: string; band: Readiness
 
 /** Resting heart rate against the usual: lower is better. */
 export function rhrVerdict(v: Vital): { text: string; tone: 'ok' | 'warn' | 'dim' } {
-  if (v.usual == null) return { text: 'No usual yet', tone: 'dim' };
+  if (v.usual == null) return { text: tr('No usual yet'), tone: 'dim' };
   const r = v.value / v.usual;
-  if (r <= 0.95) return { text: 'Low', tone: 'ok' };
-  if (r >= 1.05) return { text: 'High', tone: 'warn' };
-  return { text: 'Normal', tone: 'dim' };
+  if (r <= 0.95) return { text: tr('Low'), tone: 'ok' };
+  if (r >= 1.05) return { text: tr('High'), tone: 'warn' };
+  return { text: tr('Normal'), tone: 'dim' };
 }
 
 /** HRV against the usual: higher is better. */
 export function hrvVerdict(v: Vital): { text: string; tone: 'ok' | 'warn' | 'dim' } {
-  if (v.usual == null) return { text: 'No usual yet', tone: 'dim' };
+  if (v.usual == null) return { text: tr('No usual yet'), tone: 'dim' };
   const r = v.value / v.usual;
-  if (r >= 1.05) return { text: 'Up', tone: 'ok' };
-  if (r <= 0.95) return { text: 'Down', tone: 'warn' };
-  return { text: 'Flat', tone: 'dim' };
+  if (r >= 1.05) return { text: tr('Up'), tone: 'ok' };
+  if (r <= 0.95) return { text: tr('Down'), tone: 'warn' };
+  return { text: tr('Flat'), tone: 'dim' };
 }
 
 // ---- Shared, cached reads (lib/screenCache.ts) ------------------------------

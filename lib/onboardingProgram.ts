@@ -29,6 +29,7 @@ import { GOAL_LABELS, goalLabels, goalNoteBriefLine, joinGoals, primaryGoal, pro
 import { FRESH_TOKEN_BUDGET_MS, sendWithFreshTokenRetry, tokenWithin } from '@/lib/authRetry';
 import { onboardingProgramRequestBody } from '@/lib/onboardingRequest';
 import { prefsWithPlace } from '@/lib/trainingPlace';
+import { languageField, locale } from './i18n.ts';
 
 const REQUEST_TIMEOUT_MS = 75_000;
 
@@ -158,7 +159,7 @@ export function buildStarterProgram(a: OnboardingAnswers, extras: ProgramExtras)
   // and programNarrative drops the date clause rather than printing "null".
   const targetDate = dir && extras.weeklyRateKg ? projectGoalDateIso(a, extras.weeklyRateKg) : null;
   const dateLabel = targetDate
-    ? new Date(targetDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    ? new Date(targetDate).toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' })
     : null;
   const { title, objective } = programNarrative({
     direction: dir, weeks, diffLabel, goalWeightKg: a.goalWeightKg, dateLabel, goal, frequency: freq,
@@ -318,7 +319,7 @@ export async function requestDronaOnboardingProgram(args: {
             apikey: anonKey,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(onboardingProgramRequestBody(args.message)),
+          body: JSON.stringify({ ...onboardingProgramRequestBody(args.message), ...languageField() }),
           signal: controller.signal,
         }),
       args.token,

@@ -29,6 +29,8 @@ export interface FinishedSearch {
   bundledCount: number;
   /** The person's own foods that matched on the device. */
   yoursCount: number;
+  /** Of resultCount, the near misses: no food had every word typed. */
+  closeCount?: number;
   tab: string;
 }
 
@@ -38,7 +40,9 @@ export type SearchLogProps = {
   result_count: number;
   bundled_count: number;
   yours_count: number;
-  /** Nothing at all to pick: no catalog row and none of their own foods. */
+  close_count: number;
+  /** Nothing at all to pick: no catalog row and none of their own foods. A
+   *  search with only near misses is a gap too: result_count = close_count. */
   no_results: boolean;
   tab: string;
 };
@@ -56,6 +60,7 @@ export function searchLogProps(s: FinishedSearch): SearchLogProps {
     result_count: s.resultCount,
     bundled_count: s.bundledCount,
     yours_count: s.yoursCount,
+    close_count: s.closeCount ?? 0,
     no_results: s.resultCount === 0 && s.yoursCount === 0,
     tab: s.tab,
   };

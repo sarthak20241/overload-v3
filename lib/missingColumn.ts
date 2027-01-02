@@ -31,6 +31,17 @@ export function missingTable(err: unknown, table: string): boolean {
   return (e.message ?? '').includes(table);
 }
 
+/**
+ * Is this error a database that does not have the function `fn` yet? 42883 is
+ * Postgres "undefined function"; PGRST202 is PostgREST "function not in the
+ * schema cache". Only when the message names the function.
+ */
+export function missingFunction(err: unknown, fn: string): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  if (!e || (e.code !== '42883' && e.code !== 'PGRST202')) return false;
+  return (e.message ?? '').includes(fn);
+}
+
 /** The same rows with `cols` removed, for the retry on an older database. */
 export function withoutColumns<T extends Record<string, unknown>>(rows: T[], cols: readonly string[]): T[] {
   return rows.map((r) => {

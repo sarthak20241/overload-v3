@@ -1,5 +1,6 @@
 import type { ActiveSet, Exercise } from './types';
 import { CARDIO_METRIC_TYPES, CARDIO_MUSCLE_GROUP } from '../supabase/functions/_shared/activityGoals.ts';
+import { tr } from './i18n.ts';
 
 /**
  * One effort score for the whole workout, 1 (very easy) to 10 (all out), filled
@@ -94,13 +95,41 @@ export function guessEffort(exercises: EffortExercise[]): number | null {
 
 /** What a score means, in words. */
 export function effortWord(score: number): string {
-  if (score <= 3) return 'Easy';
-  if (score <= 6) return 'Moderate';
-  if (score <= 8) return 'Hard';
-  return 'All out';
+  if (score <= 3) return tr('Easy');
+  if (score <= 6) return tr('Moderate');
+  if (score <= 8) return tr('Hard');
+  return tr('All out');
 }
 
 /** A whole number from 1 to 10, or null: what workouts.effort accepts. */
 export function effortToSave(score: number | null | undefined): number | null {
   return score != null && Number.isInteger(score) && score >= 1 && score <= 10 ? score : null;
+}
+
+/** How far a finger moves, in points, before a touch on the effort card counts as a swipe. */
+const SWIPE_SLOP = 5;
+
+/**
+ * Which way a swipe goes: 'x' changes the effort, 'y' scrolls the sheet, null
+ * is too early to say. The longer side wins, so a slanted swipe still counts.
+ */
+export function swipeAxis(dx: number, dy: number): 'x' | 'y' | null {
+  'worklet';
+  const ax = Math.abs(dx);
+  const ay = Math.abs(dy);
+  if (Math.max(ax, ay) < SWIPE_SLOP) return null;
+  return ax > ay ? 'x' : 'y';
+}
+
+/** A finger at x over ten bars of this width in all: how much is filled, 1 to 10, not rounded. */
+export function effortFill(x: number, width: number): number {
+  'worklet';
+  if (!(width > 0)) return 1;
+  return Math.min(10, Math.max(1, (x / width) * 10));
+}
+
+/** The score of a fill: the bar the finger is on. */
+export function effortOfFill(fill: number): number {
+  'worklet';
+  return Math.min(10, Math.max(1, Math.ceil(fill)));
 }

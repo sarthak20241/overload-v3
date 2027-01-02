@@ -9,6 +9,7 @@ import { keyboardCover } from '@/hooks/keyboardCover';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
 import { useTheme } from '@/hooks/useTheme';
 import { Radius, Spacing } from '@/constants/theme';
+import { tr } from '@/lib/i18n';
 
 export function ProgressSheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
   const { C } = useTheme();
@@ -30,7 +31,7 @@ export function ProgressSheet({ visible, onClose, children }: { visible: boolean
     <Portal>
       {mounted && (
         <View collapsable={false} style={s.root} pointerEvents={visible ? 'auto' : 'none'}>
-          {visible && <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} accessibilityLabel="Close" />}
+          {visible && <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onClose} accessibilityLabel={tr('Close')} />}
           <SheetView slide={slide} style={[s.sheet, { backgroundColor: C.elevated, marginBottom: kb, maxHeight: (height - kb) * 0.92, paddingBottom: kb ? Spacing.md : insets.bottom + Spacing.md }]}>
             <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <ScrollView style={s.scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

@@ -32,18 +32,21 @@ import {
 } from '@/lib/dietData';
 import { defaultServing, resolveBaseAmount, nutrientsForAmount, formatServing, type FoodServing, type ResolvedNutrients, type MealType } from '@/lib/foods';
 import { servingChoices, servingLabelIn } from '@/lib/unitPrefs';
+import { isWeight, portionFor, readFoodQuery } from '@/lib/foodQuery';
+import { portionText } from '@/lib/yourFoods';
 import { VOLUME_UNITS } from '@/lib/units';
 import { usePickedPortion } from '@/hooks/usePickedPortion';
 import { FoodCompositionCard, NutritionFactsPanel } from '@/components/diet/FoodFacts';
 import { haptics } from '@/lib/haptics';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { tr } from '@/lib/i18n';
 
 const round = (n: number) => Math.round(n);
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 const MEAL_LABEL: Record<MealType, string> = {
-  breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snacks',
+  breakfast: tr('Breakfast'), lunch: tr('Lunch'), dinner: tr('Dinner'), snack: tr('Snacks'),
 };
 
 /** A saved-meal item (as stored) → the builder's working ParsedMealItem. */
@@ -266,7 +269,7 @@ export default function MealBuilderScreen() {
     setSaving(true);
     haptics.selection();
     const snapshot: SavedMeal = {
-      id: saved?.id ?? '', name: name.trim() || 'Meal', kind: 'meal', servings: 1, serving_label: null,
+      id: saved?.id ?? '', name: name.trim() || tr('Meal'), kind: 'meal', servings: 1, serving_label: null,
       kcal: total.kcal, protein_g: total.p, carb_g: total.c, fat_g: total.f,
       items: items.map(parsedToSavedItem), created_at: saved?.created_at ?? '',
     };
@@ -291,7 +294,7 @@ export default function MealBuilderScreen() {
           <Pressable onPress={closePicker} hitSlop={12} style={s.hBtn}>
             <Icon name="chevron-left" size={24} color={C.foreground} />
           </Pressable>
-          <Text style={s.hTitle} numberOfLines={1}>{editIndex >= 0 ? 'Edit portion' : 'Add food'}</Text>
+          <Text style={s.hTitle} numberOfLines={1}>{editIndex >= 0 ? tr('Edit portion') : tr('Add food')}</Text>
           <View style={s.hBtn} />
         </View>
         <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
@@ -312,7 +315,7 @@ export default function MealBuilderScreen() {
           {pickNutr && <FoodCompositionCard n={pickNutr} C={C} />}
 
           <View style={s.labelRow}>
-            <Text style={s.sectionLabel}>Serving size</Text>
+            <Text style={s.sectionLabel}>{tr('Serving size')}</Text>
             <UnitSwitch kind="food" surface="meal_builder" style={s.labelSwitch} />
           </View>
           {pickLoading ? (
@@ -330,17 +333,17 @@ export default function MealBuilderScreen() {
             </ScrollView>
           )}
 
-          <Text style={[s.sectionLabel, { marginTop: Spacing.lg }]}>Number of servings</Text>
+          <Text style={[s.sectionLabel, { marginTop: Spacing.lg }]}>{tr('Number of servings')}</Text>
           <View style={s.qtyRow}>
             <Pressable onPress={() => stepPick(-0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="minus" size={18} color={C.textSecondary} /></Pressable>
-            <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus onFocus={scrollFocusedIntoView} style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
+            <TextInput value={pickQty} onChangeText={(t) => setPickQty(t.replace(/,/g, '.').replace(/[^0-9.]/g, ''))} keyboardType="decimal-pad" selectTextOnFocus onFocus={scrollFocusedIntoView} style={[s.qtyInput, { borderColor: C.border, color: C.foreground }]} />
             <Pressable onPress={() => stepPick(0.5)} style={[s.qtyStep, { borderColor: C.border }]} hitSlop={6}><Icon name="plus" size={18} color={C.textSecondary} /></Pressable>
             <Text style={s.qtyHint}>× {servingLabelIn(pickLabel, foodUnit)}{pickGrams > 0 ? `  ·  ${formatServing(foodUnit === 'oz' ? pickGrams : round(pickGrams), picking.base_unit, foodUnit)}` : ''}</Text>
           </View>
 
           {pickNutr && (
             <>
-              <Text style={[s.sectionLabel, { marginTop: Spacing.xl }]}>Nutrition facts</Text>
+              <Text style={[s.sectionLabel, { marginTop: Spacing.xl }]}>{tr('Nutrition facts')}</Text>
               <NutritionFactsPanel n={pickNutr} C={C} />
             </>
           )}
@@ -349,7 +352,7 @@ export default function MealBuilderScreen() {
 
         <View style={[s.footer, { paddingBottom: insets.bottom + 12, borderTopColor: C.borderSubtle }]}>
           <Pressable onPress={confirmPick} disabled={pickQtyNum <= 0} style={[s.footerBtn, { opacity: pickQtyNum <= 0 ? 0.5 : 1 }]}>
-            <Text style={s.footerBtnTxt}>{editIndex >= 0 ? 'Update' : 'Add food'}</Text>
+            <Text style={s.footerBtnTxt}>{editIndex >= 0 ? tr('Update') : tr('Add food')}</Text>
           </Pressable>
         </View>
         </PageSheet>
@@ -368,7 +371,7 @@ export default function MealBuilderScreen() {
           <Pressable onPress={() => { setAdding(false); setQuery(''); }} hitSlop={12} style={s.hBtn}>
             <Icon name="chevron-left" size={24} color={C.foreground} />
           </Pressable>
-          <Text style={s.hTitle}>Add food</Text>
+          <Text style={s.hTitle}>{tr('Add food')}</Text>
           <View style={s.hBtn} />
         </View>
         <PageSheet style={{ flex: 1, paddingTop: Spacing.sm, marginTop: 6 }}>
@@ -376,7 +379,7 @@ export default function MealBuilderScreen() {
           <Icon name="search" size={16} color={C.textMuted} />
           <TextInput
             value={query} onChangeText={setQuery}
-            placeholder="Search foods" placeholderTextColor={C.textDim}
+            placeholder={tr('Search foods')} placeholderTextColor={C.textDim}
             style={s.searchInput} autoCorrect={false} autoCapitalize="none" autoFocus returnKeyType="search"
           />
           {query.length > 0 && (
@@ -392,13 +395,20 @@ export default function MealBuilderScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}
           ItemSeparatorComponent={() => <View style={[s.sep, { backgroundColor: C.borderSubtle }]} />}
           renderItem={({ item }) => {
-            const ds = defaultServing(item);
-            const f = ds.grams / 100;
+            // The amount typed ("2 roti"), else the food's usual portion. With no
+            // portions yet the picker loads them, so it gets no preset.
+            const food = item.servings.length ? item : { ...item, servings: [defaultServing(item)] };
+            const p = portionFor(food, readFoodQuery(query));
+            const f = (resolveBaseAmount(food, p.label, p.quantity) ?? 100) / 100;
+            const preset = p.typed || item.servings.length > 0;
             return (
-              <Pressable style={s.row} onPress={() => openPicker(item)} android_ripple={{ color: C.surfaceHover }}>
+              <Pressable style={s.row} onPress={() => (preset ? openPicker(item, -1, p.label, p.quantity) : openPicker(item))} android_ripple={{ color: C.surfaceHover }}>
                 <View style={{ flex: 1, paddingRight: Spacing.md }}>
                   <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
-                  <Text style={s.rowMeta}>{round(item.kcal * f)} cal · {servingLabelIn(ds.label, foodUnit)}</Text>
+                  <Text style={s.rowMeta}>{tr('{kcal} cal · {label}', {
+                    kcal: round(item.kcal * f),
+                    label: isWeight(p.label) ? formatServing(p.quantity, p.label, foodUnit) : portionText({ quantity: p.quantity, servingLabel: p.label }),
+                  })}</Text>
                 </View>
                 <View style={[s.addBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
                   <Icon name="plus" size={18} color={C.accentText} />
@@ -410,8 +420,8 @@ export default function MealBuilderScreen() {
             searching
               ? <OrbLoader state="searching" style={{ marginTop: 40 }} color={C.textMuted} />
               : query.trim()
-                ? <Text style={s.hint}>No matches for “{query.trim()}”.</Text>
-                : <Text style={s.hint}>Search the catalog to add a food.</Text>
+                ? <Text style={s.hint}>{tr('No matches for “{query}”.', { query: query.trim() })}</Text>
+                : <Text style={s.hint}>{tr('Search the catalog to add a food.')}</Text>
           }
         />
         </BackSwipeScroll>
@@ -432,7 +442,7 @@ export default function MealBuilderScreen() {
         <Pressable onPress={() => router.navigate('/food-search')} hitSlop={12} style={s.hBtn}>
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
-        <Text style={s.hTitle}>{isEdit ? 'Edit meal' : 'New meal'}</Text>
+        <Text style={s.hTitle}>{isEdit ? tr('Edit meal') : tr('New meal')}</Text>
         <Pressable onPress={persist} disabled={!canPersist} hitSlop={12} style={s.hBtn}>
           <Icon name="check" size={22} color={canPersist ? C.accentText : C.textDim} />
         </Pressable>
@@ -445,7 +455,7 @@ export default function MealBuilderScreen() {
         <TextInput
           style={[s.nameInput, { color: C.foreground, backgroundColor: C.card, borderColor: C.borderSubtle }]}
           value={name} onChangeText={setName}
-          placeholder="Meal name"
+          placeholder={tr('Meal name')}
           placeholderTextColor={C.textDim} maxLength={60} returnKeyType="done"
         />
 
@@ -453,16 +463,16 @@ export default function MealBuilderScreen() {
         {items.length > 0 && <FoodCompositionCard n={mealNutrients} C={C} />}
 
         {/* Items */}
-        <Text style={s.sectionLabel}>Foods</Text>
+        <Text style={s.sectionLabel}>{tr('Foods')}</Text>
         {items.length === 0 ? (
-          <Text style={s.emptyItems}>No foods yet. Add a few to build your meal.</Text>
+          <Text style={s.emptyItems}>{tr('No foods yet. Add a few to build your meal.')}</Text>
         ) : (
           items.map((it, i) => (
             <View key={i} style={[s.item, { borderColor: C.borderSubtle }]}>
               <Pressable style={{ flex: 1 }} onPress={() => editItem(it, i)}>
                 <Text style={s.itemName} numberOfLines={1}>{it.food_name}<Text style={s.itemServ}>{'  '}{formatServing(it.quantity, it.serving_label, foodUnit)}</Text></Text>
                 <View style={s.itemMacros}>
-                  <Text style={[s.macro, { color: C.foreground }]}>{round(it.kcal)} cal</Text>
+                  <Text style={[s.macro, { color: C.foreground }]}>{tr('{kcal} cal', { kcal: round(it.kcal) })}</Text>
                   <Text style={[s.macro, { color: C.macro.protein }]}>{round(it.protein_g)} P</Text>
                   <Text style={[s.macro, { color: C.macro.carbs }]}>{round(it.carb_g)} C</Text>
                   <Text style={[s.macro, { color: C.macro.fat }]}>{round(it.fat_g)} F</Text>
@@ -475,18 +485,18 @@ export default function MealBuilderScreen() {
 
         <Pressable style={s.addFood} onPress={() => setAdding(true)}>
           <Icon name="plus" size={16} color={C.accentText} />
-          <Text style={s.addFoodTxt}>Add food</Text>
+          <Text style={s.addFoodTxt}>{tr('Add food')}</Text>
         </Pressable>
 
         {isEdit ? (
           // Edit mode: the header check saves your changes; this logs the meal
           // (current edits included) into the section you came from.
           <Pressable onPress={doLog} disabled={saving || items.length === 0} style={[s.saveBtn, { opacity: saving || items.length === 0 ? 0.4 : 1 }]}>
-            <Text style={s.saveTxt}>{saving ? 'Working...' : `Log to ${MEAL_LABEL[targetMeal]}`}</Text>
+            <Text style={s.saveTxt}>{saving ? tr('Working...') : tr('Log to {x}', { x: MEAL_LABEL[targetMeal] })}</Text>
           </Pressable>
         ) : (
           <Pressable onPress={persist} disabled={!canPersist} style={[s.saveBtn, { opacity: canPersist ? 1 : 0.4 }]}>
-            <Text style={s.saveTxt}>{saving ? 'Saving...' : 'Save meal'}</Text>
+            <Text style={s.saveTxt}>{saving ? tr('Saving...') : tr('Save meal')}</Text>
           </Pressable>
         )}
       </ScrollView>

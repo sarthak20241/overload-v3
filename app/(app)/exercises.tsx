@@ -56,6 +56,7 @@ import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/Exercise
 import { exerciseClipId, useClipManifestVersion } from '@/lib/exerciseClips';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { tr, trMuscle } from '@/lib/i18n';
 
 /** Most library tiles that play their loop at the same time. */
 const MAX_LIVE_CLIPS = 8;
@@ -245,17 +246,17 @@ export default function ExerciseLibraryScreen() {
     const out: ListItem[] = [];
     // A search is one list, best match first. The two sections are for browsing.
     if (query && filtered.length > 0) {
-      out.push({ kind: 'label', key: 'label:found', text: `${found.closest ? 'CLOSEST MATCHES' : 'RESULTS'} (${filtered.length})`, gap: false });
+      out.push({ kind: 'label', key: 'label:found', text: `${found.closest ? tr('CLOSEST MATCHES') : 'RESULTS'} (${filtered.length})`, gap: false });
       for (const ex of filtered) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: ex.created_by !== null });
       return out;
     }
     if (filteredCustoms.length > 0) {
-      out.push({ kind: 'label', key: 'label:own', text: `YOUR EXERCISES (${filteredCustoms.length})`, gap: false });
+      out.push({ kind: 'label', key: 'label:own', text: tr('YOUR EXERCISES ({n})', { n: filteredCustoms.length }), gap: false });
       for (const ex of filteredCustoms) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: true });
     }
     if (customs.length === 0 && !query && !muscleFilter && !toolFilter) out.push({ kind: 'emptyCustoms', key: 'empty-own' });
     if (filteredLibrary.length > 0) {
-      out.push({ kind: 'label', key: 'label:lib', text: `LIBRARY (${filteredLibrary.length})`, gap: filteredCustoms.length > 0 });
+      out.push({ kind: 'label', key: 'label:lib', text: tr('LIBRARY ({n})', { n: filteredLibrary.length }), gap: filteredCustoms.length > 0 });
       for (const ex of filteredLibrary) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: false });
     }
     if (filteredCustoms.length === 0 && filteredLibrary.length === 0) out.push({ kind: 'none', key: 'none' });
@@ -306,8 +307,8 @@ export default function ExerciseLibraryScreen() {
       // Library rows clash too — tell the user which kind they hit.
       toast.error(
         clash.created_by === null
-          ? `“${clash.name}” is already in the exercise library`
-          : 'You already have an exercise with that name'
+          ? tr('“{name}” is already in the exercise library', { name: clash.name })
+          : tr('You already have an exercise with that name')
       );
       return;
     }
@@ -330,14 +331,14 @@ export default function ExerciseLibraryScreen() {
       if (re.error || ws.error || re.count == null || ws.count == null) {
         // Can't verify usage (offline / RLS / 5xx) — don't risk relabeling
         // history on a blind save.
-        toast.error("Couldn't check this exercise's history, try again");
+        toast.error(tr("Couldn't check this exercise's history, try again"));
         return;
       }
       if (re.count > 0 || ws.count > 0) {
         toast.error(
           ws.count > 0
-            ? "You've logged sets with this measurement. Create a new exercise to track it differently."
-            : 'A routine already uses this measurement. Create a new exercise to track it differently.'
+            ? tr("You've logged sets with this measurement. Create a new exercise to track it differently.")
+            : tr('A routine already uses this measurement. Create a new exercise to track it differently.')
         );
         return;
       }
@@ -353,7 +354,7 @@ export default function ExerciseLibraryScreen() {
       });
       setSaving(false);
       if (!ok) {
-        toast.error("Couldn't save those changes, try again");
+        toast.error(tr("Couldn't save those changes, try again"));
         return;
       }
     } else if (editTarget.id.startsWith('local-ex-')) {
@@ -378,8 +379,8 @@ export default function ExerciseLibraryScreen() {
         // first and the unique index (migration 0037) rejected the rename.
         // Retrying won't help, so say what's actually wrong.
         toast.error(error.code === '23505'
-          ? 'You already have an exercise with that name'
-          : "Couldn't save those changes, try again");
+          ? tr('You already have an exercise with that name')
+          : tr("Couldn't save those changes, try again"));
         return;
       }
     }
@@ -391,7 +392,7 @@ export default function ExerciseLibraryScreen() {
     // The picker caches the signed-in customs list for a short TTL — drop it
     // so the renamed exercise can't show under its old name there.
     invalidateCustomExercisesCache();
-    toast.success(`Updated “${trimmed}”`);
+    toast.success(tr('Updated “{trimmed}”', { trimmed }));
     closeEdit();
   };
 
@@ -430,7 +431,7 @@ export default function ExerciseLibraryScreen() {
   const performDelete = async (target: DbExercise) => {
     if (isGuest) {
       if (!removeGuestExercise(target.id)) {
-        toast.error(`Couldn't delete “${target.name}”, try again`);
+        toast.error(tr("Couldn't delete “{name}”, try again", { name: target.name }));
         return;
       }
     } else if (target.id.startsWith('local-ex-')) {
@@ -441,8 +442,8 @@ export default function ExerciseLibraryScreen() {
     } else {
       const { error } = await supabase.from('exercises').delete().eq('id', target.id);
       if (error) {
-        toast.error(`Couldn't delete “${target.name}”`, {
-          action: { label: 'Retry', onPress: () => performDelete(target) },
+        toast.error(tr("Couldn't delete “{name}”", { name: target.name }), {
+          action: { label: tr('Retry'), onPress: () => performDelete(target) },
         });
         return;
       }
@@ -451,7 +452,7 @@ export default function ExerciseLibraryScreen() {
     // Mirror the optimistic-add path: the picker's cached customs list must
     // not keep serving the deleted exercise for the rest of its TTL.
     invalidateCustomExercisesCache();
-    toast.success(`Deleted “${target.name}”`);
+    toast.success(tr('Deleted “{name}”', { name: target.name }));
   };
 
   const handleDelete = () => {
@@ -503,12 +504,12 @@ export default function ExerciseLibraryScreen() {
           <Text style={[styles.rowName, { color: C.foreground }]}>{ex.name}</Text>
           {isCustom && (
             <View style={[styles.customTag, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}>
-              <Text style={[styles.customTagText, { color: C.accentText }]}>Custom</Text>
+              <Text style={[styles.customTagText, { color: C.accentText }]}>{tr('Custom')}</Text>
             </View>
           )}
         </View>
         <Text style={[styles.rowMeta, { color: C.textMuted }]}>
-          {ex.muscle_group} · {ex.category}
+          {trMuscle(ex.muscle_group)} · {tr(ex.category)}
         </Text>
       </View>
       {/* Form check entry point is switched off until the feature works end to
@@ -533,11 +534,11 @@ export default function ExerciseLibraryScreen() {
           <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.title, { color: C.foreground }]}>Exercise Library</Text>
+          <Text style={[styles.title, { color: C.foreground }]}>{tr('Exercise Library')}</Text>
           <Text style={[styles.subtitle, { color: C.mutedFg }]}>
             {customs.length > 0
-              ? `${customs.length} of your own, ${library.length} in the library`
-              : `${library.length} exercises ready to go`}
+              ? tr('{n} of your own, {n2} in the library', { n: customs.length, n2: library.length })
+              : tr('{n} exercises ready to go', { n: library.length })}
           </Text>
         </View>
       </View>
@@ -553,7 +554,7 @@ export default function ExerciseLibraryScreen() {
             autoCorrect={false}
             spellCheck={false}
             autoCapitalize="none"
-            placeholder="Search exercises..."
+            placeholder={tr('Search exercises...')}
             placeholderTextColor={C.textMuted}
             style={[styles.searchInput, { color: C.foreground }]}
           />
@@ -598,7 +599,7 @@ export default function ExerciseLibraryScreen() {
                   <View style={[styles.emptyCustomCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                     <Icon name="edit-3" size={16} color={C.textMuted} />
                     <Text style={[styles.emptyCustomText, { color: C.textMuted }]}>
-                      Exercises you create show up here. Make one from the picker when building a routine or mid-workout.
+                      {tr('Exercises you create show up here. Make one from the picker when building a routine or mid-workout.')}
                     </Text>
                   </View>
                 );
@@ -606,7 +607,7 @@ export default function ExerciseLibraryScreen() {
                 return (
                   <View style={{ alignItems: 'center', paddingVertical: 40 }}>
                     <Text style={{ color: C.textMuted, fontSize: FontSize.sm, textAlign: 'center' }}>
-                      {found.results.length > 0 ? 'Nothing fits these filters.' : `Nothing called “${query}” yet.`}
+                      {found.results.length > 0 ? tr('Nothing fits these filters.') : tr('Nothing called “{query}” yet.', { query })}
                     </Text>
                   </View>
                 );
@@ -654,7 +655,7 @@ export default function ExerciseLibraryScreen() {
               <Pressable>
                 <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={closeEdit} />
                 <View style={styles.sheetHeader}>
-                  <Text style={[styles.sheetTitle, { color: C.foreground }]}>Edit Exercise</Text>
+                  <Text style={[styles.sheetTitle, { color: C.foreground }]}>{tr('Edit Exercise')}</Text>
                   <TouchableOpacity onPress={closeEdit} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
                     <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
@@ -673,7 +674,7 @@ export default function ExerciseLibraryScreen() {
                       different exercise inside that window would not remount
                       this input, so defaultValue would not reapply and the field
                       would still show the previous exercise's name. */}
-                  <Text style={[styles.formLabel, { color: C.textDim }]}>EXERCISE NAME</Text>
+                  <Text style={[styles.formLabel, { color: C.textDim }]}>{tr('EXERCISE NAME')}</Text>
                   <SheetTextInput
                     key={editTarget?.id ?? 'none'}
                     defaultValue={editName}
@@ -685,10 +686,10 @@ export default function ExerciseLibraryScreen() {
                     style={[styles.formInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
                   />
 
-                  <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>MUSCLE GROUP</Text>
+                  <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('MUSCLE GROUP')}</Text>
                   <MuscleGroupPicker value={editMuscle} onChange={setEditMuscle} />
 
-                  <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>CATEGORY</Text>
+                  <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('CATEGORY')}</Text>
                   <View style={styles.chipRow}>
                     {CATEGORIES.map(cat => {
                       const active = editCategory === cat;
@@ -701,13 +702,13 @@ export default function ExerciseLibraryScreen() {
                             borderColor: active ? C.primary : C.border,
                           }]}
                         >
-                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{cat}</Text>
+                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{tr(cat)}</Text>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
 
-                  <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>TYPE</Text>
+                  <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('TYPE')}</Text>
                   <Text style={[styles.formHint, { color: C.textMuted }]}>{metricTypeDef(editType).sublabel}</Text>
                   <View style={styles.chipRow}>
                     {METRIC_TYPES.map(mt => {
@@ -722,7 +723,7 @@ export default function ExerciseLibraryScreen() {
                           }]}
                         >
                           <Icon name={mt.icon} size={13} color={active ? C.primaryFg : C.textMuted} />
-                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{mt.label}</Text>
+                          <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{tr(mt.label)}</Text>
                         </TouchableOpacity>
                       );
                     })}
@@ -736,14 +737,14 @@ export default function ExerciseLibraryScreen() {
                     style={[styles.saveBtn, { backgroundColor: C.accent, opacity: editName.trim() && !saving ? 1 : 0.4 }]}
                   >
                     <Icon name="check" size={15} color={C.primaryFg} />
-                    <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Changes</Text>
+                    <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>{tr('Save Changes')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => askDelete(sheetTarget)}
                     style={[styles.deleteBtn, { borderColor: 'rgba(212,87,78,0.3)', backgroundColor: 'rgba(212,87,78,0.08)' }]}
                   >
                     <Icon name="trash-2" size={14} color={Colors.danger} />
-                    <Text style={styles.deleteBtnText}>Delete Exercise</Text>
+                    <Text style={styles.deleteBtnText}>{tr('Delete Exercise')}</Text>
                   </TouchableOpacity>
                 </View>
               </Pressable>
@@ -757,22 +758,22 @@ export default function ExerciseLibraryScreen() {
         visible={deleteTarget !== null}
         icon="trash-2"
         iconColor={Colors.danger}
-        title={`Delete “${deleteTarget?.name}”?`}
+        title={tr('Delete “{name}”?', { name: deleteTarget?.name })}
         message={
           deleteUsage
             ? isGuest
-              ? 'Your routines and logged workouts keep their own copy, so nothing else changes.'
+              ? tr('Your routines and logged workouts keep their own copy, so nothing else changes.')
               : deleteUsage.routines === -1
-              ? "Can't check where this is used right now. You may be offline."
+              ? tr("Can't check where this is used right now. You may be offline.")
               : deleteUsage.routines === 0 && deleteUsage.sets === 0
-              ? "You haven't logged anything with this exercise yet, so it goes quietly."
-              : `It comes out of ${deleteUsage.routines} routine${deleteUsage.routines === 1 ? '' : 's'} and erases ${deleteUsage.sets} logged set${deleteUsage.sets === 1 ? '' : 's'}. That history is gone for good.`
-            : 'Checking where this exercise is used...'
+              ? tr("You haven't logged anything with this exercise yet, so it goes quietly.")
+              : (deleteUsage.routines === 1 ? deleteUsage.sets === 1 ? tr('It comes out of {routines} routine and erases {sets} logged set. That history is gone for good.', { routines: deleteUsage.routines, sets: deleteUsage.sets }) : tr('It comes out of {routines} routine and erases {sets} logged sets. That history is gone for good.', { routines: deleteUsage.routines, sets: deleteUsage.sets }) : deleteUsage.sets === 1 ? tr('It comes out of {routines} routines and erases {sets} logged set. That history is gone for good.', { routines: deleteUsage.routines, sets: deleteUsage.sets }) : tr('It comes out of {routines} routines and erases {sets} logged sets. That history is gone for good.', { routines: deleteUsage.routines, sets: deleteUsage.sets }))
+            : tr('Checking where this exercise is used...')
         }
         buttons={[
-          { text: 'Keep It', style: 'default' },
+          { text: tr('Keep It'), style: 'default' },
           {
-            text: 'Delete',
+            text: tr('Delete'),
             style: 'destructive',
             onPress: handleDelete,
             // Hold the destructive action until the usage counts are in, so

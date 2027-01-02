@@ -7,6 +7,7 @@ import { Alert, Linking } from 'react-native';
 import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { formImagesUrl, formVideosUrl } from '@/lib/exerciseFormSearch';
+import { tr } from '@/lib/i18n';
 
 interface Opened {
   from: string;
@@ -18,7 +19,7 @@ function open(kind: 'videos' | 'images', url: string | null, name: string, { fro
   haptics.selection();
   track('exercise_form_search_opened', { exercise: name, kind, from, has_clip: hasClip });
   Linking.openURL(url).catch(() => {
-    Alert.alert('Could not open that', 'Your phone has no app for this link. Try again with a browser installed.');
+    Alert.alert(tr('Could not open that'), tr('Your phone has no app for this link. Try again with a browser installed.'));
   });
 }
 

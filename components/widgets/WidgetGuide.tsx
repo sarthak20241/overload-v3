@@ -33,6 +33,7 @@ import {
 import { checkReminder, dropReminder, remindLater, setWidgetGuideOpener, type GuideSource } from '@/lib/widgetGuideHost';
 import { HowToScene, PhoneTop, STEP_AT, STILL_AT } from './GuideScene';
 import { pictureHeight, pictureRadius, WidgetPicture, type PictureData } from './WidgetPicture';
+import { tr } from '@/lib/i18n';
 
 /** Over a screen's guide (90), under the sign-up film (100). */
 const GUIDE_LAYER = 95;
@@ -45,7 +46,7 @@ const PIN_SILENT_MS = 2000;
 
 /** For someone with no session planned yet. */
 const EXAMPLE = {
-  title: 'Push', lead: 'Day 1', line: '6 exercises · 18 sets',
+  title: tr('Push'), lead: tr('Day 1'), line: '6 exercises · 18 sets',
   glow: hologramGlow(['Chest', 'Chest', 'Chest', 'Shoulders', 'Shoulders', 'Triceps']),
 };
 
@@ -172,24 +173,24 @@ function Guide({ source, data, has, onClose }: Open & { onClose: () => void }) {
             <Tabs kind={kind} has={has} onPick={pick} />
             <Hero kind={kind} data={data} />
             <Words {...pitch(kind, { mic: data.mic, phone })} />
-            {pin !== 'no' ? <Main label="Add to my Home Screen" onPress={() => void add()} /> : null}
-            {pin === 'no' ? <Main label="Show me how" onPress={how} /> : pin === 'tried' ? <Quiet label="Show me the steps" onPress={how} /> : null}
+            {pin !== 'no' ? <Main label={tr('Add to my Home Screen')} onPress={() => void add()} /> : null}
+            {pin === 'no' ? <Main label={tr('Show me how')} onPress={how} /> : pin === 'tried' ? <Quiet label={tr('Show me the steps')} onPress={how} /> : null}
             {source === 'food_log'
-              ? <Quiet label="Remind me later" onPress={() => { void remindLater(); close('later'); }} />
-              : <Quiet label="Not now" onPress={() => close('not_now')} />}
+              ? <Quiet label={tr('Remind me later')} onPress={() => { void remindLater(); close('later'); }} />
+              : <Quiet label={tr('Not now')} onPress={() => close('not_now')} />}
           </>
         ) : page === 'how' ? (
           <How
             way={way} kind={kind} data={data}
             onDone={() => void look().then((there) => { if (!there) close('done'); })}
-            other={firstWay(phone, kind) === 'icon' ? (way === 'icon' ? 'I want to keep the icon too' : 'Show me the short way') : null}
+            other={firstWay(phone, kind) === 'icon' ? (way === 'icon' ? tr('I want to keep the icon too') : tr('Show me the short way')) : null}
             onOther={() => { note('other_way'); setWay(way === 'icon' ? 'add' : 'icon'); }}
           />
         ) : (
           <>
             <Hero kind={kind} data={data} done />
             <Words {...added(kind, data.mic)} />
-            <Main label="Got it" onPress={onClose} />
+            <Main label={tr('Got it')} onPress={onClose} />
           </>
         )}
       </Animated.View>
@@ -209,7 +210,7 @@ function Tabs({ kind, has, onPick }: { kind: WidgetKind; has: WidgetKind[]; onPi
           <PressableScale
             key={k} onPress={() => { if (!on) onPick(k); }} hitSlop={4}
             accessibilityRole="tab" accessibilityState={{ selected: on }}
-            accessibilityLabel={has.includes(k) ? `${TAB[k]}, on your Home Screen` : TAB[k]}
+            accessibilityLabel={has.includes(k) ? tr('{x}, on your Home Screen', { x: TAB[k] }) : TAB[k]}
             style={[styles.tab, on && { backgroundColor: C.washFill }]}
           >
             {has.includes(k) ? <Icon name="check" size={14} color={color} /> : null}
@@ -291,8 +292,8 @@ function How({ way, kind, data, onDone, other, onOther }: {
       {steps.map((text, i) => (
         <Step key={text} n={i + 1} text={text} clock={clock} from={STEP_AT[way][i]} to={STEP_AT[way][i + 1] ?? 1.1} />
       ))}
-      <Text maxFontSizeMultiplier={1.3} style={[styles.wait, { color: C.textSecondary }]}>Try it on your Home Screen. I’ll wait here.</Text>
-      <Main label="Done" quiet onPress={onDone} />
+      <Text maxFontSizeMultiplier={1.3} style={[styles.wait, { color: C.textSecondary }]}>{tr('Try it on your Home Screen. I’ll wait here.')}</Text>
+      <Main label={tr('Done')} quiet onPress={onDone} />
       {other ? <Quiet label={other} onPress={onOther} /> : null}
     </>
   );
@@ -308,7 +309,7 @@ function Step({ n, text, clock, from, to }: { n: number; text: string; clock: Sh
   const lit = useAnimatedStyle(() => ({ opacity: on(clock.value) }));
   const row = useAnimatedStyle(() => ({ opacity: 0.62 + 0.38 * on(clock.value) }));
   return (
-    <Animated.View style={[styles.step, row]} accessible accessibilityLabel={`Step ${n}. ${text}`}>
+    <Animated.View style={[styles.step, row]} accessible accessibilityLabel={tr('Step {n}. {text}', { n, text })}>
       <View style={[styles.dot, { backgroundColor: C.washFill }]}>
         <Text allowFontScaling={false} style={[styles.dotText, { color: C.foreground }]}>{n}</Text>
         <Animated.View style={[StyleSheet.absoluteFill, styles.dotLit, { backgroundColor: C.accent }, lit]}>

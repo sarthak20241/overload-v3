@@ -6,6 +6,10 @@
  * Ranked by lib/exerciseSwaps: the exact muscle the plan chose first. Each
  * tier shows its best few rows; "Show more" opens the rest of that tier.
  *
+ * Lifts the plan or the injury note says no to (lib/ruledOut) are not in the
+ * tiers. They wait closed at the end, each with the words that rule it out: the
+ * person can still pick one, but the app never puts one forward.
+ *
  * Every row starts with its form clip, and the header shows the clip of the
  * exercise being swapped out, so a person who does not know the names can pick
  * by what the movement looks like. A tap on a clip opens it large and picks
@@ -19,31 +23,37 @@ import { useTheme } from '@/hooks/useTheme';
 import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import type { Kit } from '@/lib/exerciseKit';
+import { breaks, type Rule } from '@/lib/ruledOut';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
 import type { SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import { COMMON_EXERCISE_NAMES } from '@/lib/exercises';
+import { tr } from '@/lib/i18n';
 
-const TIER_LABEL: Record<SwapTier, string> = {
-  exact: 'Best match',
-  muscle: 'Same muscle',
-  movement: 'Similar move',
-  group: 'Same area',
+/** The tiers, and the group at the end for what is ruled out. */
+type Group = SwapTier | 'avoid';
+
+const TIER_LABEL: Record<Group, string> = {
+  exact: tr('Best match'),
+  muscle: tr('Same muscle'),
+  movement: tr('Similar move'),
+  group: tr('Same area'),
+  avoid: tr('Left out of your plan'),
 };
 
 /** How many rows a tier shows before "Show more". */
 const TIER_PREVIEW = 5;
 
 const PATTERN_LABEL: Record<string, string> = {
-  horizontal_press: 'press', vertical_press: 'overhead press', dip: 'dip', fly: 'fly',
-  vertical_pull: 'pulldown', horizontal_pull: 'row', pullover: 'pullover', shrug: 'shrug',
-  upright_row: 'upright row', reverse_fly: 'reverse fly', raise: 'raise', curl: 'curl',
-  elbow_extension: 'extension', wrist: 'wrist work', hold: 'hold', carry: 'carry',
-  squat: 'squat', lunge: 'lunge', hinge: 'hinge', hip_thrust: 'hip thrust',
-  back_extension: 'back extension', leg_extension: 'leg extension', leg_curl: 'leg curl',
-  hip_abduction: 'abduction', hip_adduction: 'adduction', hip_kickback: 'kickback',
-  calf_raise: 'calf raise', crunch: 'crunch', leg_raise: 'leg raise', rotation: 'rotation',
-  plank: 'plank', rollout: 'rollout', neck: 'neck work', olympic: 'olympic lift',
-  jump: 'jump', throw: 'throw', cardio: 'cardio', mobility: 'mobility',
+  horizontal_press: tr('press||move'), vertical_press: tr('overhead press'), dip: tr('dip||move'), fly: tr('fly||move'),
+  vertical_pull: tr('pulldown||move'), horizontal_pull: tr('row||move'), pullover: tr('pullover||move'), shrug: tr('shrug||move'),
+  upright_row: tr('upright row'), reverse_fly: tr('reverse fly'), raise: tr('raise||move'), curl: tr('curl||move'),
+  elbow_extension: tr('extension||move'), wrist: tr('wrist work'), hold: tr('hold||move'), carry: tr('carry||move'),
+  squat: tr('squat||move'), lunge: tr('lunge||move'), hinge: tr('hinge||move'), hip_thrust: tr('hip thrust'),
+  back_extension: tr('back extension'), leg_extension: tr('leg extension'), leg_curl: tr('leg curl'),
+  hip_abduction: tr('abduction||move'), hip_adduction: tr('adduction||move'), hip_kickback: tr('kickback||move'),
+  calf_raise: tr('calf raise'), crunch: tr('crunch||move'), leg_raise: tr('leg raise'), rotation: tr('rotation||move'),
+  plank: tr('plank||move'), rollout: tr('rollout||move'), neck: tr('neck work'), olympic: tr('olympic lift'),
+  jump: tr('jump||move'), throw: tr('throw||move'), cardio: tr('cardio||move'), mobility: tr('mobility||move'),
 };
 
 /** "Upper Chest · press": what the exercise is picked for. */
@@ -83,6 +93,8 @@ interface Props {
   excludeIds: ReadonlySet<string>;
   /** What the person can train with (useSwapCatalog). Null = not known, all is offered. */
   kit: Kit;
+  /** What the plan or the injury note says no to (useSwapCatalog). */
+  ruledOut: readonly Rule[];
   onPick: (row: SwapCatalogRow, tier: SwapTier) => void;
   onRestore?: () => void;
   onBack: () => void;
@@ -95,24 +107,25 @@ interface Props {
 }
 
 export function ExerciseSwapList({
-  from, original, exercises, doneIds, excludeIds, kit, onPick, onRestore, onBack,
-  scopeNote = 'For this session only.', backLabel = 'Back to the session',
-  emptyNote = 'No close match for this one. Keep it, or change the routine in the Routines tab.',
+  from, original, exercises, doneIds, excludeIds, kit, ruledOut, onPick, onRestore, onBack,
+  scopeNote = tr('For this session only.'), backLabel = tr('Back to the session'),
+  emptyNote = tr('No close match for this one. Keep it, or change the routine in the Routines tab.'),
 }: Props) {
   const { C } = useTheme();
-  const [open, setOpen] = useState<Partial<Record<SwapTier, boolean>>>({});
+  const [open, setOpen] = useState<Partial<Record<Group, boolean>>>({});
 
   const tiers = useMemo(() => {
-    const ranked = rankSwaps({ from, exercises, doneIds, excludeIds, kit, commonNames: COMMON_EXERCISE_NAMES });
-    const by = new Map<SwapTier, SwapOption<SwapCatalogRow>[]>();
+    const ranked = rankSwaps({ from, exercises, doneIds, excludeIds, kit, commonNames: COMMON_EXERCISE_NAMES, avoid: (e) => breaks(e, ruledOut) });
+    const by = new Map<Group, SwapOption<SwapCatalogRow>[]>();
     for (const o of ranked) {
       if (original && o.exercise.id === original.id) continue; // offered as "Back to" above
-      (by.get(o.tier) ?? by.set(o.tier, []).get(o.tier)!).push(o);
+      const group: Group = o.avoid ? 'avoid' : o.tier;
+      (by.get(group) ?? by.set(group, []).get(group)!).push(o);
     }
-    return (['exact', 'muscle', 'movement', 'group'] as SwapTier[])
+    return (['exact', 'muscle', 'movement', 'group', 'avoid'] as Group[])
       .map((tier) => ({ tier, options: by.get(tier) ?? [] }))
       .filter((t) => t.options.length > 0);
-  }, [from, original, exercises, doneIds, excludeIds, kit]);
+  }, [from, original, exercises, doneIds, excludeIds, kit, ruledOut]);
 
   const label = describe(from);
 
@@ -123,7 +136,7 @@ export function ExerciseSwapList({
           <Icon name="chevron-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]}>Swap {from.name}</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('Swap {name}', { name: from.name })}</Text>
           <Text style={[s.subtitle, { color: C.mutedFg }]} numberOfLines={1}>
             {label ? `${label}. ${scopeNote}` : scopeNote}
           </Text>
@@ -144,7 +157,7 @@ export function ExerciseSwapList({
           >
             <Icon name="rotate-ccw" size={13} color={C.accentText} />
             <Text style={[s.restoreText, { color: C.foreground }]}>
-              Back to {original.name}
+              {tr('Back to {name}', { name: original.name })}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -156,7 +169,7 @@ export function ExerciseSwapList({
         ) : null}
 
         {tiers.map(({ tier, options }) => {
-          const shown = open[tier] ? options : options.slice(0, TIER_PREVIEW);
+          const shown = open[tier] ? options : options.slice(0, tier === 'avoid' ? 0 : TIER_PREVIEW);
           const more = options.length - shown.length;
           return (
             <View key={tier} style={s.tier}>
@@ -167,22 +180,22 @@ export function ExerciseSwapList({
                 <>
                 <SwapTile exercise={o.exercise} live={live} />
                 <TouchableOpacity
-                  onPress={() => onPick(o.exercise, tier)}
+                  onPress={() => onPick(o.exercise, o.tier)}
                   style={s.rowPick}
                   activeOpacity={0.7}
                   accessibilityRole="button"
-                  accessibilityLabel={`Swap to ${o.exercise.name}${o.done ? ', done before' : ''}`}
+                  accessibilityLabel={(o.done ? tr('Swap to {name}, done before', { name: o.exercise.name }) : tr('Swap to {name}', { name: o.exercise.name }))}
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={[s.rowName, { color: C.foreground }]}>{o.exercise.name}</Text>
-                    <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={1}>
-                      {[describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
+                    <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={o.avoid ? 2 : 1}>
+                      {o.avoid ? tr('Your plan or notes: no {what}', { what: o.avoid }) : [describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
                         .filter(Boolean).join(' · ')}
                     </Text>
                   </View>
                   {o.done ? (
                     <View style={[s.doneChip, { backgroundColor: C.primaryMuted }]}>
-                      <Text style={[s.doneChipText, { color: C.accentText }]}>Done before</Text>
+                      <Text style={[s.doneChipText, { color: C.accentText }]}>{tr('Done before')}</Text>
                     </View>
                   ) : null}
                   <Icon name="shuffle" size={13} color={C.textMuted} />
@@ -193,7 +206,7 @@ export function ExerciseSwapList({
               ))}
               {more > 0 ? (
                 <TouchableOpacity onPress={() => setOpen((p) => ({ ...p, [tier]: true }))} style={s.moreBtn} hitSlop={6}>
-                  <Text style={[s.moreText, { color: C.accentText }]}>Show {more} more</Text>
+                  <Text style={[s.moreText, { color: C.accentText }]}>{tier === 'avoid' ? tr('Show {n}', { n: more }) : tr('Show {more} more', { more })}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>

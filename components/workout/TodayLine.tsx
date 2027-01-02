@@ -28,6 +28,7 @@ import { useSupabaseClient } from '@/lib/supabase';
 import { newWarmup, type WarmupMove } from '@/lib/warmup';
 import { toggleYoga, useYogaOffer, yogaFlowClosed, yogaLineSeen } from '@/lib/warmupStore';
 import { flowDone, lineOffer, showYogaLine, yogaOn } from '@/lib/yogaOffer';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   userId: string;
@@ -147,23 +148,23 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
   const rows: ExtraRow[] = [];
   if (yoga) {
     rows.push(rest ? {
-      key: 'yoga', title: '5 min yoga flow', about: `${moves.length} easy poses. Tap one to see how.`,
-      on, button: on ? 'Again' : 'Start', onPress: startFlow, moves,
+      key: 'yoga', title: tr('5 min yoga flow'), about: tr('{n} easy poses. Tap one to see how.', { n: moves.length }),
+      on, button: on ? tr('Again') : tr('Start'), onPress: startFlow, moves,
     } : {
-      key: 'yoga', title: '5 min yoga warm-up', about: 'Easy poses at the start of your workout.',
-      on, button: on ? 'Remove' : 'Add', onPress: toggle, moves,
+      key: 'yoga', title: tr('5 min yoga warm-up'), about: tr('Easy poses at the start of your workout.'),
+      on, button: on ? tr('Remove') : tr('Add'), onPress: toggle, moves,
     });
   }
   if (cardio) {
     rows.push({
-      key: 'cardio', title: sportsTitle(sports), about: `Counts toward your ${cardioTarget} cardio ${cardioTarget === 1 ? 'session' : 'sessions'} this week.`,
-      button: 'Choose', onPress: openCardio,
+      key: 'cardio', title: sportsTitle(sports), about: (cardioTarget === 1 ? tr('Counts toward your {cardioTarget} cardio session this week.', { cardioTarget }) : tr('Counts toward your {cardioTarget} cardio sessions this week.', { cardioTarget })),
+      button: tr('Choose'), onPress: openCardio,
     });
   }
 
-  const text = on ? (rest ? '5 min yoga flow done' : '5 min yoga warm-up')
+  const text = on ? (rest ? tr('5 min yoga flow done') : tr('5 min yoga warm-up'))
     : what === 'both' ? yogaAndCardioLine(sports, rest)
-      : what === 'yoga' ? (rest ? 'Do a 5 min yoga flow' : 'Add a 5 min yoga warm-up')
+      : what === 'yoga' ? (rest ? tr('Do a 5 min yoga flow') : tr('Add a 5 min yoga warm-up'))
         : cardioLine(sports, !rest);
   const isSwitch = tap === 'switch';
   return (
@@ -175,7 +176,7 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
           style={({ pressed }) => [s.line, pressed && { opacity: 0.6 }]}
           accessibilityRole={isSwitch ? 'switch' : 'button'}
           accessibilityState={isSwitch ? { checked: on } : undefined}
-          accessibilityLabel={isSwitch ? '5 minute yoga warm-up' : text}
+          accessibilityLabel={isSwitch ? tr('5 minute yoga warm-up') : text}
         >
           {/* Beside the text, not in it: an icon in the text changes the line's height,
               and a tap then moved all that is below. */}
@@ -191,7 +192,7 @@ export function TodayLine({ userId, rest, yogaFits, namesYoga, cardioTarget, spo
         </Pressable>
       ) : null}
       {/* Outside the line: they must not go away with it when a log meets the goal. */}
-      <TodayExtrasSheet visible={sheet} title={rest ? 'Something easy today' : 'Add to today'} rows={rows} onClose={closeSheet} />
+      <TodayExtrasSheet visible={sheet} title={rest ? tr('Something easy today') : tr('Add to today')} rows={rows} onClose={closeSheet} />
       <CardioSheet visible={cardioOpen} onClose={() => setCardioOpen(false)} onLogged={() => setLogged((n) => n + 1)} sports={sports} />
       {flow ? (
         <WarmupTimer kind="yoga" moves={flow} cue={prefs.restEndCue} onMoveDone={(name) => poses.current.add(name)} onClose={closeFlow} />

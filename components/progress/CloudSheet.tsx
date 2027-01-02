@@ -14,11 +14,12 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { Toggle } from '@/components/ui/Toggle';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 /** What the cloud gives. */
 const GAINS: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'shield', title: 'Never lose them', text: 'Delete the app or change phones. Your photos come back.' },
-  { icon: 'smartphone', title: 'See them on all your devices', text: 'Sign in, and they are there.' },
+  { icon: 'shield', title: tr('Never lose them'), text: tr('Delete the app or change phones. Your photos come back.') },
+  { icon: 'smartphone', title: tr('See them on all your devices'), text: tr('Sign in, and they are there.') },
 ];
 
 export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
@@ -31,10 +32,10 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
     <ProgressSheet visible={visible} onClose={onClose}>
       <View style={[s.now, { backgroundColor: C.muted, borderColor: C.border }]}>
         <Icon name="lock" size={14} color={C.textSecondary} />
-        <Text style={[s.nowText, { color: C.textSecondary }]}>Now: saved only on this phone</Text>
+        <Text style={[s.nowText, { color: C.textSecondary }]}>{tr('Now: saved only on this phone')}</Text>
       </View>
-      <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">Sync to the Overload cloud?</Text>
-      <Text style={[s.body, { color: C.textSecondary }]}>Your choice. Here is what you get.</Text>
+      <Text style={[s.title, { color: C.foreground }]} accessibilityRole="header">{tr('Sync to the Overload cloud?')}</Text>
+      <Text style={[s.body, { color: C.textSecondary }]}>{tr('Your choice. Here is what you get.')}</Text>
       {GAINS.map((g) => (
         <View key={g.title} style={s.gain}>
           <View style={[s.tile, { backgroundColor: C.muted, borderColor: C.border }]}><Icon name={g.icon} size={20} color={C.foreground} /></View>
@@ -47,19 +48,19 @@ export function CloudSheet({ visible, busy, onYes, onPhone, onClose }: {
       <View style={[s.ask, { backgroundColor: C.muted, borderColor: C.border }]}>
         <Icon name="message-circle" size={20} color={C.foreground} />
         <View style={s.words}>
-          <Text style={[s.gainTitle, { color: C.foreground }]}>Let my AI see them too</Text>
-          <Text style={[s.gainText, { color: C.textMuted }]}>Your own ChatGPT, Claude, Grok or Muse can compare them. That company gets the photos it opens.</Text>
+          <Text style={[s.gainTitle, { color: C.foreground }]}>{tr('Let my AI see them too')}</Text>
+          <Text style={[s.gainText, { color: C.textMuted }]}>{tr('Your own ChatGPT, Claude, Grok or Muse can compare them. That company gets the photos it opens.')}</Text>
         </View>
-        <Toggle value={ai} onChange={(v) => { if (!busy) setAi(v); }} label="Let my ChatGPT, Claude, Grok or Muse see my progress photos" />
+        <Toggle value={ai} onChange={(v) => { if (!busy) setAi(v); }} label={tr('Let my ChatGPT, Claude, Grok or Muse see my progress photos')} />
       </View>
       <PressableScale onPress={() => onYes(ai)} disabled={busy} accessibilityRole="button" style={[s.yes, { backgroundColor: C.accent, opacity: busy ? 0.5 : 1 }]}>
         <Icon name="cloud" size={18} color={C.primaryFg} />
-        <Text style={[s.yesText, { color: C.primaryFg }]}>{busy ? 'Syncing' : 'Sync my photos'}</Text>
+        <Text style={[s.yesText, { color: C.primaryFg }]}>{busy ? tr('Syncing') : tr('Sync my photos')}</Text>
       </PressableScale>
       <Pressable onPress={onPhone} disabled={busy} accessibilityRole="button" style={s.no}>
-        <Text style={[s.noText, { color: C.textSecondary }]}>Keep them only on this phone</Text>
+        <Text style={[s.noText, { color: C.textSecondary }]}>{tr('Keep them only on this phone')}</Text>
       </Pressable>
-      <Text style={[s.foot, { color: C.textMuted }]}>Private to your account. Turn it off any time, and we delete the cloud copies.</Text>
+      <Text style={[s.foot, { color: C.textMuted }]}>{tr('Private to your account. Turn it off any time, and we delete the cloud copies.')}</Text>
     </ProgressSheet>
   );
 }

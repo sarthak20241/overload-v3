@@ -1,9 +1,10 @@
 import type { CoachAppAction } from './coachAppAction';
+import { tr } from './i18n.ts';
 
 export const DRONA_APPROVAL_OPTIONS = [
-  { mode: 'always_ask', label: 'Always Ask', detail: 'Review each change before it’s applied.' },
-  { mode: 'smart_accept', label: 'Smart Accept', detail: 'Apply clear logging and display requests. Ask before other changes.' },
-  { mode: 'auto_accept', label: 'Auto Accept', detail: 'Apply eligible changes you request, including edits to your diary and workouts.' },
+  { mode: 'always_ask', label: tr('Always Ask'), detail: tr('Review each change before it’s applied.') },
+  { mode: 'smart_accept', label: tr('Smart Accept'), detail: tr('Apply clear logging and display requests. Ask before other changes.') },
+  { mode: 'auto_accept', label: tr('Auto Accept'), detail: tr('Apply eligible changes you request, including edits to your diary and workouts.') },
 ] as const;
 
 export type DronaApprovalMode = typeof DRONA_APPROVAL_OPTIONS[number]['mode'];

@@ -41,6 +41,7 @@ import {
   movesFor, readCardHistory, setCardStatus, type SavedDronaCard,
 } from '@/lib/dronaCard';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { locale, tr } from '@/lib/i18n';
 
 export default function FromDronaScreen() {
   const { C } = useTheme();
@@ -101,13 +102,13 @@ export default function FromDronaScreen() {
       void moves.apply(supabase, card.id).then((result) => {
         if (result === 'ok') {
           toast.success(action === 'apply_targets'
-            ? `${card.payload.to_kcal} kcal is your target now.`
-            : `${card.payload.to_name ?? 'The swap'} is in the plan.`);
+            ? tr('{to_kcal} kcal is your target now.', { to_kcal: card.payload.to_kcal })
+            : tr('{to_name} is in the plan.', { to_name: card.payload.to_name ?? tr('The swap') }));
         } else {
           patch(card.id, before);
           toast.info(result === 'moved_on'
-            ? 'That has changed since. Nothing was touched.'
-            : 'Could not do that right now. Try again.');
+            ? tr('That has changed since. Nothing was touched.')
+            : tr('Could not do that right now. Try again.'));
         }
       });
       return;
@@ -140,15 +141,15 @@ export default function FromDronaScreen() {
     void moves.undo(supabase, card.id).then((result) => {
       if (result === 'ok') {
         toast.info(card.payload.action === 'apply_targets'
-          ? `Back to ${card.payload.from_kcal} kcal.`
-          : `${card.payload.from_name ?? 'The old exercise'} is back in the plan.`);
+          ? tr('Back to {from_kcal} kcal.', { from_kcal: card.payload.from_kcal })
+          : tr('{from_name} is back in the plan.', { from_name: card.payload.from_name ?? tr('The old exercise') }));
       } else if (result === 'moved_on') {
         // The server closed the card as dismissed: nothing was left to put back.
         patch(card.id, { status: 'dismissed' });
-        toast.info('That has changed since. Nothing was touched.');
+        toast.info(tr('That has changed since. Nothing was touched.'));
       } else {
         patch(card.id, before);
-        toast.info(result === 'too_late' ? 'That one is past its Undo window.' : 'Could not do that right now. Try again.');
+        toast.info(result === 'too_late' ? tr('That one is past its Undo window.') : tr('Could not do that right now. Try again.'));
       }
     });
   };
@@ -163,14 +164,14 @@ export default function FromDronaScreen() {
           style={[s.backBtn, { backgroundColor: C.muted, borderColor: C.border }]}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={tr('Back')}
         >
           <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]}>From Drona AI</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('From Drona AI')}</Text>
           <Text style={[s.subtitle, { color: C.mutedFg }]}>
-            {waiting.length + ready.length > 0 ? `${waiting.length + ready.length} waiting for you` : 'Nothing waiting'}
+            {waiting.length + ready.length > 0 ? tr('{n} waiting for you', { n: waiting.length + ready.length }) : tr('Nothing waiting')}
           </Text>
         </View>
       </View>
@@ -183,7 +184,7 @@ export default function FromDronaScreen() {
       >
         <RefreshOrb refreshing={refreshing} />
         {ready.length > 0 && (<>
-          <Text style={[s.label, { color: C.textMuted }]}>READY</Text>
+          <Text style={[s.label, { color: C.textMuted }]}>{tr('READY')}</Text>
           {ready.map((item) => (
             <View key={item.id} style={[s.readyCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
               <View style={{ flex: 1 }}>
@@ -197,26 +198,26 @@ export default function FromDronaScreen() {
                 }}
                 style={[s.readyBtn, { backgroundColor: item.failed ? C.muted : C.primary }]}
                 accessibilityRole="button"
-                accessibilityLabel={`Open: ${item.title}`}
+                accessibilityLabel={tr('Open: {title}', { title: item.title })}
               >
-                <Text style={[s.readyBtnText, { color: item.failed ? C.foreground : C.primaryFg }]}>Open</Text>
+                <Text style={[s.readyBtnText, { color: item.failed ? C.foreground : C.primaryFg }]}>{tr('Open')}</Text>
               </TouchableOpacity>
             </View>
           ))}
           <View style={{ height: Spacing.lg }} />
         </>)}
         {failed && (
-          <Text style={[s.empty, { color: C.mutedFg }]}>Could not load this right now. Pull back in a moment.</Text>
+          <Text style={[s.empty, { color: C.mutedFg }]}>{tr('Could not load this right now. Pull back in a moment.')}</Text>
         )}
         {cards === null && !failed && (
-          <OrbStage state="searching" label="Reading your cards" size={96} style={{ marginTop: Spacing.xxl }} />
+          <OrbStage state="searching" label={tr('Reading your cards')} size={96} style={{ marginTop: Spacing.xxl }} />
         )}
 
         {cards !== null && (<>
-        <Text style={[s.label, { color: C.textMuted }]}>WAITING</Text>
+        <Text style={[s.label, { color: C.textMuted }]}>{tr('WAITING')}</Text>
         {waiting.length === 0 ? (
           <Text style={[s.empty, { color: C.mutedFg }]}>
-            Cards you push to Later wait here until their week ends.
+            {tr('Cards you push to Later wait here until their week ends.')}
           </Text>
         ) : (
           waiting.map((card) => (
@@ -231,9 +232,9 @@ export default function FromDronaScreen() {
           ))
         )}
 
-        <Text style={[s.label, { color: C.textMuted, marginTop: Spacing.lg }]}>DONE</Text>
+        <Text style={[s.label, { color: C.textMuted, marginTop: Spacing.lg }]}>{tr('DONE')}</Text>
         {done.length === 0 ? (
-          <Text style={[s.empty, { color: C.mutedFg }]}>Nothing yet. What Drona AI changes shows up here.</Text>
+          <Text style={[s.empty, { color: C.mutedFg }]}>{tr('Nothing yet. What Drona AI changes shows up here.')}</Text>
         ) : (
           <View style={[s.doneCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
             {done.map((card, i) => (
@@ -252,9 +253,9 @@ export default function FromDronaScreen() {
                     onPress={() => undo(card)}
                     style={[s.undo, { borderColor: C.borderSubtle }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Undo"
+                    accessibilityLabel={tr('Undo')}
                   >
-                    <Text style={[s.undoText, { color: C.foreground }]}>Undo</Text>
+                    <Text style={[s.undoText, { color: C.foreground }]}>{tr('Undo')}</Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -270,21 +271,21 @@ export default function FromDronaScreen() {
 
 /** One plain phrase for what became of a card. Coach voice, not a status enum. */
 function outcomeFor(card: SavedDronaCard, nowMs: number): string {
-  if (card.status === 'pending') return 'Expired before you decided';
+  if (card.status === 'pending') return tr('Expired before you decided');
   const action = card.payload.action;
   const swap = action === 'apply_swap' || action === 'undo_swap';
   const targets = action === 'apply_targets';
   switch (card.status) {
     case 'applied':
-      if (targets) return `Target set to ${card.payload.to_kcal} kcal`;
-      return swap ? `${card.payload.to_name ?? 'The swap'} went into the plan` : 'You took it up';
+      if (targets) return tr('Target set to {to_kcal} kcal', { to_kcal: card.payload.to_kcal });
+      return swap ? tr('{to_name} went into the plan', { to_name: card.payload.to_name ?? tr('The swap') }) : tr('You took it up');
     case 'undone':
-      if (targets) return `Back to ${card.payload.from_kcal} kcal`;
-      return `${card.payload.from_name ?? 'The old exercise'} went back in`;
+      if (targets) return tr('Back to {from_kcal} kcal', { from_kcal: card.payload.from_kcal });
+      return tr('{from_name} went back in', { from_name: card.payload.from_name ?? tr('The old exercise') });
     case 'dismissed':
-      return swap || targets ? 'You kept the plan' : 'You passed';
+      return swap || targets ? tr('You kept the plan') : tr('You passed');
     case 'expired':
-      return 'Expired';
+      return tr('Expired');
     default:
       return card.status.charAt(0).toUpperCase() + card.status.slice(1);
   }
@@ -295,7 +296,7 @@ function whenFor(card: SavedDronaCard): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return '';
-  return ` · ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+  return ` · ${d.toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' })}`;
 }
 
 const s = StyleSheet.create({

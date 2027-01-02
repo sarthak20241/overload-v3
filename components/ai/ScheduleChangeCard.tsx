@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { scheduleLine, type CoachSchedule } from '@/lib/coachSchedule';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 export interface ScheduleApplyResult {
   error: string | null;
@@ -36,7 +37,7 @@ export function ScheduleChangeCard({
 }) {
   const { C } = useTheme();
   const done = !!result && !result.error;
-  const title = done ? 'Plan changed' : result?.error ? 'Not changed' : 'Change your plan';
+  const title = done ? tr('Plan changed') : result?.error ? tr('Not changed') : tr('Change your plan');
   const blocked = !!schedule.problem;
 
   return (
@@ -68,8 +69,8 @@ export function ScheduleChangeCard({
       {done && (
         <Text style={[s.note, { color: C.textDim }]}>
           {result?.pickShown === false
-            ? 'Saved. Your TODAY card shows it next time you open Home. The other days stay on your rotation.'
-            : 'Your TODAY card follows this now. The other days stay on your rotation.'}
+            ? tr('Saved. Your TODAY card shows it next time you open Home. The other days stay on your rotation.')
+            : tr('Your TODAY card follows this now. The other days stay on your rotation.')}
         </Text>
       )}
 
@@ -80,10 +81,10 @@ export function ScheduleChangeCard({
           style={[s.apply, { backgroundColor: C.accent, opacity: busy ? 0.6 : 1 }]}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Apply to my plan"
+          accessibilityLabel={tr('Apply to my plan')}
         >
           {busy ? <OrbLoader size="small" color={C.accentFg} /> : <Icon name="calendar" size={14} color={C.accentFg} />}
-          <Text style={[s.applyText, { color: C.accentFg }]}>Apply to my plan</Text>
+          <Text style={[s.applyText, { color: C.accentFg }]}>{tr('Apply to my plan')}</Text>
         </TouchableOpacity>
       )}
     </Animated.View>

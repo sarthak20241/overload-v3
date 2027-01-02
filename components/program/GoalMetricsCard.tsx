@@ -24,6 +24,7 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { metricInUnits, metricValueIn } from '@/lib/programUnits';
 import { textInUnits, weightIn } from '@/lib/unitPrefs';
 import { MetricBarsChart, MetricLineChart } from '@/components/program/PhaseMetricChart';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   chartWidth: number;
@@ -109,12 +110,12 @@ export function GoalMetricsCard({ chartWidth }: Props) {
 
   return (
     <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-      <Pressable style={s.head} onPress={() => router.push('/goal-plan' as any)} accessibilityRole="button" accessibilityLabel="Open Goal and Plan">
+      <Pressable style={s.head} onPress={() => router.push('/goal-plan' as any)} accessibilityRole="button" accessibilityLabel={tr('Open Goal and Plan')}>
         <View style={[s.icon, { backgroundColor: C.primarySubtle }]}>
           <Icon name="target" size={14} color={C.accentText} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]}>Goal metrics</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('Goal metrics')}</Text>
           <Text style={[s.sub, { color: C.mutedFg }]} numberOfLines={1}>{textInUnits(program.title, units, 'body')} · {phase.name}</Text>
         </View>
         <Icon name="chevron-right" size={14} color={C.textMuted} />
@@ -129,13 +130,13 @@ export function GoalMetricsCard({ chartWidth }: Props) {
           <View key={metric.id} style={[s.item, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderSubtle }]}>
             <View style={s.itemHead}>
               <Text style={[s.itemName, { color: C.foreground }]} numberOfLines={1}>
-                {metricLabel(metric)}{metric.is_hero ? '' : '  ·  you log it'}
+                {metricLabel(metric)}{metric.is_hero ? '' : tr('  ·  you log it')}
               </Text>
               <Text style={[s.itemStatus, { color }]}>{STATUS_LABEL[metric.status]}</Text>
             </View>
             <Text style={[s.itemValue, { color: C.foreground }]}>
               {cur == null ? '–' : formatMetricValue(metric.kind, cur, metric.unit)}
-              <Text style={[s.itemUnit, { color: C.mutedFg }]}> {metric.unit}  ·  target {formatMetricValue(metric.kind, metric.target_value, metric.unit)}</Text>
+              <Text style={[s.itemUnit, { color: C.mutedFg }]}>{tr(' {unit}  ·  target {kind}', { unit: metric.unit, kind: formatMetricValue(metric.kind, metric.target_value, metric.unit) })}</Text>
             </Text>
             {chartKindOf(metric.kind) === 'line' ? (
               (series.points.length > 0 || cur != null) && (
@@ -153,7 +154,7 @@ export function GoalMetricsCard({ chartWidth }: Props) {
                 weeks={weeks}
                 curWeek={curWeek}
                 target={metric.target_value}
-                targetLabel={metric.kind === 'steps' ? `${formatMetricValue('steps', metric.target_value)} a day` : `${formatMetricValue(metric.kind, metric.target_value, metric.unit)} a week`}
+                targetLabel={metric.kind === 'steps' ? tr('{x} a day', { x: formatMetricValue('steps', metric.target_value) }) : tr('{kind} a week', { kind: formatMetricValue(metric.kind, metric.target_value, metric.unit) })}
               />
             )}
           </View>

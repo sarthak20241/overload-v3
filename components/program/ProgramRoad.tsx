@@ -22,6 +22,7 @@ import { activityText } from '@/lib/activityGoals';
 import { haptics } from '@/lib/haptics';
 import type { GeneratedProgram } from '@/lib/programData';
 import type { PlanChange, PlanPart } from '@/lib/planEdit';
+import { lc, locale, tr } from '@/lib/i18n';
 
 // The reveal screen sits on a soft sky: one cool hue at the top that fades
 // into a quiet ground, so the lime button is the only warm thing on screen.
@@ -128,11 +129,11 @@ export function ProgramRoad({
       const start = offset + 1;
       const end = offset + ph.duration_weeks;
       offset = end;
-      const weeks = start === end ? `Wk ${start}` : `Wk ${start}-${end}`;
-      const weeksLong = start === end ? `WEEK ${start}` : `WEEKS ${start} TO ${end}`;
+      const weeks = start === end ? tr('Wk {start}', { start }) : tr('Wk {start}-{end}', { start, end });
+      const weeksLong = start === end ? tr('WEEK {start}', { start }) : tr('WEEKS {start} TO {end}', { start, end });
       // A closed row says only how you eat and train; the why is inside.
       const meta = [
-        ph.diet.calories != null ? `${ph.diet.calories.toLocaleString()} kcal` : null,
+        ph.diet.calories != null ? `${ph.diet.calories.toLocaleString(locale())} kcal` : null,
         // A phase without a named split still says how often you train.
         ph.training_block?.split_type ??
           (ph.training_block?.days_per_week
@@ -234,7 +235,7 @@ export function ProgramRoad({
     row.week ? (
       <View style={{ marginTop: Spacing.md }}>
         <Text style={[st.roadDetailLabel, { color: C.textMuted }]}>
-          {row.split ? `YOUR WEEK · ${row.split}` : 'YOUR WEEK'}
+          {row.split ? tr('YOUR WEEK · {split}', { split: row.split }) : tr('YOUR WEEK')}
         </Text>
         <View style={st.roadWeekStrip}>
           <View style={[st.roadWeekRule, { backgroundColor: C.borderSubtle }]} />
@@ -289,14 +290,16 @@ export function ProgramRoad({
     const ink = mode === 'dark' ? '255,255,255' : '24,26,34';
     const macros = row
       ? [
-          { label: 'Protein', grams: row.grams.protein, kcal: row.grams.protein * 4, color: `rgba(${ink},0.92)` },
-          { label: 'Carbs', grams: row.grams.carbs, kcal: row.grams.carbs * 4, color: `rgba(${ink},0.5)` },
-          { label: 'Fat', grams: row.grams.fat, kcal: row.grams.fat * 9, color: `rgba(${ink},0.24)` },
+          { label: tr('Protein'), grams: row.grams.protein, kcal: row.grams.protein * 4, color: `rgba(${ink},0.92)` },
+          { label: tr('Carbs'), grams: row.grams.carbs, kcal: row.grams.carbs * 4, color: `rgba(${ink},0.5)` },
+          { label: tr('Fat'), grams: row.grams.fat, kcal: row.grams.fat * 9, color: `rgba(${ink},0.24)` },
         ].filter((m) => m.grams > 0)
       : [];
     const totalWeeks = roadRows.reduce((n, r) => n + r.len, 0);
-    const title = (label: string) =>
-      label === 'RECOVERY' ? 'Recover' : label[0] + label.slice(1).toLowerCase();
+    const title = (label: string) => {
+      const said = tr(label);
+      return label === 'RECOVERY' ? tr('Recover') : said[0] + said.slice(1).toLowerCase();
+    };
     // A card's label with a filled icon in a quiet circle, so each card says
     // what it is before it is read. Filled glyphs (Ionicons): Feather has
     // outlines only, and an outline this small does not carry.
@@ -314,12 +317,12 @@ export function ProgramRoad({
     const sameKcal = roadRows.every((r) => r.kcal === first?.kcal);
     const summary = [
       { icon: 'calendar' as const, value: `${totalWeeks}`, label: totalWeeks === 1 ? 'week' : 'weeks' },
-      { icon: 'layers' as const, value: `${roadRows.length}`, label: roadRows.length === 1 ? 'phase' : 'phases' },
+      { icon: 'layers' as const, value: `${roadRows.length}`, label: roadRows.length === 1 ? tr('phase') : tr('phases') },
       firstDays != null
-        ? { icon: 'barbell' as const, value: `${firstDays}`, label: firstDays === 1 ? 'day a week' : 'days a week' }
+        ? { icon: 'barbell' as const, value: `${firstDays}`, label: firstDays === 1 ? tr('day a week') : tr('days a week') }
         : null,
       first?.kcal != null
-        ? { icon: 'flame' as const, value: first.kcal.toLocaleString(), label: sameKcal ? 'kcal a day' : 'kcal to start' }
+        ? { icon: 'flame' as const, value: first.kcal.toLocaleString(locale()), label: sameKcal ? tr('kcal a day') : tr('kcal to start') }
         : null,
     ].filter(Boolean) as Array<{ icon: keyof typeof Ionicons.glyphMap; value: string; label: string }>;
     // The projection: one line from today to the goal, cut where the phases
@@ -363,7 +366,7 @@ export function ProgramRoad({
       band.addRRect(Skia.RRectXY(Skia.XYWHRect(on.a + 2, 0, on.b - on.a - 4, CHART_H + STOP_H), 14, 14));
       return { widths, curve, fill, cuts, band, clip: Skia.XYWHRect(on.a, 0, on.b - on.a, CHART_H), sx, sy, ex, ey };
     })();
-    const weekLine = [days ? `${days} ${days === 1 ? 'day' : 'days'}` : null, row?.split].filter(Boolean).join(' · ');
+    const weekLine = [days ? (days === 1 ? tr('1 day') : tr('{days} days', { days })) : null, row?.split].filter(Boolean).join(' · ');
     const extraIcon: Record<string, keyof typeof Ionicons.glyphMap> = {
       'FUEL DAYS': 'flash',
       MOVEMENT: 'walk',
@@ -387,9 +390,9 @@ export function ProgramRoad({
         <View style={st.vPathWrap} onLayout={topOf('path')}>
           <Moved at={lit('path')} radius={Radius.xl} color={C.foreground} outset={8} />
           <View style={st.vHead}>
-            <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textSecondary }]}>Your projection</Text>
+            <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textSecondary }]}>{tr('Your projection')}</Text>
             {roadRows.length > 1 && (
-              <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textMuted }]}>Tap a phase</Text>
+              <Text {...FIT} style={[st.vCardLabel, FIT_PAD, { color: C.textMuted }]}>{tr('Tap a phase')}</Text>
             )}
           </View>
           <View style={st.vChart} onLayout={(e) => setPathW(e.nativeEvent.layout.width)}>
@@ -438,13 +441,13 @@ export function ProgramRoad({
                     style={[st.vStop, chart ? { width: chart.widths[i] } : { flex: 1 }]}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: on }}
-                    accessibilityLabel={`Phase ${r.num}, ${r.name}, ${r.weeksLong.toLowerCase()}`}
+                    accessibilityLabel={tr('Phase {num}, {name}, {weeksLong}', { num: r.num, name: r.name, weeksLong: lc(r.weeksLong) })}
                   >
                     <Text {...FIT} numberOfLines={1} style={[st.vStopName, FIT_PAD, { color: on ? C.foreground : C.textSecondary }]}>
                       {r.name}
                     </Text>
                     <Text {...FIT} numberOfLines={1} style={[st.vStopWeeks, FIT_PAD, { color: C.textMuted }]}>
-                      {r.len} {r.len === 1 ? 'week' : 'weeks'}
+                      {r.len} {r.len === 1 ? tr('week') : tr('weeks')}
                     </Text>
                   </Pressable>
                 );
@@ -456,7 +459,7 @@ export function ProgramRoad({
         {row && (
           <Animated.View key={row.key} entering={FadeIn.duration(180)} onLayout={(e) => { tops.current.block = e.nativeEvent.layout.y; }}>
             <Text {...FIT} style={[st.vEyebrow, FIT_PAD, { color: C.textMuted }]}>
-              {roadRows.length > 1 ? `PHASE ${row.num} OF ${roadRows.length} · ` : ''}{row.weeksLong}
+              {roadRows.length > 1 ? tr('PHASE {num} OF {n} · ', { num: row.num, n: roadRows.length }) : ''}{row.weeksLong}
             </Text>
             <Text style={[st.vName, { color: C.foreground }]} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
               {row.name}
@@ -472,14 +475,14 @@ export function ProgramRoad({
               <View style={[st.vCard, card]} onLayout={topOf('week')}>
                 <Moved at={lit('week')} radius={Radius.xl} color={C.foreground} />
                 <View style={st.vHead}>
-                  {head('calendar', 'Your week')}
+                  {head('calendar', tr('Your week'))}
                   {weekLine ? <Text {...FIT} style={[st.vHeadValue, FIT_PAD, { color: C.foreground }]}>{weekLine}</Text> : null}
                 </View>
                 <View style={st.vWeek}>
                   {row.week.map((label, i) => {
                     const off = label === REST;
                     return (
-                      <View key={i} style={st.vDay} accessible accessibilityLabel={`Day ${i + 1}, ${label}`}>
+                      <View key={i} style={st.vDay} accessible accessibilityLabel={tr('Day {i}, {label}', { i: i + 1, label })}>
                         <View style={[st.vDayRing, off ? { backgroundColor: sky.track } : { backgroundColor: C.foreground }]}>
                           <Text {...FIT} style={[st.vDayNum, { color: off ? C.textMuted : C.background }]}>{i + 1}</Text>
                         </View>
@@ -506,10 +509,10 @@ export function ProgramRoad({
               <View style={[st.vCard, card]} onLayout={topOf('eat')}>
                 <Moved at={lit('eat')} radius={Radius.xl} color={C.foreground} />
                 <View style={st.vHead}>
-                  {head('flame', 'Eat')}
+                  {head('flame', tr('Eat'))}
                   {row.kcal != null && (
                     <Text {...FIT} style={[st.vHeadValue, FIT_PAD, { color: C.foreground }]}>
-                      {row.kcal.toLocaleString()}<Text style={{ color: C.textMuted, fontWeight: FontWeight.regular }}> kcal a day</Text>
+                      {row.kcal.toLocaleString(locale())}<Text style={{ color: C.textMuted, fontWeight: FontWeight.regular }}>{tr(' kcal a day')}</Text>
                     </Text>
                   )}
                 </View>
@@ -520,7 +523,7 @@ export function ProgramRoad({
                 </View>
                 <View style={st.vMacros}>
                   {macros.map((m) => (
-                    <View key={m.label} style={st.vMacro} accessible accessibilityLabel={`${m.label} ${m.grams} grams`}>
+                    <View key={m.label} style={st.vMacro} accessible accessibilityLabel={tr('{label} {grams} grams', { label: m.label, grams: m.grams })}>
                       <View style={st.vMacroTop}>
                         <View style={[st.vDot, { backgroundColor: m.color }]} />
                         <Text {...FIT} style={[st.vMacroLabel, FIT_PAD, { color: C.textSecondary }]}>{m.label}</Text>
@@ -556,7 +559,7 @@ export function ProgramRoad({
   // The whole route to the goal, not just week one.
   const body = (
     <>
-      <Text style={[st.eyebrow, { color: C.textMuted }]}>YOUR PLAN</Text>
+      <Text style={[st.eyebrow, { color: C.textMuted }]}>{tr('YOUR PLAN')}</Text>
       <Text style={[st.roadTitle, { color: C.foreground }]}>{textInUnits(program.title, units, 'body')}</Text>
       {program.objective ? (
         <ClampedText
@@ -604,9 +607,9 @@ export function ProgramRoad({
                           ]}
                         >
                           <Text style={[st.roadChipValue, { color: C.accentText }]}>
-                            {row.kcal.toLocaleString()}
+                            {row.kcal.toLocaleString(locale())}
                           </Text>
-                          <Text style={[st.roadChipLabel, { color: C.accentText }]}>KCAL / DAY</Text>
+                          <Text style={[st.roadChipLabel, { color: C.accentText }]}>{tr('KCAL / DAY')}</Text>
                         </View>
                       )}
                       {row.macros.map((m) => (
@@ -615,7 +618,7 @@ export function ProgramRoad({
                           style={[st.roadChip, { backgroundColor: C.muted, borderColor: 'transparent' }]}
                         >
                           <Text style={[st.roadChipValue, { color: C.foreground }]}>{m.value}</Text>
-                          <Text style={[st.roadChipLabel, { color: C.textMuted }]}>{m.label}</Text>
+                          <Text style={[st.roadChipLabel, { color: C.textMuted }]}>{tr(m.label)}</Text>
                         </View>
                       ))}
                     </View>
@@ -629,7 +632,7 @@ export function ProgramRoad({
                         <Icon name={d.icon} size={12} color={C.accentText} />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={[st.roadDetailLabel, { color: C.textMuted }]}>{d.label}</Text>
+                        <Text style={[st.roadDetailLabel, { color: C.textMuted }]}>{tr(d.label)}</Text>
                         <Text style={[st.roadDetailText, { color: C.textSecondary }]}>{d.text}</Text>
                       </View>
                     </View>
@@ -665,7 +668,7 @@ export function ClampedText({ text, lines, style }: { text: string; lines: numbe
       suppressHighlighting
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      accessibilityHint={open ? undefined : 'Shows the rest'}
+      accessibilityHint={open ? undefined : tr('Shows the rest')}
     >
       {text}
     </Text>

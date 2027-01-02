@@ -26,9 +26,10 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { formatServing } from '@/lib/foods';
 import { DronaMark } from '@/components/coach/DronaMark';
 import type { FoodSuggestion } from '@/lib/foodPatterns';
+import { lc, tr } from '@/lib/i18n';
 
 const FIRST_SHOWN = 3;
-const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+const WEEKDAYS = [tr('Sundays'), tr('Mondays'), tr('Tuesdays'), tr('Wednesdays'), tr('Thursdays'), tr('Fridays'), tr('Saturdays')];
 
 interface Props {
   items: FoodSuggestion[];
@@ -55,8 +56,8 @@ export function MealSuggestions({ items, mealLogged, mealLabel, weekday, fromWor
   // No habit yet: the rows are the day before's meal, and the title says so.
   const fromPrev = items.every((s) => s.reason === 'previous_day');
   const title = fromPrev
-    ? `From ${fromWord}`
-    : mealLogged ? 'You usually have this too' : `Your usual ${mealLabel.toLowerCase()}`;
+    ? tr('From {fromWord}', { fromWord })
+    : mealLogged ? tr('You usually have this too') : tr('Your usual {mealLabel}', { mealLabel: lc(mealLabel) });
 
   return (
     <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(220)} style={s.wrap}>
@@ -70,10 +71,10 @@ export function MealSuggestions({ items, mealLogged, mealLabel, weekday, fromWor
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={fromPrev
-              ? `Add all ${usual.length} foods from ${fromWord}, ${usualKcal} calories`
-              : `Add all ${usual.length} usual foods, ${usualKcal} calories`}
+              ? tr('Add all {n} foods from {fromWord}, {usualKcal} calories', { n: usual.length, fromWord, usualKcal })
+              : tr('Add all {n} usual foods, {usualKcal} calories', { n: usual.length, usualKcal })}
           >
-            <Text style={[s.addAll, { color: C.textSecondary }]}>{`Add all · ${usualKcal}`}</Text>
+            <Text style={[s.addAll, { color: C.textSecondary }]}>{tr('Add all · {usualKcal}', { usualKcal })}</Text>
           </Pressable>
         )}
       </View>
@@ -82,7 +83,7 @@ export function MealSuggestions({ items, mealLogged, mealLabel, weekday, fromWor
         <SuggestionRow
           key={it.key}
           item={it}
-          why={it.reason === 'weekday' ? `Usual on ${WEEKDAYS[weekday]}` : null}
+          why={it.reason === 'weekday' ? tr('Usual on {x}', { x: WEEKDAYS[weekday] }) : null}
           onAdd={() => onAdd([it], false)}
           onEdit={() => onEdit(it)}
         />
@@ -90,7 +91,7 @@ export function MealSuggestions({ items, mealLogged, mealLabel, weekday, fromWor
 
       {items.length > FIRST_SHOWN && (
         <Pressable onPress={() => setExpanded((e) => !e)} hitSlop={8} style={s.more} accessibilityRole="button">
-          <Text style={[s.moreTxt, { color: C.textMuted }]}>{expanded ? 'Show less' : `${hidden} more you have here`}</Text>
+          <Text style={[s.moreTxt, { color: C.textMuted }]}>{expanded ? tr('Show less') : tr('{hidden} more you have here', { hidden })}</Text>
           <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={12} color={C.textMuted} />
         </Pressable>
       )}
@@ -129,7 +130,7 @@ function SuggestionRow({ item, why, onAdd, onEdit }: {
           pressed && { backgroundColor: C.muted },
         ]}
         accessibilityRole="button"
-        accessibilityLabel={`Add ${item.food_name}, ${formatServing(item.quantity, item.serving_unit, foodUnit)}, ${Math.round(item.kcal)} calories`}
+        accessibilityLabel={tr('Add {food_name}, {quantity}, {round} calories', { food_name: item.food_name, quantity: formatServing(item.quantity, item.serving_unit, foodUnit), round: Math.round(item.kcal) })}
       >
         {/* The row's one spot of color. */}
         <View style={[s.icon, { backgroundColor: C.primaryMuted, borderColor: C.primaryBorder }]}>
@@ -139,7 +140,7 @@ function SuggestionRow({ item, why, onAdd, onEdit }: {
           {item.food_name} <Text style={[s.serving, { color: C.textMuted }]}>· {formatServing(item.quantity, item.serving_unit, foodUnit)}</Text>
         </Text>
         {why && <Text style={[s.why, { color: C.textSecondary }]} numberOfLines={1}>{why}</Text>}
-        <Text style={[s.kcal, { color: C.textMuted }]}>{`${Math.round(item.kcal)} cal`}</Text>
+        <Text style={[s.kcal, { color: C.textMuted }]}>{tr('{round} cal', { round: Math.round(item.kcal) })}</Text>
       </Pressable>
       {/* A sibling, not nested: VoiceOver can fold a nested Pressable into the
           row's button and leave it unreachable. */}
@@ -148,7 +149,7 @@ function SuggestionRow({ item, why, onAdd, onEdit }: {
         hitSlop={10}
         style={s.edit}
         accessibilityRole="button"
-        accessibilityLabel={`Change the portion of ${item.food_name} before adding`}
+        accessibilityLabel={tr('Change the portion of {food_name} before adding', { food_name: item.food_name })}
       >
         <Icon name="edit-2" size={13} color={C.textMuted} />
       </Pressable>

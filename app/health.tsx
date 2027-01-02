@@ -61,11 +61,12 @@ import { sourcesForHub, type HealthHub } from '@/lib/healthSources';
 import { Colors, Spacing, Radius, FontSize, FontWeight, IconSize, Shadow, colorWithAlpha } from '@/constants/theme';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
+import { lc, tr } from '@/lib/i18n';
 
 const HUB: HealthHub = Platform.OS === 'ios' ? 'healthkit' : 'health_connect';
 const HUB_LABEL = Platform.OS === 'ios' ? 'Apple Health' : 'Health Connect';
 // The brands a hub carries, minus the hub's own name (the button says that).
-const WEARABLES = `${sourcesForHub(HUB).map((s) => s.name).filter((n) => n !== HUB_LABEL).slice(0, 4).join(', ')} and more`;
+const WEARABLES = tr('{join} and more', { join: sourcesForHub(HUB).map((s) => s.name).filter((n) => n !== HUB_LABEL).slice(0, 4).join(', ') });
 const CHART_W = Math.round(Dimensions.get('window').width - Spacing.xl * 2 - Spacing.lg * 2);
 // Recovery signals (HRV/RHR/sleep) live in the hero's contributor bars, told once.
 // "Your signals" carries only activity/body, the stuff not already in the score.
@@ -74,43 +75,43 @@ const DEFAULT_SLEEP_MINUTES = 480; // 8h, the prefill when we have no prior nigh
 
 // Band-specific next move; the line is tappable into Drona.
 function actionLine(band: ReadinessBand): { text: string; prompt: string } {
-  if (band === 'high') return { text: 'Good day to push. Tap to plan it with Drona AI.', prompt: 'My readiness is high today. How should I push my session, and is it worth chasing a top set?' };
-  if (band === 'moderate') return { text: 'Train as planned. Tap for a gut check.', prompt: 'My readiness is moderate today. Should I train as planned or adjust anything?' };
-  return { text: 'Ease off today. Tap for a lighter version.', prompt: 'My readiness is low today. How should I lighten my session to protect recovery?' };
+  if (band === 'high') return { text: tr('Good day to push. Tap to plan it with Drona AI.'), prompt: tr('My readiness is high today. How should I push my session, and is it worth chasing a top set?') };
+  if (band === 'moderate') return { text: tr('Train as planned. Tap for a gut check.'), prompt: tr('My readiness is moderate today. Should I train as planned or adjust anything?') };
+  return { text: tr('Ease off today. Tap for a lighter version.'), prompt: tr('My readiness is low today. How should I lighten my session to protect recovery?') };
 }
 
 // Plain-language meaning (so the user gets it without tapping), the "good"
 // direction for the baseline caption, and a personalized prompt handed to Drona.
 const METRIC_INFO: Record<string, { meaning: string; higherBetter: boolean | null; ask: (val: string, base: string) => string }> = {
   sleep_minutes: {
-    meaning: 'Total time asleep. More sleep is more fuel to recover and adapt.',
+    meaning: tr('Total time asleep. More sleep is more fuel to recover and adapt.'),
     higherBetter: true,
-    ask: (v, b) => `I slept ${v} last night and my usual is around ${b}. What does that mean for my training and recovery today?`,
+    ask: (v, b) => tr('I slept {v} last night and my usual is around {b}. What does that mean for my training and recovery today?', { v, b }),
   },
   resting_hr_bpm: {
-    meaning: 'Your heart rate at rest. Lower usually means you are well recovered.',
+    meaning: tr('Your heart rate at rest. Lower usually means you are well recovered.'),
     higherBetter: false,
-    ask: (v, b) => `My resting heart rate today is ${v} and my usual is around ${b}. What does resting heart rate tell me, and what is mine saying?`,
+    ask: (v, b) => tr('My resting heart rate today is {v} and my usual is around {b}. What does resting heart rate tell me, and what is mine saying?', { v, b }),
   },
   hrv_sdnn_ms: {
-    meaning: 'Heart rate variability, a read on how recovered your nervous system is. Higher is better.',
+    meaning: tr('Heart rate variability, a read on how recovered your nervous system is. Higher is better.'),
     higherBetter: true,
-    ask: (v, b) => `My HRV today is ${v} and my usual is around ${b}. Explain what HRV is in simple terms and what mine means for my training today.`,
+    ask: (v, b) => tr('My HRV today is {v} and my usual is around {b}. Explain what HRV is in simple terms and what mine means for my training today.', { v, b }),
   },
   steps: {
-    meaning: 'How much you moved through the day, outside training.',
+    meaning: tr('How much you moved through the day, outside training.'),
     higherBetter: true,
-    ask: (v, b) => `I took ${v} steps today and usually do around ${b}. Does daily movement matter alongside my lifting?`,
+    ask: (v, b) => tr('I took {v} steps today and usually do around {b}. Does daily movement matter alongside my lifting?', { v, b }),
   },
   active_energy_kcal: {
-    meaning: 'Calories burned through movement and training.',
+    meaning: tr('Calories burned through movement and training.'),
     higherBetter: true,
-    ask: (v, b) => `I burned ${v} active calories today vs my usual ${b}. How should I read this number?`,
+    ask: (v, b) => tr('I burned {v} active calories today vs my usual {b}. How should I read this number?', { v, b }),
   },
   bodyweight_kg: {
-    meaning: 'Your bodyweight trend over time.',
+    meaning: tr('Your bodyweight trend over time.'),
     higherBetter: null,
-    ask: (v, b) => `My bodyweight is ${v}, hovering around ${b} lately. How should I think about my weight trend for my goals?`,
+    ask: (v, b) => tr('My bodyweight is {v}, hovering around {b} lately. How should I think about my weight trend for my goals?', { v, b }),
   },
 };
 
@@ -139,19 +140,19 @@ function contributorNote(c: ReadinessContributor): string {
   const down = z < -0.3;
   switch (c.key) {
     case 'hrv':
-      return up ? 'HRV is up on your normal. That is your body saying it is ready.'
-        : down ? 'HRV is below your normal, a sign recovery is still catching up.'
-        : 'HRV is about your normal.';
+      return up ? tr('HRV is up on your normal. That is your body saying it is ready.')
+        : down ? tr('HRV is below your normal, a sign recovery is still catching up.')
+        : tr('HRV is about your normal.');
     case 'rhr':
-      return up ? 'Resting heart rate is sitting low (lower is better), a good recovery sign.'
-        : down ? 'Resting heart rate is a touch high today (lower is better), so readiness eased down.'
-        : 'Resting heart rate is about your normal (lower is better).';
+      return up ? tr('Resting heart rate is sitting low (lower is better), a good recovery sign.')
+        : down ? tr('Resting heart rate is a touch high today (lower is better), so readiness eased down.')
+        : tr('Resting heart rate is about your normal (lower is better).');
     case 'sleep':
-      return up ? 'You slept more than your usual, which helps recovery.'
-        : down ? 'Sleep came in short of your usual, so readiness took a small hit.'
-        : 'Sleep is about your usual.';
+      return up ? tr('You slept more than your usual, which helps recovery.')
+        : down ? tr('Sleep came in short of your usual, so readiness took a small hit.')
+        : tr('Sleep is about your usual.');
     case 'load':
-      return 'Recent training load is high this week, so readiness leaves room to recover.';
+      return tr('Recent training load is high this week, so readiness leaves room to recover.');
     default:
       return c.note;
   }
@@ -284,10 +285,10 @@ export default function HealthScreen() {
     setCoachTopic({
       source: 'metric',
       title: def.label,
-      facts: [`${def.label}: ${def.format(latest)} latest, usual around ${def.format(mean)}.`],
+      facts: [tr('{label}: {format} latest, usual around {format2}.', { label: def.label, format: def.format(latest), format2: def.format(mean) })],
       ask: info
         ? info.ask(def.format(latest), def.format(mean))
-        : `Tell me about my ${def.label.toLowerCase()} and what it means for my training.`,
+        : tr('Tell me about my {label} and what it means for my training.', { label: lc(def.label) }),
     });
     setCoachOpen(true);
   }
@@ -297,9 +298,9 @@ export default function HealthScreen() {
     if (!r.band) return;
     setCoachTopic({
       source: 'readiness',
-      title: `Readiness ${r.score ?? ''}`.trim(),
+      title: tr('Readiness {score}', { score: r.score ?? '' }).trim(),
       facts: [
-        `Readiness today: ${r.score ?? 'no score'} (${r.band}).`,
+        tr('Readiness today: {score} ({band}).', { score: r.score ?? tr('no score'), band: tr(r.band) }),
         r.rationale,
       ],
       ask: actionLine(r.band).prompt,
@@ -317,7 +318,7 @@ export default function HealthScreen() {
   // reauth=true only for the first-time Connect; "Sync now" must never re-prompt.
   async function runSync(reauth: boolean) {
     if (!userId) {
-      setStatus({ kind: 'error', message: 'Sign in first so your data can sync to your account.' });
+      setStatus({ kind: 'error', message: tr('Sign in first so your data can sync to your account.') });
       return;
     }
     setStatus({ kind: 'working' });
@@ -341,13 +342,13 @@ export default function HealthScreen() {
       await load();
     } catch (e) {
       track('health_sync_failed', { reauth });
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong.' });
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : tr('Something went wrong.') });
     }
   }
 
   function openSleepSheet() {
     if (!userId) {
-      setStatus({ kind: 'error', message: 'Sign in first so your sleep saves to your account.' });
+      setStatus({ kind: 'error', message: tr('Sign in first so your sleep saves to your account.') });
       return;
     }
     setSheetOpen(true);
@@ -356,7 +357,7 @@ export default function HealthScreen() {
   async function handleSaveSleep(minutes: number, quality: number | null) {
     if (!userId) {
       setSheetOpen(false);
-      setStatus({ kind: 'error', message: 'Sign in first so your sleep saves to your account.' });
+      setStatus({ kind: 'error', message: tr('Sign in first so your sleep saves to your account.') });
       return;
     }
     setSaving(true);
@@ -374,7 +375,7 @@ export default function HealthScreen() {
       setStatus({ kind: 'logged' });
       await load();
     } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Could not save your sleep just now.' });
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : tr('Could not save your sleep just now.') });
     } finally {
       setSaving(false);
     }
@@ -383,7 +384,7 @@ export default function HealthScreen() {
   async function handleSaveSteps(steps: number) {
     if (!userId) {
       setStepsSheetOpen(false);
-      setStatus({ kind: 'error', message: 'Sign in first so your steps save to your account.' });
+      setStatus({ kind: 'error', message: tr('Sign in first so your steps save to your account.') });
       return;
     }
     setSavingSteps(true);
@@ -403,7 +404,7 @@ export default function HealthScreen() {
         .then((c) => { setMetrics(c.metrics); setDeviceMetrics(c.deviceMetrics); })
         .catch(() => {});
     } catch (e) {
-      setStatus({ kind: 'error', message: e instanceof Error ? e.message : 'Could not save your steps just now.' });
+      setStatus({ kind: 'error', message: e instanceof Error ? e.message : tr('Could not save your steps just now.') });
     } finally {
       setSavingSteps(false);
     }
@@ -426,7 +427,7 @@ export default function HealthScreen() {
         <Pressable onPress={() => router.back()} hitSlop={12} style={styles.iconBtn}>
           <Icon name="chevron-left" size={IconSize.lg} color={C.foreground} />
         </Pressable>
-        <Text style={[styles.headerTitle, { color: C.foreground }]}>Readiness</Text>
+        <Text style={[styles.headerTitle, { color: C.foreground }]}>{tr('Readiness')}</Text>
         <View style={styles.iconBtn} />
       </View>
 
@@ -446,7 +447,7 @@ export default function HealthScreen() {
             {loadError && (
               <Pressable onPress={() => load(true)} style={[styles.card, { backgroundColor: Colors.dangerBg, borderColor: C.borderSubtle }]}>
                 <Text style={[styles.statusText, { color: C.foreground }]}>
-                  Could not load your readiness just now. Tap to retry.
+                  {tr('Could not load your readiness just now. Tap to retry.')}
                 </Text>
               </Pressable>
             )}
@@ -456,7 +457,7 @@ export default function HealthScreen() {
                 <Svg width={12} height={12} viewBox="0 0 24 24">
                   <Circle cx={12} cy={12} r={5} fill="none" stroke={C.mutedFg} strokeWidth={2.5} />
                 </Svg>
-                <Text style={[styles.cardLabel, { color: C.mutedFg }]}>READINESS</Text>
+                <Text style={[styles.cardLabel, { color: C.mutedFg }]}>{tr('READINESS')}</Text>
               </View>
 
               {hasScore ? (
@@ -469,12 +470,12 @@ export default function HealthScreen() {
                     <Text style={[styles.pillText, { color: bandPillTextColor(result!.band!, C) }]}>{directive(result!.band!)}</Text>
                   </View>
                   {result!.provisional && (
-                    <Text style={[styles.earlyTag, { color: C.textMuted }]}>Early read. Sharpens as I learn your normal.</Text>
+                    <Text style={[styles.earlyTag, { color: C.textMuted }]}>{tr('Early read. Sharpens as I learn your normal.')}</Text>
                   )}
                   <Text style={[styles.tierChip, { color: C.textMuted }]}>
-                    {result!.tier === 'A1' ? 'From HRV, resting heart rate and sleep'
-                      : result!.tier === 'A2' ? 'From resting heart rate and sleep'
-                      : 'From your sleep'}
+                    {result!.tier === 'A1' ? tr('From HRV, resting heart rate and sleep')
+                      : result!.tier === 'A2' ? tr('From resting heart rate and sleep')
+                      : tr('From your sleep')}
                   </Text>
                   <Text style={[styles.rationale, { color: C.textSecondary }]}>{result!.rationale}</Text>
                   <ContributorBars contributors={contributors} tier={result!.tier} C={C} />
@@ -495,9 +496,9 @@ export default function HealthScreen() {
                   <ReadinessRing score={0} color={C.textMuted} track={C.muted} size={140} stroke={12}>
                     {working ? <OrbLoader color={accent} /> : <Icon name="cloud-off" size={26} color={C.textMuted} />}
                   </ReadinessRing>
-                  <Text style={[styles.emptyTitle, { color: C.foreground }]}>Can&apos;t load your readiness</Text>
+                  <Text style={[styles.emptyTitle, { color: C.foreground }]}>{tr("Can't load your readiness")}</Text>
                   <Text style={[styles.emptySub, { color: C.textMuted }]}>
-                    Pull down to refresh, or tap the banner above to try again.
+                    {tr('Pull down to refresh, or tap the banner above to try again.')}
                   </Text>
                 </View>
               ) : (
@@ -508,16 +509,16 @@ export default function HealthScreen() {
                   <ReadinessRing score={0} color={accent} track={C.muted} size={140} stroke={12}>
                     {working ? <OrbLoader color={accent} /> : <Icon name="moon" size={26} color={C.textMuted} />}
                   </ReadinessRing>
-                  <Text style={[styles.emptyTitle, { color: C.foreground }]}>Log last night</Text>
+                  <Text style={[styles.emptyTitle, { color: C.foreground }]}>{tr('Log last night')}</Text>
                   <Text style={[styles.emptySub, { color: C.textMuted }]}>
-                    Takes ten seconds. No wearable needed.
+                    {tr('Takes ten seconds. No wearable needed.')}
                   </Text>
                   <Pressable
                     onPress={openSleepSheet}
                     style={({ pressed }) => [styles.cta, styles.heroCta, { backgroundColor: C.accent }, pressed && { opacity: 0.85 }]}
                   >
                     <Icon name="moon" size={IconSize.md} color={C.primaryFg} />
-                    <Text style={[styles.ctaText, { color: C.primaryFg }]}>Log last night</Text>
+                    <Text style={[styles.ctaText, { color: C.primaryFg }]}>{tr('Log last night')}</Text>
                   </Pressable>
                 </View>
               )}
@@ -528,7 +529,7 @@ export default function HealthScreen() {
             {connReady && !connected && (
               <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle, gap: Spacing.md }, Shadow.card]}>
                 <Text style={[styles.sectionTitle, { color: C.foreground }]}>
-                  Connect {HUB_LABEL} for a sharper read
+                  {tr('Connect {HUB_LABEL} for a sharper read', { HUB_LABEL })}
                 </Text>
                 <Pressable
                   onPress={() => runSync(true)}
@@ -540,12 +541,12 @@ export default function HealthScreen() {
                   ) : (
                     <>
                       <Icon name="link" size={IconSize.md} color={C.foreground} />
-                      <Text style={[styles.ghostText, { color: C.foreground }]}>Connect {HUB_LABEL}</Text>
+                      <Text style={[styles.ghostText, { color: C.foreground }]}>{tr('Connect {HUB_LABEL}', { HUB_LABEL })}</Text>
                     </>
                   )}
                 </Pressable>
                 <Text style={[styles.caption, { color: C.textMuted, marginTop: 0, textAlign: 'center' }]}>
-                  Works with {WEARABLES}.{healthExportAvailable() ? ' Your finished lifting workouts are saved to Apple Health too.' : ''}
+                  {healthExportAvailable() ? tr('Works with {WEARABLES}. Your finished lifting workouts are saved to Apple Health too.', { WEARABLES }) : tr('Works with {WEARABLES}.', { WEARABLES })}
                 </Text>
               </View>
             )}
@@ -556,12 +557,12 @@ export default function HealthScreen() {
             {stepsReady && (stepsToday == null || stepsToday.source === 'manual') && (
               <Pressable
                 onPress={() => {
-                  if (!userId) { setStatus({ kind: 'error', message: 'Sign in first so your steps save to your account.' }); return; }
+                  if (!userId) { setStatus({ kind: 'error', message: tr('Sign in first so your steps save to your account.') }); return; }
                   track('steps_log_opened', { surface: 'health', has_today: stepsToday != null });
                   setStepsSheetOpen(true);
                 }}
                 accessibilityRole="button"
-                accessibilityLabel={stepsToday ? `Steps today ${stepsToday.steps}. Update` : 'Log today\'s steps'}
+                accessibilityLabel={stepsToday ? tr('Steps today {steps}. Update', { steps: stepsToday.steps }) : tr("Log today's steps")}
                 style={({ pressed }) => [styles.card, styles.stepsRow, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card, pressed && { opacity: 0.85 }]}
               >
                 <View style={[styles.stepsIcon, { backgroundColor: colorWithAlpha(stat.steps, 0.14) }]}>
@@ -569,13 +570,13 @@ export default function HealthScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.sectionTitle, { color: C.foreground }]}>
-                    {stepsToday ? `${formatStepsFull(stepsToday.steps)} steps today` : 'Steps today'}
+                    {stepsToday ? tr('{steps} steps today', { steps: formatStepsFull(stepsToday.steps) }) : tr('Steps today')}
                   </Text>
                   <Text style={[styles.caption, { color: C.textMuted, marginTop: 2 }]}>
-                    {stepsToday ? 'Logged by hand. Tap to change it.' : 'No step count yet. Add it by hand, no sync needed.'}
+                    {stepsToday ? tr('Logged by hand. Tap to change it.') : tr('No step count yet. Add it by hand, no sync needed.')}
                   </Text>
                 </View>
-                <Text style={[styles.stepsAction, { color: stat.steps }]}>{stepsToday ? 'Update' : 'Log'}</Text>
+                <Text style={[styles.stepsAction, { color: stat.steps }]}>{stepsToday ? tr('Update') : tr('Log')}</Text>
               </Pressable>
             )}
 
@@ -594,7 +595,7 @@ export default function HealthScreen() {
             {history.length >= 2 && (
               <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
                 <View style={styles.sectionHeaderSplit}>
-                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>Last 14 days</Text>
+                  <Text style={[styles.sectionTitle, { color: C.foreground }]}>{tr('Last 14 days')}</Text>
                   <TrendDelta history={history} C={C} />
                 </View>
                 <View style={{ marginTop: Spacing.md, marginHorizontal: -4 }}>
@@ -608,13 +609,13 @@ export default function HealthScreen() {
                     refLines={[40, 66]}
                     lastPointColor={bandColor(bandForScore(history[history.length - 1].value))}
                     formatValue={(v) => String(Math.round(v))}
-                    accessibilityLabel={`Readiness over ${history.length} days, today ${Math.round(history[history.length - 1].value)} out of 100`}
+                    accessibilityLabel={tr('Readiness over {n} days, today {round} out of 100', { n: history.length, round: Math.round(history[history.length - 1].value) })}
                     tooltipBgColor={C.elevated}
                     tooltipTextColor={C.foreground}
                   />
                 </View>
                 <Text style={[styles.caption, { color: C.textMuted, marginTop: Spacing.sm }]}>
-                  Dashes mark the low and high zones.
+                  {tr('Dashes mark the low and high zones.')}
                 </Text>
               </View>
             )}
@@ -622,7 +623,7 @@ export default function HealthScreen() {
             {/* YOUR SIGNALS — your data, read like a coach (not a BI grid) */}
             {hasData && (
               <View style={{ gap: Spacing.lg }}>
-                <Text style={[styles.signalsTitle, { color: C.textMuted }]}>Your signals</Text>
+                <Text style={[styles.signalsTitle, { color: C.textMuted }]}>{tr('Your signals')}</Text>
                 {SIGNAL_ORDER.filter((m) => (series[m]?.length ?? 0) > 0).map((m) => {
                   const def = dailyMetricDef(m);
                   if (!def) return null;
@@ -644,7 +645,7 @@ export default function HealthScreen() {
             {deviceMetrics.size > 0 && (
               <View style={styles.connLine}>
                 <View style={[styles.statusDot, { backgroundColor: Colors.success }]} />
-                <Text style={[styles.connText, { color: C.textMuted }]}>Syncing from {HUB_LABEL}.</Text>
+                <Text style={[styles.connText, { color: C.textMuted }]}>{tr('Syncing from {HUB_LABEL}.', { HUB_LABEL })}</Text>
               </View>
             )}
 
@@ -656,8 +657,8 @@ export default function HealthScreen() {
               <>
                 <Text style={[styles.worksWith, { color: C.textMuted }]}>
                   {healthExportAvailable()
-                    ? 'Allow workouts: your runs, rides and swims land in History, and your lifting is saved to Apple Health.'
-                    : 'Allow workouts and your runs, rides and swims land in History.'}
+                    ? tr('Allow workouts: your runs, rides and swims land in History, and your lifting is saved to Apple Health.')
+                    : tr('Allow workouts and your runs, rides and swims land in History.')}
                 </Text>
                 <Pressable
                   onPress={() => {
@@ -672,7 +673,7 @@ export default function HealthScreen() {
                   ) : (
                     <>
                       <Icon name="activity" size={IconSize.md} color={C.foreground} />
-                      <Text style={[styles.ghostText, { color: C.foreground }]}>Allow workouts</Text>
+                      <Text style={[styles.ghostText, { color: C.foreground }]}>{tr('Allow workouts')}</Text>
                     </>
                   )}
                 </Pressable>
@@ -688,7 +689,7 @@ export default function HealthScreen() {
                 ) : (
                   <>
                     <Icon name="refresh-cw" size={IconSize.md} color={C.foreground} />
-                    <Text style={[styles.ghostText, { color: C.foreground }]}>Sync now</Text>
+                    <Text style={[styles.ghostText, { color: C.foreground }]}>{tr('Sync now')}</Text>
                   </>
                 )}
               </Pressable>
@@ -708,19 +709,19 @@ export default function HealthScreen() {
               >
                 <Text style={[styles.statusText, { color: C.foreground }]}>
                   {status.kind === 'logged'
-                    ? 'Logged. Drona AI folded it into your readiness.'
+                    ? tr('Logged. Drona AI folded it into your readiness.')
                     : status.kind === 'steps_logged'
-                    ? `Saved ${formatStepsFull(status.steps)} steps for today. They count toward your step goal.`
+                    ? tr('Saved {steps} steps for today. They count toward your step goal.', { steps: formatStepsFull(status.steps) })
                     : status.kind === 'done'
                       ? (status.cardio ?? 0) > 0
-                        ? `Brought in ${status.cardio === 1 ? '1 cardio session' : `${status.cardio} cardio sessions`} from ${HUB_LABEL}. They count toward this week.`
+                        ? tr('Brought in {x} from {HUB_LABEL}. They count toward this week.', { x: status.cardio === 1 ? tr('1 cardio session') : tr('{n} cardio sessions', { n: status.cardio }), HUB_LABEL })
                         : (status.written ?? 0) > 0
-                        ? `Synced ${status.written} readings. Drona AI folded them into your readiness.`
+                        ? tr('Synced {written} readings. Drona AI folded them into your readiness.', { written: status.written })
                         : Platform.OS === 'ios' && !hasData
-                          ? 'If you just allowed access, give it a moment. If nothing shows, check Apple Health, then Sharing, then Overload.'
-                          : 'Connected. No new readings yet, so nothing to pull right now.'
+                          ? tr('If you just allowed access, give it a moment. If nothing shows, check Apple Health, then Sharing, then Overload.')
+                          : tr('Connected. No new readings yet, so nothing to pull right now.')
                       : status.kind === 'unavailable'
-                        ? `${HUB_LABEL} is not set up on this device yet. Open it, allow Overload, then try again.`
+                        ? tr('{HUB_LABEL} is not set up on this device yet. Open it, allow Overload, then try again.', { HUB_LABEL })
                         : status.message}
                 </Text>
               </View>
@@ -847,39 +848,39 @@ function SharpenSection({
   const rows: { icon: IconName; label: string; state: SharpenState; note: string; onEdit?: () => void }[] = [
     {
       icon: 'moon',
-      label: 'Sleep',
+      label: tr('Sleep'),
       state: 'active',
-      note: sleepManual ? 'Logged by hand.' : 'Synced from your tracker.',
+      note: sleepManual ? tr('Logged by hand.') : tr('Synced from your tracker.'),
       onEdit: sleepManual ? onEditSleep : undefined,
     },
     {
       icon: 'heart',
-      label: 'Resting heart rate',
+      label: tr('Resting heart rate'),
       state: rhrState,
-      note: rhrState === 'active' ? 'Reading your recovery.'
-        : rhrState === 'building' ? 'Coming in. A few more days.'
-        : 'Needs a heart rate wearable.',
+      note: rhrState === 'active' ? tr('Reading your recovery.')
+        : rhrState === 'building' ? tr('Coming in. A few more days.')
+        : tr('Needs a heart rate wearable.'),
     },
     {
       icon: 'heart-pulse',
       label: 'HRV',
       state: hrvState,
-      note: hrvState === 'active' ? 'Tuning how recovered you are.'
-        : hrvState === 'building' ? 'Coming in. A few more days.'
-        : 'Needs a tracker worn overnight.',
+      note: hrvState === 'active' ? tr('Tuning how recovered you are.')
+        : hrvState === 'building' ? tr('Coming in. A few more days.')
+        : tr('Needs a tracker worn overnight.'),
     },
-    { icon: 'dumbbell', label: 'Training load', state: 'active', note: 'From your workouts.' },
+    { icon: 'dumbbell', label: tr('Training load'), state: 'active', note: tr('From your workouts.') },
     {
       icon: 'pie-chart',
-      label: 'Nutrition',
+      label: tr('Nutrition'),
       state: dietContrib ? 'active' : 'missing',
-      note: dietContrib ? dietContrib.note : 'Log food to add it.',
+      note: dietContrib ? dietContrib.note : tr('Log food to add it.'),
     },
   ];
 
   return (
     <View style={[styles.card, { backgroundColor: C.card, borderColor: C.borderSubtle }, Shadow.card]}>
-      <Text style={[styles.sectionTitle, { color: C.foreground, marginBottom: Spacing.sm }]}>Sharpen the read</Text>
+      <Text style={[styles.sectionTitle, { color: C.foreground, marginBottom: Spacing.sm }]}>{tr('Sharpen the read')}</Text>
       {rows.map((row) => {
         const statusColor = row.state === 'active' ? C.foreground : row.state === 'building' ? C.warningText : C.textMuted;
         const statusIcon: IconName = row.state === 'active' ? 'check-circle' : row.state === 'building' ? 'clock' : 'plus-circle';
@@ -893,7 +894,7 @@ function SharpenSection({
                 <Text style={[styles.sharpLabel, { color: C.foreground }]}>{row.label}</Text>
                 {row.onEdit && (
                   <Pressable onPress={row.onEdit} hitSlop={8}>
-                    <Text style={[styles.sharpEdit, { color: C.accentText }]}>Edit</Text>
+                    <Text style={[styles.sharpEdit, { color: C.accentText }]}>{tr('Edit')}</Text>
                   </Pressable>
                 )}
               </View>
@@ -934,12 +935,12 @@ function SignalCard({
   if (enough) {
     const dev = (latest - mean) / sd;
     if (Math.abs(dev) < 0.5) {
-      caption = 'Right around your normal';
+      caption = tr('Right around your normal');
     } else if (info?.higherBetter == null) {
-      caption = latest > mean ? 'Up from your usual' : 'Down from your usual';
+      caption = latest > mean ? tr('Up from your usual') : tr('Down from your usual');
     } else {
       const good = (latest > mean) === info.higherBetter;
-      caption = latest > mean ? 'Above your normal' : 'Below your normal';
+      caption = latest > mean ? tr('Above your normal') : tr('Below your normal');
       capColor = good ? C.successText : C.dangerText;
     }
   }
@@ -956,7 +957,7 @@ function SignalCard({
         </View>
         <Pressable onPress={onAsk} hitSlop={8} style={[styles.askChip, { backgroundColor: C.muted }]}>
           <Icon name="message-circle" size={11} color={C.accentText} />
-          <Text style={[styles.askText, { color: C.accentText }]}>Ask Drona AI</Text>
+          <Text style={[styles.askText, { color: C.accentText }]}>{tr('Ask Drona AI')}</Text>
         </Pressable>
       </View>
 
@@ -983,7 +984,7 @@ function SignalCard({
           />
         </View>
       ) : (
-        <Text style={[styles.sigMeaning, { color: C.textDim, marginTop: 4 }]}>Building history. Check back in a few days.</Text>
+        <Text style={[styles.sigMeaning, { color: C.textDim, marginTop: 4 }]}>{tr('Building history. Check back in a few days.')}</Text>
       )}
     </View>
   );

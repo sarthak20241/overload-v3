@@ -8,6 +8,7 @@
  */
 
 /** No day takes more steps than this; anything above is a typo. */
+import { locale } from './i18n.ts';
 export const MAX_MANUAL_STEPS = 100_000;
 
 /** The sheet's quick picks, and the stepper's step. */
@@ -39,7 +40,7 @@ export function parseStepsText(raw: string): number | null {
 
 /** 10500 -> "10,500", for the box and the card. */
 export function formatStepsFull(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
+  return Math.round(n).toLocaleString(locale('en-US'));
 }
 
 /** Clamp a stepper move to 0..MAX_MANUAL_STEPS. */

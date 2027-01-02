@@ -7,6 +7,7 @@
  * Pure: no React, no network (lib/coachSeed.test.ts).
  */
 import { cardKey, isKeptTool, type StoredCard } from './chatCards.ts';
+import { tr } from './i18n.ts';
 
 export interface CoachSeed {
   /** What the user wrote in the food box. */
@@ -29,9 +30,9 @@ export function readCoachCard(raw: unknown): CoachSeed['card'] | null {
 
 /** The button's words. The tap opens the card; nothing is saved by it. */
 export function seedButtonLabel(name: string): string {
-  if (name === TARGETS_CARD) return 'See the new goal';
-  if (name === 'change_schedule' || name === 'plan_day_workout') return 'See the change';
-  return 'Check and confirm';
+  if (name === TARGETS_CARD) return tr('See the new goal');
+  if (name === 'change_schedule' || name === 'plan_day_workout') return tr('See the change');
+  return tr('Check and confirm');
 }
 
 export interface SeedTurn { id: string; role: 'user' | 'assistant'; content: string; cards?: StoredCard[] }

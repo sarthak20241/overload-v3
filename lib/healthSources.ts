@@ -15,6 +15,7 @@
  * .planning/holistic-tracking-plan.md (section 2, "Source apps").
  */
 import type { MetricSource } from './dailyMetrics';
+import { tr } from './i18n.ts';
 
 /** A platform hub a source's data flows through. Aligns with MetricSource. */
 export type HealthHub = Extract<MetricSource, 'healthkit' | 'health_connect'>;
@@ -36,42 +37,42 @@ export interface HealthSourceDef {
 export const HEALTH_SOURCES: HealthSourceDef[] = [
   {
     id: 'apple_health', name: 'Apple Health', hubs: ['healthkit'], icon: 'heart',
-    setupHint: 'On as soon as you let Overload read Apple Health.',
+    setupHint: tr('On as soon as you let Overload read Apple Health.'),
   },
   {
     id: 'apple_watch', name: 'Apple Watch', hubs: ['healthkit'], icon: 'watch',
-    setupHint: 'Comes through Apple Health. Your best source for HRV and sleep stages.',
+    setupHint: tr('Comes through Apple Health. Your best source for HRV and sleep stages.'),
   },
   {
     id: 'google_fit', name: 'Google Fit', hubs: ['health_connect'], icon: 'activity',
-    setupHint: 'Turn on Health Connect sync inside Google Fit, then connect Health Connect here.',
-    caveat: 'Google Fit is winding down. Its data now flows through Health Connect.',
+    setupHint: tr('Turn on Health Connect sync inside Google Fit, then connect Health Connect here.'),
+    caveat: tr('Google Fit is winding down. Its data now flows through Health Connect.'),
   },
   {
     id: 'samsung_health', name: 'Samsung Health', hubs: ['health_connect'], icon: 'smartphone',
-    setupHint: 'In Samsung Health, open Settings then Health Connect and allow sharing.',
+    setupHint: tr('In Samsung Health, open Settings then Health Connect and allow sharing.'),
   },
   {
     id: 'fitbit', name: 'Fitbit', hubs: ['health_connect'], icon: 'activity',
-    setupHint: 'Enable Health Connect in the Fitbit app, then connect Health Connect here.',
+    setupHint: tr('Enable Health Connect in the Fitbit app, then connect Health Connect here.'),
   },
   {
     id: 'garmin', name: 'Garmin', hubs: ['healthkit', 'health_connect'], icon: 'watch',
-    setupHint: 'Comes through Apple Health or Health Connect. A strong source for HRV.',
+    setupHint: tr('Comes through Apple Health or Health Connect. A strong source for HRV.'),
   },
   {
     id: 'oura', name: 'Oura', hubs: ['healthkit', 'health_connect'], icon: 'circle',
-    setupHint: 'Comes through Apple Health or Health Connect.',
-    caveat: 'Sleep and resting heart rate flow through; its own readiness score does not.',
+    setupHint: tr('Comes through Apple Health or Health Connect.'),
+    caveat: tr('Sleep and resting heart rate flow through; its own readiness score does not.'),
   },
   {
     id: 'whoop', name: 'Whoop', hubs: ['healthkit', 'health_connect'], icon: 'circle',
-    setupHint: 'Comes through Apple Health or Health Connect.',
-    caveat: 'Recovery, sleep and resting heart rate flow through; steps and SDNN HRV do not.',
+    setupHint: tr('Comes through Apple Health or Health Connect.'),
+    caveat: tr('Recovery, sleep and resting heart rate flow through; steps and SDNN HRV do not.'),
   },
   {
     id: 'smart_scale', name: 'Smart scale', hubs: ['healthkit', 'health_connect'], icon: 'trending-up',
-    setupHint: 'Withings, and similar scales write bodyweight through Apple Health or Health Connect.',
+    setupHint: tr('Withings, and similar scales write bodyweight through Apple Health or Health Connect.'),
   },
 ];
 

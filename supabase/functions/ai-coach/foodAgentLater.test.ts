@@ -798,3 +798,19 @@ Deno.test("copies that do not fit a full card: the card stays as it is, with a p
   assertEquals(out.kind, "reply");
   if (out.kind === "reply") assert(out.text.includes("left off Paneer"), out.text);
 });
+
+Deno.test("a German app: the older food agent is told the language too, an English one sends what it sent before", async () => {
+  const systemOf = async (language?: string) => {
+    const bodies: Record<string, unknown>[] = [];
+    configure(async (b) => {
+      bodies.push(b);
+      return { ok: true, data: { content: [{ type: "tool_use", id: "t", name: "reply", input: { text: "Sure." } }] } };
+    });
+    await runLaterMessage({ agent: agentArgs({ text: "is dal good for me?", language }), cardOpen: true, fallbackParse: async () => noParseResult() });
+    return String(bodies[0].system);
+  };
+  const english = await systemOf();
+  const german = await systemOf("de");
+  assertFalse(english.includes("German"));
+  assert(german.startsWith(english) && german.includes("German"));
+});

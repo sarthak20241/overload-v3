@@ -25,6 +25,7 @@ import { createSavedMeal, type ParsedMealItem } from '@/lib/dietData';
 import { NAME_MAX } from '@/lib/nameMeal';
 import { useSupabaseClient } from '@/lib/supabase';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -128,36 +129,36 @@ export function SaveMealSheet({ open, items, onClose, onSaved }: Props) {
 
             <View style={s.header}>
               <View style={{ flex: 1 }}>
-                <Text style={[s.title, { color: C.foreground }]}>Name this meal</Text>
-                <Text style={[s.subtitle, { color: C.mutedFg }]}>Next time, just say the name and I log it.</Text>
+                <Text style={[s.title, { color: C.foreground }]}>{tr('Name this meal')}</Text>
+                <Text style={[s.subtitle, { color: C.mutedFg }]}>{tr('Next time, just say the name and I log it.')}</Text>
               </View>
-              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
+              <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel={tr('Close')}>
                 <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
             </View>
 
             {/* Name */}
             <View style={[s.field, { borderColor: C.borderSubtle }]}>
-              <Text style={[s.fieldLabel, { color: C.textSecondary }]}>Name</Text>
+              <Text style={[s.fieldLabel, { color: C.textSecondary }]}>{tr('Name')}</Text>
               <SheetTextInput
                 style={[s.nameInput, { color: C.foreground, backgroundColor: C.muted }]}
                 value={name}
                 onChangeText={setName}
-                placeholder="Like: gym shake"
+                placeholder={tr('Like: gym shake')}
                 placeholderTextColor={C.textDim}
                 maxLength={NAME_MAX}
                 returnKeyType="done"
-                accessibilityLabel="Name"
+                accessibilityLabel={tr('Name')}
               />
             </View>
 
             <Text style={[s.summary, { color: C.textMuted }]}>
-              {`${r0(total.kcal)} kcal · ${r0(total.p)} g protein · ${items.length} item${items.length === 1 ? '' : 's'}`}
+              {(items.length === 1 ? tr('{kcal} kcal · {p} g protein · {n} item', { kcal: r0(total.kcal), p: r0(total.p), n: items.length }) : tr('{kcal} kcal · {p} g protein · {n} items', { kcal: r0(total.kcal), p: r0(total.p), n: items.length }))}
             </Text>
 
             <Pressable onPress={onSave} disabled={busy || !name.trim()} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy || !name.trim() ? 0.5 : 1 }]}>
               <Icon name="bookmark" size={15} color={C.primaryFg} />
-              <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save'}</Text>
+              <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? tr('Saving...') : tr('Save')}</Text>
             </Pressable>
           </Pressable>
         </SheetView>

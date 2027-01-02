@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { missingColumn, missingTable, nextColumnSet, withoutColumns } from "./missingColumn.ts";
+import { missingFunction, missingColumn, missingTable, nextColumnSet, withoutColumns } from "./missingColumn.ts";
 
 const COLS = ["activity_steps_target", "cardio_sessions_per_week"];
 
@@ -92,4 +92,14 @@ Deno.test("nextColumnSet skips straight to the first set without the column the 
   const withRoutine = [["id", "routine_id", "job_text"], ["id", "routine_id"], ["id"]];
   assertEquals(nextColumnSet(err("routine_id"), withRoutine, 0), 2);
   assertEquals(nextColumnSet({ code: "PGRST204", message: "Could not find the 'job_text' column of 'coach_program_phases' in the schema cache" }, withRoutine, 0), 1);
+});
+
+Deno.test("missingFunction: only a missing function of that name", () => {
+  const no = { code: "PGRST202", message: "Could not find the function public.search_foods_smart(country, lim, q) in the schema cache" };
+  assertEquals(missingFunction(no, "search_foods_smart"), true);
+  assertEquals(missingFunction({ code: "42883", message: "function search_foods_smart(text) does not exist" }, "search_foods_smart"), true);
+  // Another function that is missing inside ours, a slow search, no internet: not this.
+  assertEquals(missingFunction({ code: "42883", message: "function levenshtein(text, text) does not exist" }, "search_foods_smart"), false);
+  assertEquals(missingFunction({ code: "57014", message: "canceling statement: search_foods_smart" }, "search_foods_smart"), false);
+  assertEquals(missingFunction(null, "search_foods_smart"), false);
 });

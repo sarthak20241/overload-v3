@@ -4,7 +4,7 @@
  * Arrived at from a meal's "Add" on the day view. Header carries a meal selector
  * so you can retarget without going back. Empty query shows the user's Recents
  * (global — no regional seed); typing hits the relevance-ranked catalog
- * (search_foods_ranked RPC). A row's "+" quick-logs one default serving and keeps
+ * (search_foods_smart RPC). A row's "+" quick-logs the portion it shows and keeps
  * you here for multi-add; tapping the row opens the full food detail to choose a
  * portion. Calm/mature system: Inter, tabular figures, lime only on the action.
  *
@@ -24,6 +24,10 @@
  * Foods the user logged before (by hand or with Drona) match first, tagged, at
  * last time's portion (lib/yourFoods): most of a diary has no catalog row, so
  * the catalog alone could not find the food they eat every day.
+ *
+ * An amount in the search ("2 roti", "20g gajak") is not searched for: each row
+ * shows that much of its food, and "+" logs exactly what the row says
+ * (lib/foodQuery). Near misses sit last, under "Close matches".
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -49,8 +53,8 @@ import {
   type PickerFood, type SavedMeal,
 } from '@/lib/dietData';
 import { defaultServing, formatServing, resolveBaseAmount, searchFoods, type MealType } from '@/lib/foods';
-import { foodAmountIn, servingLabelIn } from '@/lib/unitPrefs';
-import { matchYourFoods, mergeYourFoods, portionText, type YourFood } from '@/lib/yourFoods';
+import { isWeight, portionFor, readFoodQuery } from '@/lib/foodQuery';
+import { matchYourFoods, mergeYourFoods, portionText, yourFoodKey, type YourFood } from '@/lib/yourFoods';
 import { haptics } from '@/lib/haptics';
 import { dronaLogText, searchPlaceholder, setPendingParse } from '@/lib/pendingParse';
 import { createSearchLog, type SearchLog } from '@/lib/foodSearchLog';
@@ -65,6 +69,7 @@ import { getAutoLog } from '@/lib/autoLog';
 import { useCoachAccess } from '@/hooks/useCoachAccess';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { tr } from '@/lib/i18n';
 
 type SearchTab = 'all' | 'meals';
 /** 'quick' is not a pane — it opens the Quick add screen and the row stays on
@@ -72,19 +77,27 @@ type SearchTab = 'all' | 'meals';
  *  the eye looks for "the other way to log", not above the list as a wide banner. */
 type TabKey = SearchTab | 'quick';
 const TABS: { key: TabKey; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'meals', label: 'My Meals' },
-  { key: 'quick', label: 'Quick add' },
+  { key: 'all', label: tr('All') },
+  { key: 'meals', label: tr('My Meals') },
+  { key: 'quick', label: tr('Quick add') },
 ];
 
 const MEALS: { type: MealType; label: string; icon: IconName }[] = [
-  { type: 'breakfast', label: 'Breakfast', icon: 'sunrise' },
-  { type: 'lunch', label: 'Lunch', icon: 'sun' },
-  { type: 'dinner', label: 'Dinner', icon: 'sunset' },
-  { type: 'snack', label: 'Snacks', icon: 'apple' },
+  { type: 'breakfast', label: tr('Breakfast'), icon: 'sunrise' },
+  { type: 'lunch', label: tr('Lunch'), icon: 'sun' },
+  { type: 'dinner', label: tr('Dinner'), icon: 'sunset' },
+  { type: 'snack', label: tr('Snacks'), icon: 'apple' },
 ];
-const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? 'Meal';
+const labelOf = (m: MealType) => MEALS.find((x) => x.type === m)?.label ?? tr('Meal');
 const round = (n: number) => Math.round(n);
+
+/** Their own foods for what is typed: "5 star" as it is, then without the amount. */
+function yoursFor(foods: YourFood[], query: string): YourFood[] {
+  const q = readFoodQuery(query);
+  const asTyped = matchYourFoods(foods, q.raw);
+  if (!q.amount) return asTyped;
+  return [...asTyped, ...matchYourFoods(foods, q.words).filter((f) => !asTyped.includes(f))].slice(0, 8);
+}
 
 export default function FoodSearchScreen() {
   const { C } = useTheme();
@@ -180,7 +193,7 @@ export default function FoodSearchScreen() {
     const t = setTimeout(async () => {
       // Paint the offline staple matches instantly (no network wait); the full
       // catalog (the RPC, now trigram-indexed) replaces them a moment later.
-      const bundled = searchFoods(qq);
+      const bundled = searchFoods(readFoodQuery(qq).words);
       if (!cancelled && bundled.length > 0) { setResults(bundled); setSearching(false); }
       try {
         const r = await searchCatalog(supabase, qq);
@@ -190,7 +203,8 @@ export default function FoodSearchScreen() {
           // found nothing, with their words, are the catalog's gap list.
           searchLog.finished({
             query: qq, resultCount: r.length, bundledCount: bundled.length,
-            yoursCount: matchYourFoods(yourFoodsNow.current, qq).length, tab,
+            closeCount: r.filter((f) => f.close).length,
+            yoursCount: yoursFor(yourFoodsNow.current, qq).length, tab,
           });
         }
       } finally {
@@ -207,8 +221,23 @@ export default function FoodSearchScreen() {
   const showingRecents = query.trim().length === 0;
   // The user's own foods match on the device at once, ahead of the catalog,
   // which arrives after the debounce and drops the copies shown here.
-  const mine = useMemo(() => matchYourFoods(yourFoods, query), [yourFoods, query]);
-  const data = showingRecents ? recents ?? [] : mergeYourFoods(mine, results);
+  const mine = useMemo(() => yoursFor(yourFoods, query), [yourFoods, query]);
+  const data: PickerFood[] = showingRecents ? recents ?? [] : mergeYourFoods(mine, results);
+  // Where the near misses begin, or -1.
+  const closeStarts = showingRecents ? -1 : data.findIndex((f) => f.close);
+  const typed = useMemo(() => readFoodQuery(query), [query]);
+
+  /** What a row shows and "+" logs: the amount typed, else last time's portion
+   *  of their own food, else the food's usual one. */
+  function rowPortion(item: PickerFood): { food: PickerFood; quantity: number; label: string; grams: number; typed: boolean } {
+    const food = item.servings.length ? item : { ...item, servings: [defaultServing(item)] };
+    let p = portionFor(food, typed);
+    if (!p.typed && item.yours) p = { quantity: item.yours.quantity, label: item.yours.servingLabel, typed: false };
+    const grams = resolveBaseAmount(food, p.label, p.quantity);
+    if (grams != null) return { food, ...p, grams };
+    const ds = defaultServing(food);
+    return { food, quantity: 1, label: ds.label, grams: ds.grams, typed: false };
+  }
   // What the Drona row would send, or null when it is hidden: guests (parse
   // needs a session, so it would 401), the My Meals tab, and a query too short
   // to be a meal. A single food name still gets the row; picking is the user's.
@@ -259,18 +288,22 @@ export default function FoodSearchScreen() {
   function openDetail(food: PickerFood) {
     Keyboard.dismiss();
     searchLog.flush();
-    track('food_picked', { action: 'open_detail', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
+    const p = rowPortion(food);
+    track('food_picked', { action: 'open_detail', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours, close: !!food.close, typed_amount: p.typed });
     setLogMeal(meal); // detail reads the target meal from the store on focus
+    // A row with no portions yet shows "100 g"; detail loads the real ones, so
+    // it must not be told to open at 100 g.
+    const keep = p.typed || !!food.yours || food.servings.length > 0;
     router.push({
       pathname: '/food-detail',
       // Explicitly blank the AI params: /food-detail is a retained route, so a
       // prior "Ask Drona" visit's source/assumption would otherwise linger and
       // wrongly badge + AI-log this plain catalog tap.
-      // qty/unit: one of the user's own foods opens at last time's portion.
+      // qty/unit: detail opens at the portion the row shows.
       params: {
         // key/ids only serve the merge here; leave them out of the route param.
         meal, food: encodeURIComponent(JSON.stringify({ ...food, key: undefined, ids: undefined })), source: '', assumption: '',
-        qty: food.yours ? String(food.yours.quantity) : '', unit: food.yours?.servingLabel ?? '',
+        qty: keep ? String(p.quantity) : '', unit: keep ? p.label : '',
       },
     });
   }
@@ -334,19 +367,13 @@ export default function FoodSearchScreen() {
   async function quickAdd(food: PickerFood, key: string) {
     if (!supabase || isDoubleTap(key)) return;
     searchLog.flush();
-    track('food_picked', { action: 'quick_add', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours });
+    const p = rowPortion(food);
+    track('food_picked', { action: 'quick_add', from: showingRecents ? 'recents' : 'results', meal, has_food_id: !!food.id, yours: !!food.yours, close: !!food.close, typed_amount: p.typed });
     try {
-      const ds = defaultServing(food);
-      // One of the user's own foods logs again at last time's portion.
-      const { error, ids } = await logFood(supabase, {
-        mealType: meal,
-        food: { ...food, servings: food.servings.length ? food.servings : [ds] },
-        servingLabel: food.yours?.servingLabel ?? ds.label,
-        quantity: food.yours?.quantity ?? 1,
-      });
+      const { error, ids } = await logFood(supabase, { mealType: meal, food: p.food, servingLabel: p.label, quantity: p.quantity });
       if (error) { haptics.warning(); return; }
       haptics.success();
-      setToast(`Added to ${labelOf(meal)}`);
+      setToast(tr('Added to {meal}', { meal: labelOf(meal) }));
       if (toastTimer.current) clearTimeout(toastTimer.current);
       toastTimer.current = setTimeout(() => setToast(null), 1600);
       // Both lists come from the diary, so they wait for the save. The row does not.
@@ -396,8 +423,8 @@ export default function FoodSearchScreen() {
         <Pressable style={{ flex: 1, paddingRight: Spacing.md }} onPress={() => openEditMeal(item)} android_ripple={{ color: C.surfaceHover }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
           <Text style={s.rowMeta}>
-            {round(item.kcal)} cal<Text style={s.rowDot}>  ·  </Text>
-            {`${item.items.length} item${item.items.length === 1 ? '' : 's'}`}
+            {round(item.kcal)}{' '}{tr('cal')}<Text style={s.rowDot}>  ·  </Text>
+            {(item.items.length === 1 ? tr('{n} item', { n: item.items.length }) : tr('{n} items', { n: item.items.length }))}
           </Text>
           <View style={s.rowMacros}>
             <Text style={[s.macro, { color: C.macro.protein }]}>{round(item.protein_g)}<Text style={s.macroU}> P</Text></Text>
@@ -417,16 +444,13 @@ export default function FoodSearchScreen() {
   };
 
   const renderItem = ({ item, index }: { item: PickerFood; index: number }) => {
-    const ds = defaultServing(item);
-    // One of the user's own foods shows last time's portion ("2 roti").
     const yours = item.yours;
-    const grams = yours
-      ? resolveBaseAmount({ ...item, servings: item.servings.length ? item.servings : [ds] }, yours.servingLabel, yours.quantity) ?? ds.grams
-      : ds.grams;
-    const portion = !yours ? servingLabelIn(ds.label, foodUnit)
-      : foodAmountIn(yours.quantity, yours.servingLabel, foodUnit).label === yours.servingLabel ? portionText(yours)
-      : formatServing(yours.quantity, yours.servingLabel, foodUnit);
-    const f = grams / 100;
+    const p = rowPortion(item);
+    const portion = isWeight(p.label) ? formatServing(p.quantity, p.label, foodUnit)
+      : portionText({ quantity: p.quantity, servingLabel: p.label });
+    const f = p.grams / 100;
+    // Most names already carry the brand.
+    const brand = item.brand && !yourFoodKey(item.name).includes(yourFoodKey(item.brand)) ? item.brand : null;
     const kc = item.kcal * f;
     const key = keyOf(item, index);
     // Under Drona's box, with words typed, "Log" is the one bright control:
@@ -435,22 +459,23 @@ export default function FoodSearchScreen() {
     // The user's own foods come first (mergeYourFoods); the catalog rows
     // after them get their own label.
     const catalogStarts = quiet && mine.length > 0 && index === mine.length;
+    const head = index === closeStarts ? tr('Close matches') : catalogStarts ? tr('From the catalog') : null;
     return (
       <>
-      {catalogStarts && (
+      {head && (
         <View style={s.listHead}>
-          <Text style={s.listHeadTxt}>From the catalog</Text>
+          <Text style={s.listHeadTxt}>{head}</Text>
         </View>
       )}
       <Pressable style={s.row} onPress={() => openDetail(item)} android_ripple={{ color: C.surfaceHover }}>
         <View style={{ flex: 1, paddingRight: Spacing.md }}>
           <Text style={s.rowName} numberOfLines={2}>{item.name}</Text>
-          <Text style={s.rowMeta}>{round(kc)} cal<Text style={s.rowDot}>  ·  </Text>{portion}</Text>
+          <Text style={s.rowMeta}>{round(kc)}{' '}{tr('cal')}<Text style={s.rowDot}>  ·  </Text>{portion}{brand && <><Text style={s.rowDot}>  ·  </Text>{brand}</>}</Text>
           {yours && (
             <View style={s.tags}>
-              <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>You logged this</Text>
+              <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>{tr('You logged this')}</Text>
               {yours.estimate && (
-                <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>Estimate</Text>
+                <Text style={[s.tag, { color: C.textMuted, borderColor: C.border }]}>{tr('Estimate')}</Text>
               )}
             </View>
           )}
@@ -488,7 +513,7 @@ export default function FoodSearchScreen() {
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Pressable style={s.mealSel} onPress={() => setMealOpen((o) => !o)} hitSlop={8}>
-          <Text style={s.mealSelTxt}>Add to {labelOf(meal)}</Text>
+          <Text style={s.mealSelTxt}>{tr('Add to {meal}', { meal: labelOf(meal) })}</Text>
           <Icon name={mealOpen ? 'chevron-up' : 'chevron-down'} size={16} color={C.textMuted} />
         </Pressable>
         <View style={s.back} />
@@ -519,7 +544,7 @@ export default function FoodSearchScreen() {
         // around it: a box inside a box read as heavy.
         <View style={s.ai}>
           {/* Says whose box this is before a letter is typed. */}
-          <Text style={s.aiEyebrow}>Log with Drona AI</Text>
+          <Text style={s.aiEyebrow}>{tr('Log with Drona AI')}</Text>
           <View style={[s.aiField, { backgroundColor: C.inputBg, borderColor: C.primaryBorder }]}>
             {/* Drona's face where a search box has its magnifier: the same
                 mark as his line on the Nutrition screen. */}
@@ -547,7 +572,7 @@ export default function FoodSearchScreen() {
               autoFocus
             />
             {query.length > 0 && !micBusy && (
-              <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel="Clear">
+              <Pressable onPress={() => setQuery('')} hitSlop={8} style={s.aiClear} accessibilityRole="button" accessibilityLabel={tr('Clear')}>
                 <Icon name="x" size={16} color={C.textMuted} />
               </Pressable>
             )}
@@ -574,9 +599,9 @@ export default function FoodSearchScreen() {
                 ]}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: query.trim().length > 0 && !dronaOffer }}
-                accessibilityLabel={dronaOffer ? `Log ${dronaOffer} with Drona AI. ${PARSE_SPEED_COPY[runningSpeed].title} mode.` : 'Type what you ate'}
+                accessibilityLabel={dronaOffer ? tr('Log {dronaOffer} with Drona AI. {title} mode.', { dronaOffer, title: PARSE_SPEED_COPY[runningSpeed].title }) : tr('Type what you ate')}
               >
-                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>Log</Text>}
+                {dronaOffer && <Text style={[s.aiSendTxt, { color: C.background }]}>{tr('Log')}</Text>}
                 <Icon name="arrow-up" size={dronaOffer ? 14 : 17} color={C.background} />
               </Pressable>
             )}
@@ -599,22 +624,22 @@ export default function FoodSearchScreen() {
                       style={[s.modeSeg, on && { backgroundColor: C.muted }]}
                       accessibilityRole={locked ? 'button' : 'radio'}
                       accessibilityState={locked ? undefined : { selected: on }}
-                      accessibilityLabel={locked ? `${copy.title}. ${copy.sub} Overload Pro.` : `${copy.title}. ${copy.sub}`}
-                      accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
+                      accessibilityLabel={locked ? tr('{title}. {sub} Overload Pro.', { title: copy.title, sub: copy.sub }) : `${copy.title}. ${copy.sub}`}
+                      accessibilityHint={locked ? tr('Opens the upgrade screen') : undefined}
                     >
                       <Text maxFontSizeMultiplier={1.3} style={[s.modeTxt, { color: on ? C.foreground : C.textMuted }]}>{copy.title}</Text>
-                      {locked && <Text maxFontSizeMultiplier={1.3} style={[s.modePro, { color: C.accentText }]}>PRO</Text>}
+                      {locked && <Text maxFontSizeMultiplier={1.3} style={[s.modePro, { color: C.accentText }]}>{tr('PRO')}</Text>}
                     </Pressable>
                   );
                 })}
               </View>
               <Text style={[s.aiSub, !canUseAuto && { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
-                {autoLog ? 'Goes straight into your diary.' : PARSE_SPEED_COPY[runningSpeed].sub}
+                {autoLog ? tr('Goes straight into your diary.') : PARSE_SPEED_COPY[runningSpeed].sub}
               </Text>
             </View>
           ) : (
             <>
-              <Text style={s.aiSub}>Type the whole meal. Drona AI works out the calories.</Text>
+              <Text style={s.aiSub}>{tr('Type the whole meal. Drona AI works out the calories.')}</Text>
               {/* The photo way in, said in words: an icon alone was easy to
                   miss. Only where meal photos are on; gone once there are
                   words, since a photo starts a meal. */}
@@ -623,14 +648,14 @@ export default function FoodSearchScreen() {
                   onPress={openPhoto}
                   style={({ pressed }) => [s.snap, { backgroundColor: C.card, borderColor: C.borderSubtle }, pressed && { opacity: 0.8 }]}
                   accessibilityRole="button"
-                  accessibilityLabel="Snap your meal. Take a photo and Drona AI reads the food."
+                  accessibilityLabel={tr('Snap your meal. Take a photo and Drona AI reads the food.')}
                 >
                   <View style={[s.snapIcon, { backgroundColor: C.muted }]}>
                     <Icon name="camera" size={15} color={C.foreground} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={s.snapTitle}>Snap your meal</Text>
-                    <Text style={s.snapSub}>Take a photo. Drona AI reads the food.</Text>
+                    <Text style={s.snapTitle}>{tr('Snap your meal')}</Text>
+                    <Text style={s.snapSub}>{tr('Take a photo. Drona AI reads the food.')}</Text>
                   </View>
                   <Icon name="chevron-right" size={16} color={C.textDim} />
                 </Pressable>
@@ -698,15 +723,15 @@ export default function FoodSearchScreen() {
               <View style={[s.createIcon, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}>
                 <Icon name="plus" size={16} color={C.accentText} />
               </View>
-              <Text style={s.createTxt}>Create a meal</Text>
+              <Text style={s.createTxt}>{tr('Create a meal')}</Text>
             </Pressable>
           }
           ListEmptyComponent={
             <View style={s.empty}>
               <Icon name="bookmark" size={26} color={C.textDim} />
-              <Text style={s.emptyTitle}>No meals yet</Text>
+              <Text style={s.emptyTitle}>{tr('No meals yet')}</Text>
               <Text style={s.emptySub}>
-                Tap “Create a meal” to build one, or save one from a meal you logged.
+                {tr('Tap “Create a meal” to build one, or save one from a meal you logged.')}
               </Text>
             </View>
           }
@@ -717,7 +742,7 @@ export default function FoodSearchScreen() {
       {/* "Or pick ..." with nothing under it to pick would be a dead label. */}
       {showingRecents && (data.length > 0 || !canAskDrona) && (
         <View style={s.listHead}>
-          <Text style={s.listHeadTxt}>{canAskDrona ? 'Or pick a recent food' : 'Recent'}</Text>
+          <Text style={s.listHeadTxt}>{canAskDrona ? tr('Or pick a recent food') : tr('Recent')}</Text>
         </View>
       )}
 
@@ -731,9 +756,10 @@ export default function FoodSearchScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + 80, flexGrow: 1 }}
         ItemSeparatorComponent={() => <View style={[s.sep, { backgroundColor: C.borderSubtle }]} />}
         // The catalog rows are the second way, and say so.
-        ListHeaderComponent={dronaOffer && data.length > 0 ? (
+        // Near misses alone carry their own label.
+        ListHeaderComponent={dronaOffer && data.length > 0 && closeStarts !== 0 ? (
           <View style={s.listHead}>
-            <Text style={s.listHeadTxt}>{mine.length > 0 ? 'Or pick one of your foods' : 'Or pick from the catalog'}</Text>
+            <Text style={s.listHeadTxt}>{mine.length > 0 ? tr('Or pick one of your foods') : tr('Or pick from the catalog')}</Text>
           </View>
         ) : null}
         ListEmptyComponent={
@@ -743,22 +769,22 @@ export default function FoodSearchScreen() {
             <View style={s.empty}>
               <Icon name={showingRecents ? 'clock' : 'search'} size={26} color={C.textDim} />
               <Text style={s.emptyTitle}>
-                {showingRecents ? 'No recent foods yet' : `No matches for “${query.trim()}”`}
+                {showingRecents ? tr('No recent foods yet') : tr('No matches for “{query}”', { query: query.trim() })}
               </Text>
               <Text style={s.emptySub}>
                 {showingRecents
                   ? canAskDrona
-                    ? 'Foods you log show up here, one tap to add again.'
-                    : 'Search the catalog to log your first food. It’ll show up here next time.'
+                    ? tr('Foods you log show up here, one tap to add again.')
+                    : tr('Search the catalog to log your first food. It’ll show up here next time.')
                   // The Drona row above is the AI way in, so this screen never
                   // shows two different Drona buttons at once.
                   : dronaOffer
-                  ? 'Not in the catalog. Send it to Drona AI above and it will work it out.'
-                  : 'Not in the catalog yet.'}
+                  ? tr('Not in the catalog. Send it to Drona AI above and it will work it out.')
+                  : tr('Not in the catalog yet.')}
               </Text>
               {!showingRecents && (
                 <Pressable onPress={() => openQuickAdd('no_match')} hitSlop={8} style={s.quickLink}>
-                  <Text style={s.quickLinkTxt}>Or quick add the calories yourself</Text>
+                  <Text style={s.quickLinkTxt}>{tr('Or quick add the calories yourself')}</Text>
                 </Pressable>
               )}
             </View>

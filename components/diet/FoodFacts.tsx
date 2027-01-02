@@ -11,6 +11,7 @@ import { Spacing, Radius, FontSize, FontWeight, Shadow } from '@/constants/theme
 import { MacroDonut } from '@/components/diet/MacroDonut';
 import type { useTheme } from '@/hooks/useTheme';
 import type { ResolvedNutrients } from '@/lib/foods';
+import { locale, tr } from '@/lib/i18n';
 
 type C = ReturnType<typeof useTheme>['C'];
 const r0 = (n: number) => Math.round(n);
@@ -27,9 +28,9 @@ export function FoodCompositionCard({ n, C }: { n: ResolvedNutrients; C: C }) {
     <View style={[s.compCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
       <MacroDonut kcal={n.kcal} protein_g={n.protein_g} carb_g={n.carb_g} fat_g={n.fat_g} size={116} thickness={12} />
       <View style={s.macroCols}>
-        <MacroCol pctTxt={pct(kcalC)} grams={`${r0(n.carb_g)}g`} label="Carbs" color={C.macro.carbs} C={C} />
-        <MacroCol pctTxt={pct(kcalF)} grams={`${r0(n.fat_g)}g`} label="Fat" color={C.macro.fat} C={C} />
-        <MacroCol pctTxt={pct(kcalP)} grams={`${r0(n.protein_g)}g`} label="Protein" color={C.macro.protein} C={C} />
+        <MacroCol pctTxt={pct(kcalC)} grams={`${r0(n.carb_g)}g`} label={tr('Carbs')} color={C.macro.carbs} C={C} />
+        <MacroCol pctTxt={pct(kcalF)} grams={`${r0(n.fat_g)}g`} label={tr('Fat')} color={C.macro.fat} C={C} />
+        <MacroCol pctTxt={pct(kcalP)} grams={`${r0(n.protein_g)}g`} label={tr('Protein')} color={C.macro.protein} C={C} />
       </View>
     </View>
   );
@@ -42,14 +43,14 @@ export function NutritionFactsPanel({ n, C }: { n: ResolvedNutrients; C: C }) {
       {/* Every other row carries its unit, so a bare number here read as a
           quantity with no scale ("Calories 14"). Calories is the one figure
           people compare across apps; it says what it is. */}
-      <FactRow label="Calories" value={`${r0(n.kcal).toLocaleString()} cal`} bold C={C} />
-      <FactRow label="Total Fat" value={`${r1(n.fat_g)} g`} C={C} />
-      <FactRow label="Saturated Fat" value={`${r1(n.sat_fat_g)} g`} indent C={C} />
-      <FactRow label="Total Carbohydrate" value={`${r1(n.carb_g)} g`} C={C} />
-      <FactRow label="Dietary Fiber" value={`${r1(n.fiber_g)} g`} indent C={C} />
-      <FactRow label="Sugars" value={`${r1(n.sugar_g)} g`} indent C={C} />
-      <FactRow label="Protein" value={`${r1(n.protein_g)} g`} bold C={C} />
-      <FactRow label="Sodium" value={`${r0(n.sodium_mg)} mg`} last C={C} />
+      <FactRow label={tr('Calories')} value={`${r0(n.kcal).toLocaleString(locale())} ${tr('cal')}`} bold C={C} />
+      <FactRow label={tr('Total Fat')} value={`${r1(n.fat_g)} g`} C={C} />
+      <FactRow label={tr('Saturated Fat')} value={`${r1(n.sat_fat_g)} g`} indent C={C} />
+      <FactRow label={tr('Total Carbohydrate')} value={`${r1(n.carb_g)} g`} C={C} />
+      <FactRow label={tr('Dietary Fiber')} value={`${r1(n.fiber_g)} g`} indent C={C} />
+      <FactRow label={tr('Sugars')} value={`${r1(n.sugar_g)} g`} indent C={C} />
+      <FactRow label={tr('Protein')} value={`${r1(n.protein_g)} g`} bold C={C} />
+      <FactRow label={tr('Sodium')} value={`${r0(n.sodium_mg)} mg`} last C={C} />
     </View>
   );
 }

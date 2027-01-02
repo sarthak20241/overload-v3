@@ -38,6 +38,7 @@ import { isLifetimeTier, isStorePurchase, PLAN_BENEFITS, tierLabel } from '@/lib
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { loadProfileRow } from '@/lib/profileReads';
 import { BackSwipeScroll, EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
+import { locale, tr } from '@/lib/i18n';
 
 export default function PlanScreen() {
   const router = useRouter();
@@ -113,7 +114,7 @@ export default function PlanScreen() {
   // The access RPC only carries `tier` on the 'paid' state, never on
   // 'trialing' (see hooks/useCoachAccess.ts), so tierLabel(undefined) would put
   // the placeholder "Active" in the hero of a trialing user.
-  const planLabel = isTrialing ? 'Free trial' : tierLabel(access.tier);
+  const planLabel = isTrialing ? tr('Free trial') : tierLabel(access.tier);
   // days_left is extract(epoch ...) / 86400 in the RPC, so a float: 6.83 would
   // otherwise render verbatim.
   const trialDaysLeft = access.daysLeft != null ? Math.max(0, Math.ceil(access.daysLeft)) : null;
@@ -126,13 +127,13 @@ export default function PlanScreen() {
   // charged, and a store link would open a page with nothing of theirs on it.
   const canManageInStore = isStorePurchase(access.tier);
   const renewsOn = access.expiresAt
-    ? new Date(access.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    ? new Date(access.expiresAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
   const proDays = tierStartedAt
     ? Math.max(1, Math.floor((Date.now() - new Date(tierStartedAt).getTime()) / 86_400_000))
     : null;
   const startedOn = tierStartedAt
-    ? new Date(tierStartedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    ? new Date(tierStartedAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
     : null;
 
   // This screen is a hidden sibling TAB of profile and index, so router.back()
@@ -179,27 +180,27 @@ export default function PlanScreen() {
       <SafeAreaView style={[s.safe, { backgroundColor: C.background }]} edges={['top']}>
         <View style={s.centerFill}>
           <Icon name="cloud-off" size={28} color={C.textMuted} />
-          <Text style={[s.errorTitle, { color: C.foreground }]}>Couldn't load your plan</Text>
+          <Text style={[s.errorTitle, { color: C.foreground }]}>{tr("Couldn't load your plan")}</Text>
           <Text style={[s.errorBody, { color: C.textMuted }]}>
-            Your subscription is unaffected. Check your connection and try again.
+            {tr('Your subscription is unaffected. Check your connection and try again.')}
           </Text>
           <TouchableOpacity
             onPress={() => { void refreshAccess(); }}
             activeOpacity={0.85}
             style={[[s.primaryBtn, { backgroundColor: C.accent, borderRadius: Radius.full }], { alignSelf: 'stretch', marginTop: Spacing.xl }]}
             accessibilityRole="button"
-            accessibilityLabel="Try again"
+            accessibilityLabel={tr('Try again')}
           >
-            <Text style={[s.primaryBtnText, { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.primaryFg }]}>Try again</Text>
+            <Text style={[s.primaryBtnText, { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.primaryFg }]}>{tr('Try again')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={backToProfile}
             activeOpacity={0.7}
             style={s.storeLink}
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={tr('Back')}
           >
-            <Text style={[s.storeText, { color: C.textMuted }]}>Back</Text>
+            <Text style={[s.storeText, { color: C.textMuted }]}>{tr('Back')}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -217,14 +218,14 @@ export default function PlanScreen() {
           style={[s.backBtn, { backgroundColor: C.muted, borderColor: C.border }]}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={tr('Back')}
         >
           <Icon name="chevron-left" size={18} color={C.foreground} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: C.foreground }]}>Your plan</Text>
+          <Text style={[s.title, { color: C.foreground }]}>{tr('Your plan')}</Text>
           <Text style={[s.subtitle, { color: C.mutedFg }]}>
-            {isTrialing ? 'Overload Pro trial' : 'Overload Pro'}
+            {isTrialing ? tr('Overload Pro trial') : tr('Overload Pro')}
           </Text>
         </View>
       </View>
@@ -241,31 +242,31 @@ export default function PlanScreen() {
             <Text style={[s.heroPlan, { color: C.foreground }]}>{planLabel}</Text>
             {isPro && (
               <View style={[s.proChip, { backgroundColor: C.primary, borderRadius: Radius.full }]}>
-                <Text style={[s.proChipText, { color: C.primaryFg }]}>PRO</Text>
+                <Text style={[s.proChipText, { color: C.primaryFg }]}>{tr('PRO')}</Text>
               </View>
             )}
           </View>
           <Text style={[s.heroBilling, { color: C.textMuted }]}>
             {isLifetime
-              ? 'Yours forever. One payment, no renewals.'
+              ? tr('Yours forever. One payment, no renewals.')
               : isTrialing
                 ? trialDaysLeft != null
-                  ? `${trialDaysLeft} ${trialDaysLeft === 1 ? 'day' : 'days'} left, then the free plan`
-                  : 'Ends soon, then the free plan'
+                  ? (trialDaysLeft === 1 ? tr('{trialDaysLeft} day left, then the free plan', { trialDaysLeft }) : tr('{trialDaysLeft} days left, then the free plan', { trialDaysLeft }))
+                  : tr('Ends soon, then the free plan')
                 : renewsOn
-                  ? `Renews ${renewsOn}`
-                  : 'Active'}
+                  ? tr('Renews {renewsOn}', { renewsOn })
+                  : tr('Active')}
           </Text>
           {startedOn && (
             <Text style={[s.heroSince, { color: C.textDim }]}>
-              {isLifetime ? 'Founding member since' : 'Started'} {startedOn}
+              {isLifetime ? tr('Founding member since') : tr('Started')} {startedOn}
             </Text>
           )}
         </Animated.View>
 
         {/* What the plan has actually done. Rows with no real number are left
             out rather than rendering a zero. */}
-        <Label C={C}>YOUR PLAN SO FAR</Label>
+        <Label C={C}>{tr('YOUR PLAN SO FAR')}</Label>
         <Animated.View
           entering={FadeInDown.delay(80).duration(350)}
           style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
@@ -277,24 +278,24 @@ export default function PlanScreen() {
           ) : (
             <>
               {proDays !== null && (
-                <Row C={C} label={isLifetime ? 'Founding member for' : 'On this plan for'}>
-                  {proDays} {proDays === 1 ? 'day' : 'days'}
+                <Row C={C} label={isLifetime ? tr('Founding member for') : tr('On this plan for')}>
+                  {proDays} {proDays === 1 ? tr('day') : tr('days')}
                 </Row>
               )}
               {proWorkouts !== null && (
-                <Row C={C} label="Workouts logged since">{String(proWorkouts)}</Row>
+                <Row C={C} label={tr('Workouts logged since')}>{String(proWorkouts)}</Row>
               )}
-              <Row C={C} label="Coach messages today">
-                {`${access.messagesToday ?? 0} of unlimited`}
+              <Row C={C} label={tr('Coach messages today')}>
+                {tr('{messagesToday} of unlimited', { messagesToday: access.messagesToday ?? 0 })}
               </Row>
-              <Row C={C} label="AI food logs today" last>
-                {`${access.parsesToday ?? 0} of unlimited`}
+              <Row C={C} label={tr('AI food logs today')} last>
+                {tr('{parsesToday} of unlimited', { parsesToday: access.parsesToday ?? 0 })}
               </Row>
             </>
           )}
         </Animated.View>
 
-        <Label C={C}>WHAT YOU GET</Label>
+        <Label C={C}>{tr('WHAT YOU GET')}</Label>
         <Animated.View
           entering={FadeInDown.delay(160).duration(350)}
           style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
@@ -318,9 +319,9 @@ export default function PlanScreen() {
             activeOpacity={0.85}
             style={[s.primaryBtn, { backgroundColor: C.accent, borderRadius: Radius.full }]}
             accessibilityRole="button"
-            accessibilityLabel="Back to training"
+            accessibilityLabel={tr('Back to training')}
           >
-            <Text style={[s.primaryBtnText, { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.primaryFg }]}>Back to training</Text>
+            <Text style={[s.primaryBtnText, { fontSize: FontSize.base, fontWeight: FontWeight.bold, color: C.primaryFg }]}>{tr('Back to training')}</Text>
           </TouchableOpacity>
 
           {/* Only offer the store when the store can actually manage the plan.
@@ -329,10 +330,10 @@ export default function PlanScreen() {
           {!canManageInStore ? (
             <Text style={[s.storeText, { color: C.textMuted, textAlign: 'center', paddingTop: 14 }]}>
               {isLifetime
-                ? 'One-time purchase. Nothing to renew or cancel.'
+                ? tr('One-time purchase. Nothing to renew or cancel.')
                 : isTrialing
-                  ? 'No card on file. Nothing will be charged.'
-                  : 'Nothing to manage here.'}
+                  ? tr('No card on file. Nothing will be charged.')
+                  : tr('Nothing to manage here.')}
             </Text>
           ) : (
             <TouchableOpacity
@@ -340,10 +341,10 @@ export default function PlanScreen() {
               activeOpacity={0.7}
               style={s.storeLink}
               accessibilityRole="button"
-              accessibilityLabel="Manage subscription in the store"
+              accessibilityLabel={tr('Manage subscription in the store')}
             >
               <Text style={[s.storeText, { color: C.textMuted }]}>
-                {Platform.OS === 'android' ? 'Manage or cancel in Play' : 'Manage or cancel in the App Store'}
+                {Platform.OS === 'android' ? tr('Manage or cancel in Play') : tr('Manage or cancel in the App Store')}
               </Text>
               <Icon name="external-link" size={11} color={C.textMuted} />
             </TouchableOpacity>

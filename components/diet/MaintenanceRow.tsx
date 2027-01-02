@@ -37,6 +37,7 @@ import {
 } from '@/lib/maintenance';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { lc, tr } from '@/lib/i18n';
 
 export function MaintenanceRow() {
   const { C } = useTheme();
@@ -80,23 +81,23 @@ export function MaintenanceRow() {
   // The chip sits over the top line; the line keeps clear of its measured width.
   const chipRoom = chipWidth + Spacing.sm;
   const shown = view.rowCounters ? view.counters : [];
-  const counted = shown.map((c) => `${c.have} of ${c.need} ${c.label}`).join(', ');
+  const counted = shown.map((c) => tr('{have} of {need} {label}', { have: c.have, need: c.need, label: c.label })).join(', ');
 
   return (
     <View style={[s.row, { borderTopColor: C.borderSubtle }]}>
       <Pressable
         onPress={() => { haptics.tick(); setOpen(true); }}
         accessibilityRole="button"
-        accessibilityLabel={`${view.headline}. ${view.label}.${counted ? ` ${counted} in the last 4 weeks.` : ''}`}
-        accessibilityHint="Shows what Drona AI has learned about the calories you burn"
+        accessibilityLabel={`${view.headline}. ${view.label}.${counted ? tr(' {counted} in the last 4 weeks.', { counted }) : ''}`}
+        accessibilityHint={tr('Shows what Drona AI has learned about the calories you burn')}
       >
         <View style={[s.topLine, { paddingRight: chipRoom }]}>
           <Text style={[s.kcal, { color: C.foreground }]}>{view.kcal}</Text>
           {/* One line that gives way first: big font scale or a narrow phone
               trims "learning" before it can run under the chip. */}
           <Text style={s.kcalRest} numberOfLines={1}>
-            <Text style={{ color: C.textMuted }}>kcal maintenance</Text>
-            <Text style={{ color: C.textDim }}>{`  ${view.label.toLowerCase()}`}</Text>
+            <Text style={{ color: C.textMuted }}>{tr('kcal maintenance')}</Text>
+            <Text style={{ color: C.textDim }}>{`  ${lc(view.label)}`}</Text>
           </Text>
           {/* Measured: no counters, so the way into the details sits here. */}
           {shown.length === 0 && <Icon name="chevron-right" size={12} color={C.textDim} />}
@@ -116,10 +117,10 @@ export function MaintenanceRow() {
         hitSlop={8}
         style={({ pressed }) => [s.chip, { borderColor: C.border, opacity: pressed ? 0.6 : 1 }]}
         accessibilityRole="button"
-        accessibilityLabel="Log a weigh-in"
+        accessibilityLabel={tr('Log a weigh-in')}
       >
         <Icon name="plus" size={11} color={C.accentText} />
-        <Text style={[s.chipTxt, { color: C.accentText }]}>Weigh in</Text>
+        <Text style={[s.chipTxt, { color: C.accentText }]}>{tr('Weigh in')}</Text>
       </Pressable>
       <MaintenanceSheet open={open} view={view} onClose={() => setOpen(false)} />
     </View>
@@ -157,7 +158,7 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
   if (!open) return <Portal>{null}</Portal>;
 
   const facts = [
-    ...(view.guess ? [{ label: 'Formula guess', value: view.guess }] : []),
+    ...(view.guess ? [{ label: tr('Formula guess'), value: view.guess }] : []),
     ...view.counters.map((c) => ({ label: c.label.charAt(0).toUpperCase() + c.label.slice(1), value: `${c.have}/${c.need}` })),
   ];
 
@@ -170,10 +171,10 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
           >
             <Pressable>
               <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-              <Text style={[s.eyebrow, { color: C.textDim }]}>YOUR MAINTENANCE</Text>
+              <Text style={[s.eyebrow, { color: C.textDim }]}>{tr('YOUR MAINTENANCE')}</Text>
               <View style={s.bigLine}>
                 <Text style={[s.big, { color: C.foreground }]}>{view.kcal}</Text>
-                <Text style={[s.unit, { color: C.textMuted }]}>kcal a day</Text>
+                <Text style={[s.unit, { color: C.textMuted }]}>{tr('kcal a day')}</Text>
                 <View style={[s.pill, { borderColor: C.border }]}>
                   <Text style={[s.pillTxt, { color: C.textSecondary }]}>{view.label}</Text>
                 </View>
@@ -186,7 +187,7 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
                     <View style={[s.fill, { backgroundColor: C.accentText, width: `${Math.round(view.progress * 100)}%` }]} />
                   </View>
                   <Text style={[s.caption, { color: C.textDim }]}>
-                    {`Learned so far: ${Math.round(view.progress * 100)}%. ${DATA_WEEKS_TO_MEASURE} good weeks make it measured.`}
+                    {tr('Learned so far: {round}%. {DATA_WEEKS_TO_MEASURE} good weeks make it measured.', { round: Math.round(view.progress * 100), DATA_WEEKS_TO_MEASURE })}
                   </Text>
                 </View>
               )}
@@ -202,7 +203,7 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
                   </View>
                 ))}
               </View>
-              <Text style={[s.caption, { color: C.textDim }]}>Counted over the last 4 weeks. A full day is one where you logged everything you ate.</Text>
+              <Text style={[s.caption, { color: C.textDim }]}>{tr('Counted over the last 4 weeks. A full day is one where you logged everything you ate.')}</Text>
 
               <View style={s.nextRow}>
                 <Icon name="arrow-right" size={12} color={C.accentText} style={{ marginTop: 3 }} />
@@ -210,8 +211,7 @@ function MaintenanceSheet({ open, view, onClose }: { open: boolean; view: Mainte
               </View>
 
               <Text style={[s.how, { color: C.textMuted }]}>
-                It started from a formula using your stats. Every day, your weigh-ins and full days of food move
-                it toward what your body really burns. Your calorie goal never changes on its own.
+                {tr('It started from a formula using your stats. Every day, your weigh-ins and full days of food move it toward what your body really burns. Your calorie goal never changes on its own.')}
               </Text>
             </Pressable>
           </View>

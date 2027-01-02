@@ -11,6 +11,7 @@ import { ThinkingOrb, type OrbState } from 'expo-thinking-orbs';
 
 import { useTheme } from '@/hooks/useTheme';
 import { orbTheme } from '@/lib/orbTheme';
+import { tr } from '@/lib/i18n';
 
 const SIZES = { small: 20, large: 40 } as const;
 
@@ -37,7 +38,7 @@ export function OrbLoader({ size = 'small', color, state = 'working', paused, st
       // ActivityIndicator centred itself in whatever it filled; the orb has
       // a fixed box, so it centres itself instead.
       style={[{ alignSelf: 'center' }, style]}
-      accessibilityLabel={accessibilityLabel ?? 'Loading'}
+      accessibilityLabel={accessibilityLabel ?? tr('Loading')}
     />
   );
 }

@@ -14,6 +14,7 @@ import { View, Text, StyleSheet, type NativeSyntheticEvent, type TextLayoutEvent
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { FontWeight } from '@/constants/theme';
+import { tr } from '@/lib/i18n';
 
 /** Room for "… More" at the end of the second line, in characters. */
 const LINK_ROOM = 8;
@@ -44,7 +45,7 @@ export function ObjectiveText({ text, style, lines: maxLines = 2, color }: {
       onPress={toggle}
       style={[styles.link, { color: C.accentText }]}
       accessibilityRole="button"
-      accessibilityLabel={open ? 'Show less of the plan' : 'Show all of the plan'}
+      accessibilityLabel={open ? tr('Show less of the plan') : tr('Show all of the plan')}
       suppressHighlighting
     >
       {label}
@@ -76,7 +77,7 @@ export function ObjectiveText({ text, style, lines: maxLines = 2, color }: {
       </Text>
       <Text style={[styles.body, { color: color ?? C.mutedFg }]} accessibilityLabel={body}>
         {shown}
-        {long ? (open ? <> {link('Less')}</> : link('More')) : null}
+        {long ? (open ? <> {link(tr('Less'))}</> : link(tr('More'))) : null}
       </Text>
     </View>
   );

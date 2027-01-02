@@ -41,14 +41,15 @@ import {
   timelineDetail, wheelStartKg,
   type GoalIntakeAnswers, type IntakeGoal, type IntakePlace, type IntakeStep, type IntakeTimeline,
 } from '@/lib/goalIntake';
+import { tr } from '@/lib/i18n';
 
 const GOAL_OPTIONS: { value: IntakeGoal; title: string; icon: IconName }[] = [
-  { value: 'fat_loss', title: 'Lose fat', icon: 'trending-down' },
-  { value: 'hypertrophy', title: 'Build muscle', icon: 'trending-up' },
-  { value: 'strength', title: 'Get stronger', icon: 'dumbbell' },
-  { value: 'endurance', title: 'Build endurance', icon: 'wind' },
-  { value: 'general', title: 'Get fit overall', icon: 'heart' },
-  { value: 'other', title: 'Something else', icon: 'edit-3' },
+  { value: 'fat_loss', title: tr('Lose fat'), icon: 'trending-down' },
+  { value: 'hypertrophy', title: tr('Build muscle'), icon: 'trending-up' },
+  { value: 'strength', title: tr('Get stronger'), icon: 'dumbbell' },
+  { value: 'endurance', title: tr('Build endurance'), icon: 'wind' },
+  { value: 'general', title: tr('Get fit overall'), icon: 'heart' },
+  { value: 'other', title: tr('Something else'), icon: 'edit-3' },
 ];
 
 const WEIGHT_UNITS = [{ value: 'kg', label: 'kg' }, { value: 'lbs', label: 'lbs' }] as const;
@@ -112,10 +113,10 @@ export function GoalIntake({
     if (kg == null || kg === todayBefore.current) return;
     if (!clerkId || !isSupabaseConfigured) return;
     serverWeightLog(supabase, clerkId, 'kg').log(kg).then((next) => {
-      if (!next) { toast.error('That weight looks off. Check the number.'); return; }
+      if (!next) { toast.error(tr('That weight looks off. Check the number.')); return; }
       track('weight_logged', { source: 'goal_intake', entry_count_after: next.length });
-      toast.success(`Weigh-in logged: ${formatWeight(kg, aRef.current.unit)}`);
-    }, () => toast.error("Couldn't log that weigh-in. Try again from Analytics."));
+      toast.success(tr('Weigh-in logged: {kg}', { kg: formatWeight(kg, aRef.current.unit) }));
+    }, () => toast.error(tr("Couldn't log that weigh-in. Try again from Analytics.")));
   };
   // The newest answers, for the auto-advance timer that fires after a render.
   const aRef = useRef(a);
@@ -256,7 +257,7 @@ export function GoalIntake({
     switch (step) {
       case 'goal':
         return (
-          <Question title="What are you working toward?" sub="Pick all that apply. Drona AI plans the phases around them.">
+          <Question title={tr('What are you working toward?')} sub={tr('Pick all that apply. Drona AI plans the phases around them.')}>
             <View style={st.list}>
               {GOAL_OPTIONS.map((o, i) => (
                 <OptionCard
@@ -275,8 +276,8 @@ export function GoalIntake({
               <Field
                 value={a.goalNote}
                 onChangeText={(t) => set({ goalNote: t })}
-                placeholder="e.g. a handstand, or ready for a hiking trip"
-                label="Your goal in your words"
+                placeholder={tr('e.g. a handstand, or ready for a hiking trip')}
+                label={tr('Your goal in your words')}
                 maxLength={200}
                 autoFocus
               />
@@ -293,7 +294,7 @@ export function GoalIntake({
             // both start from it, and Save logs it as today's weigh-in.
             const todayShown = a.currentKg ?? a.targetKg ?? 70;
             return (
-              <Question title="What do you weigh today?" sub="Saved as today's weigh-in. Your first target and your pace start from it.">
+              <Question title={tr('What do you weigh today?')} sub={tr("Saved as today's weigh-in. Your first target and your pace start from it.")}>
                 <View style={st.wheelRow}>
                   <WeightWheel
                     key={a.unit}
@@ -301,21 +302,21 @@ export function GoalIntake({
                     max={WEIGHT_WHEEL[a.unit].max}
                     value={displayFromKg(todayShown, a.unit)}
                     onChange={(v) => set({ currentKg: kgFromDisplay(v, a.unit) })}
-                    accessibilityLabel={`Today's weight in ${a.unit === 'kg' ? 'kilograms' : 'pounds'}`}
+                    accessibilityLabel={(a.unit === 'kg' ? tr("Today's weight in kilograms") : tr("Today's weight in pounds"))}
                   />
                   <UnitWheel
                     options={WEIGHT_UNITS}
                     value={a.unit}
                     onChange={(u) => set({ unit: u })}
                     width={72}
-                    accessibilityLabel={`Weight unit, now ${a.unit}`}
+                    accessibilityLabel={tr('Weight unit, now {unit}', { unit: a.unit })}
                   />
                 </View>
               </Question>
             );
           }
           return (
-            <Question title={p.question} sub="Each phase gets its own checkpoint on the way. You can change it anytime.">
+            <Question title={p.question} sub={tr('Each phase gets its own checkpoint on the way. You can change it anytime.')}>
               <Pressable
                 onPress={() => {
                   haptics.tap();
@@ -326,10 +327,10 @@ export function GoalIntake({
                 hitSlop={8}
                 style={st.todayRow}
                 accessibilityRole="button"
-                accessibilityLabel={a.currentKg != null ? `Today: ${formatWeight(a.currentKg, a.unit)}. Change it` : "Add today's weight"}
+                accessibilityLabel={a.currentKg != null ? tr('Today: {currentKg}. Change it', { currentKg: formatWeight(a.currentKg, a.unit) }) : tr("Add today's weight")}
               >
                 <Text style={[st.today, { color: C.mutedFg }]}>
-                  {a.currentKg != null ? `Today: ${formatWeight(a.currentKg, a.unit)}` : "Add today's weight"}
+                  {a.currentKg != null ? tr('Today: {currentKg}', { currentKg: formatWeight(a.currentKg, a.unit) }) : tr("Add today's weight")}
                 </Text>
                 <Icon name="edit-2" size={12} color={C.mutedFg} />
               </Pressable>
@@ -341,14 +342,14 @@ export function GoalIntake({
                   max={WEIGHT_WHEEL[a.unit].max}
                   value={displayFromKg(shown, a.unit)}
                   onChange={(v) => set({ hasTarget: true, targetKg: kgFromDisplay(v, a.unit) })}
-                  accessibilityLabel={`Goal weight in ${a.unit === 'kg' ? 'kilograms' : 'pounds'}`}
+                  accessibilityLabel={(a.unit === 'kg' ? tr('Goal weight in kilograms') : tr('Goal weight in pounds'))}
                 />
                 <UnitWheel
                   options={WEIGHT_UNITS}
                   value={a.unit}
                   onChange={(u) => set({ unit: u })}
                   width={72}
-                  accessibilityLabel={`Weight unit, now ${a.unit}`}
+                  accessibilityLabel={tr('Weight unit, now {unit}', { unit: a.unit })}
                 />
               </View>
               {first != null && Math.abs(first - shown) >= 0.05 && (
@@ -356,11 +357,11 @@ export function GoalIntake({
                   onPress={() => { haptics.selection(); set({ hasTarget: true, targetKg: first }); }}
                   style={({ pressed }) => [st.suggest, { backgroundColor: C.card, borderColor: C.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Use ${formatWeight(first, a.unit)} as a first target`}
+                  accessibilityLabel={tr('Use {first} as a first target', { first: formatWeight(first, a.unit) })}
                 >
                   <Icon name="target" size={13} color={C.accentText} />
                   <Text style={[st.suggestText, { color: C.foreground }]}>
-                    A good first target: {formatWeight(first, a.unit)}
+                    {tr('A good first target: {first}', { first: formatWeight(first, a.unit) })}
                   </Text>
                 </Pressable>
               )}
@@ -369,27 +370,27 @@ export function GoalIntake({
                 hitSlop={8}
                 style={st.skipTarget}
                 accessibilityRole="button"
-                accessibilityLabel="No set number"
+                accessibilityLabel={tr('No set number')}
               >
                 <Text style={[st.skipTargetText, { color: C.mutedFg }]}>
-                  {a.hasTarget === false ? 'No set number, picked' : 'No set number? Skip this'}
+                  {a.hasTarget === false ? tr('No set number, picked') : tr('No set number? Skip this')}
                 </Text>
               </Pressable>
             </Question>
           );
         }
         return (
-          <Question title={p.question} sub="A number gives each phase something to aim at. No number is fine too.">
+          <Question title={p.question} sub={tr('A number gives each phase something to aim at. No number is fine too.')}>
             <View style={st.list}>
-              <OptionCard index={0} compact icon="crosshair" title="Yes, I have a number" selected={a.hasTarget === true} onPress={() => set({ hasTarget: true })} />
-              <OptionCard index={1} compact icon="minus" title="No set number" selected={a.hasTarget === false} onPress={() => pickAndNext({ hasTarget: false })} />
+              <OptionCard index={0} compact icon="crosshair" title={tr('Yes, I have a number')} selected={a.hasTarget === true} onPress={() => set({ hasTarget: true })} />
+              <OptionCard index={1} compact icon="minus" title={tr('No set number')} selected={a.hasTarget === false} onPress={() => pickAndNext({ hasTarget: false })} />
             </View>
             {a.hasTarget === true && (
               <Field
                 value={a.target}
                 onChangeText={(t) => set({ target: t })}
                 placeholder={p.placeholder}
-                label="Your target"
+                label={tr('Your target')}
                 maxLength={120}
                 autoFocus
               />
@@ -403,7 +404,7 @@ export function GoalIntake({
           // A weight to move: the onboarding pace slider. Faster pace, sooner
           // date; the card under it is the trade-off in one line.
           return (
-            <Question title="How fast do we go?" sub="Pick a pace you can hold. The date follows the math.">
+            <Question title={tr('How fast do we go?')} sub={tr('Pick a pace you can hold. The date follows the math.')}>
               <PaceSlider
                 min={bounds.min}
                 max={bounds.max}
@@ -412,28 +413,28 @@ export function GoalIntake({
                 unitLabel={a.unit}
                 onUnitChange={(u) => set({ unit: u })}
                 tone={pace?.tone}
-                caption={paceDirection(a) === 'loss' ? 'Weight loss a week' : 'Weight gain a week'}
+                caption={paceDirection(a) === 'loss' ? tr('Weight loss a week') : tr('Weight gain a week')}
                 onChange={(rate) => { rateTouched.current = true; set({ weeklyRateKg: rate }); }}
               />
               <View style={st.paceCard}>
                 {paceShown
-                  ? <PaceDate lead={`${formatWeight(a.targetKg!, a.unit)} in about`} date={paceInText(paceShown) ?? '...'} tone={pace?.tone} textStyle={st.paceCardTitle} />
-                  : <Text style={[st.paceCardTitle, { color: C.foreground }]}>{`${formatWeight(a.targetKg!, a.unit)}, no date yet`}</Text>}
-                {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>By {paceDateText(paceShown, today)}</Text>}
+                  ? <PaceDate lead={tr('{targetKg} in about', { targetKg: formatWeight(a.targetKg!, a.unit) })} date={paceInText(paceShown) ?? '...'} tone={pace?.tone} textStyle={st.paceCardTitle} />
+                  : <Text style={[st.paceCardTitle, { color: C.foreground }]}>{tr('{targetKg}, no date yet', { targetKg: formatWeight(a.targetKg!, a.unit) })}</Text>}
+                {paceShown && <Text style={[st.paceCardSub, { color: C.textMuted }]}>{tr('By {paceShown}', { paceShown: paceDateText(paceShown, today) })}</Text>}
               </View>
               <PaceWarning pace={pace} />
             </Question>
           );
         }
         return (
-          <Question title="How long should this block run?" sub="Not sure? Let Drona AI pick a length that fits your goal.">
+          <Question title={tr('How long should this block run?')} sub={tr('Not sure? Let Drona AI pick a length that fits your goal.')}>
             <View style={st.list}>
               {TIMELINE_CHOICES.map((t, i) => (
                 <OptionCard
                   key={t}
                   index={i}
                   icon={t === 'none' ? 'compass' : 'calendar'}
-                  title={TIMELINE_LABELS[t]}
+                  title={tr(TIMELINE_LABELS[t])}
                   sub={timelineDetail(t, today)}
                   selected={a.timeline === t}
                   onPress={() => pickAndNext({ timeline: t })}
@@ -445,7 +446,7 @@ export function GoalIntake({
       }
       case 'days':
         return (
-          <Question title="How many days a week can you train?" sub="Pick what you can keep up on a busy week, not your best week.">
+          <Question title={tr('How many days a week can you train?')} sub={tr('Pick what you can keep up on a busy week, not your best week.')}>
             <ChipRow
               items={DAY_CHOICES.map((d) => ({ key: String(d), label: String(d), selected: a.days === d, onPress: () => pickAndNext({ days: d }) }))}
             />
@@ -453,7 +454,7 @@ export function GoalIntake({
         );
       case 'minutes':
         return (
-          <Question title="How long is a session?" sub="Warm-up included.">
+          <Question title={tr('How long is a session?')} sub={tr('Warm-up included.')}>
             <ChipRow
               items={MINUTE_CHOICES.map((m) => ({ key: String(m), label: `${m} min`, selected: a.minutes === m, onPress: () => pickAndNext({ minutes: m }) }))}
             />
@@ -461,22 +462,22 @@ export function GoalIntake({
         );
       case 'place':
         return (
-          <Question title="Where do you train?" sub="Drona AI picks exercises you can do there.">
+          <Question title={tr('Where do you train?')} sub={tr('Drona AI picks exercises you can do there.')}>
             <View style={st.list}>
               {PLACE_OPTIONS.map((o, i) => (
-                <OptionCard key={o.value} index={i} compact icon={o.icon} title={PLACE_LABELS[o.value]} selected={a.place === o.value} onPress={() => pickAndNext({ place: o.value })} />
+                <OptionCard key={o.value} index={i} compact icon={o.icon} title={tr(PLACE_LABELS[o.value])} selected={a.place === o.value} onPress={() => pickAndNext({ place: o.value })} />
               ))}
             </View>
           </Question>
         );
       case 'constraints':
         return (
-          <Question title="Anything to work around?" sub="An injury, a busy day, a long run or a match on a set day. Leave it empty if not.">
+          <Question title={tr('Anything to work around?')} sub={tr('An injury, a busy day, a long run or a match on a set day. Leave it empty if not.')}>
             <Field
               value={a.constraints}
               onChangeText={(t) => set({ constraints: t })}
-              placeholder="e.g. sore left knee, long run every Sunday"
-              label="What to work around"
+              placeholder={tr('e.g. sore left knee, long run every Sunday')}
+              label={tr('What to work around')}
               maxLength={300}
               tall
             />
@@ -484,7 +485,7 @@ export function GoalIntake({
         );
       case 'review':
         return (
-          <Question title="Here's what you told me" sub="Tap a line to change it. Next, Drona AI lays out the phases and checks with you before building.">
+          <Question title={tr("Here's what you told me")} sub={tr('Tap a line to change it. Next, Drona AI lays out the phases and checks with you before building.')}>
             <View style={[st.reviewCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
               {reviewRows(planAnswers).map((r, i) => (
                 <Pressable
@@ -492,7 +493,7 @@ export function GoalIntake({
                   onPress={() => openToEdit(r.step)}
                   style={({ pressed }) => [st.reviewRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.borderSubtle }, pressed && { opacity: 0.6 }]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Change ${r.label}: ${r.value}`}
+                  accessibilityLabel={tr('Change {label}: {value}', { label: r.label, value: r.value })}
                 >
                   <Text style={[st.reviewLabel, { color: C.mutedFg }]}>{r.label}</Text>
                   <Text style={[st.reviewValue, { color: C.foreground }]} numberOfLines={2}>{r.value}</Text>
@@ -508,7 +509,7 @@ export function GoalIntake({
   return (
     <View style={{ flex: 1 }}>
       <View style={st.header}>
-        <TouchableOpacity onPress={goBack} style={[st.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
+        <TouchableOpacity onPress={goBack} style={[st.backBtn, { backgroundColor: C.muted }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Back')}>
           <Icon name="arrow-left" size={16} color={C.foreground} />
         </TouchableOpacity>
         <View style={[st.track, { backgroundColor: C.muted }]}>
@@ -518,9 +519,9 @@ export function GoalIntake({
           onPress={() => { track('goal_intake_skipped', { step }); onSkip(); }}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel="Skip the questions and chat with Drona AI"
+          accessibilityLabel={tr('Skip the questions and chat with Drona AI')}
         >
-          <Text style={[st.skip, { color: C.mutedFg }]}>Just chat</Text>
+          <Text style={[st.skip, { color: C.mutedFg }]}>{tr('Just chat')}</Text>
         </TouchableOpacity>
       </View>
 
@@ -538,7 +539,7 @@ export function GoalIntake({
               onPress={() => openToEdit(r.step)}
               style={({ pressed }) => [st.answer, { backgroundColor: C.card, borderColor: C.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
               accessibilityRole="button"
-              accessibilityLabel={`Change ${r.label}: ${r.value}`}
+              accessibilityLabel={tr('Change {label}: {value}', { label: r.label, value: r.value })}
             >
               <Text style={[st.answerText, { color: C.foreground }]} numberOfLines={1}>{r.value}</Text>
             </Pressable>
@@ -559,14 +560,14 @@ export function GoalIntake({
       <View style={st.footer}>
         {step === 'review' ? (
           <PrimaryCta
-            label="Ask Drona AI to plan it"
+            label={tr('Ask Drona AI to plan it')}
             onPress={() => { track('goal_intake_sent', { goal: a.goal, timeline: a.timeline, days: a.days }); onDone(planAnswers); }}
           />
         ) : (
           todayOpen ? (
-            <PrimaryCta label="Save today's weight" onPress={saveToday} />
+            <PrimaryCta label={tr("Save today's weight")} onPress={saveToday} />
           ) : (
-            <PrimaryCta label={editing ? 'Done' : 'Continue'} onPress={goNext} disabled={!canGo} />
+            <PrimaryCta label={editing ? tr('Done') : tr('Continue')} onPress={goNext} disabled={!canGo} />
           )
         )}
       </View>

@@ -12,13 +12,14 @@ import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme
 import { useTheme } from '@/hooks/useTheme';
 import type { Insight, InsightType } from '@/lib/insights';
 import { DronaMark } from '@/components/coach/DronaMark';
+import { tr } from '@/lib/i18n';
 
 type Feature = IconName;
 
 const TYPE_STYLE: Record<InsightType, { color: string; icon: Feature; kicker: string }> = {
   victory: { color: Colors.success, icon: 'award', kicker: 'WIN' },
   plateau: { color: Colors.warning, icon: 'bar-chart-2', kicker: 'PLATEAU' },
-  warning: { color: '#f97316', icon: 'alert-triangle', kicker: 'HEADS UP' },
+  warning: { color: '#f97316', icon: 'alert-triangle', kicker: tr('HEADS UP') },
   suggestion: { color: '#3b82f6', icon: 'trending-up', kicker: 'TIP' },
 };
 
@@ -58,7 +59,7 @@ export function InsightCard({
         style={styles.dismiss}
         hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         accessibilityRole="button"
-        accessibilityLabel="Dismiss insight"
+        accessibilityLabel={tr('Dismiss insight')}
       >
         <Icon name="x" size={13} color={C.textDim} />
       </TouchableOpacity>
@@ -85,7 +86,7 @@ export function InsightCard({
         {/* Deep-dive CTA — always Drona purple. */}
         <View style={styles.ctaRow}>
           <DronaMark size={12} state="static" />
-          <Text style={[styles.cta, { color: C.foreground }]}>Ask Drona AI</Text>
+          <Text style={[styles.cta, { color: C.foreground }]}>{tr('Ask Drona AI')}</Text>
           <Icon name="chevron-right" size={13} color={C.textSecondary} />
         </View>
       </TouchableOpacity>

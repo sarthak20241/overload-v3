@@ -16,6 +16,7 @@ import { dayExerciseLine, type CoachDayWorkout } from '@/lib/dayWorkout';
 import { dayLabel } from '@/lib/coachSchedule';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import type { ScheduleApplyResult } from './ScheduleChangeCard';
+import { tr } from '@/lib/i18n';
 
 export function DayWorkoutCard({
   plan,
@@ -35,8 +36,8 @@ export function DayWorkoutCard({
   const done = !!result && !result.error;
   const label = dayLabel(plan.day, today);
   // "today" and "tomorrow" read in lower case mid-sentence; a date keeps its own.
-  const when = label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : label;
-  const title = done ? `Set for ${when}` : result?.error ? 'Not set' : `Workout for ${when}`;
+  const when = label === tr('Today') ? tr('today') : label === tr('Tomorrow') ? tr('tomorrow') : label;
+  const title = done ? tr('Set for {when}', { when }) : result?.error ? tr('Not set') : tr('Workout for {when}', { when });
   const blocked = !!plan.problem;
 
   return (
@@ -64,14 +65,14 @@ export function DayWorkoutCard({
 
       <Text style={[s.note, { color: C.textDim }]}>
         {plan.base
-          ? `For ${when} only. Your saved ${plan.base.name ?? 'routine'} stays as it is.`
-          : `A one-off for ${when}. Your saved routines stay as they are.`}
+          ? tr('For {when} only. Your saved {name} stays as it is.', { when, name: plan.base.name ?? tr('routine') })
+          : tr('A one-off for {when}. Your saved routines stay as they are.', { when })}
       </Text>
       {blocked && <Text style={[s.note, { color: C.textMuted }]}>{plan.problem}</Text>}
       {result?.error && <Text style={[s.note, { color: C.textMuted }]}>{result.error}</Text>}
       {done && plan.day === today && (
         <Text style={[s.note, { color: C.textDim }]}>
-          {result?.pickShown === false ? 'Your TODAY card shows it next time you open Home.' : 'Your TODAY card shows it now. Tap Start there when you are ready.'}
+          {result?.pickShown === false ? tr('Your TODAY card shows it next time you open Home.') : tr('Your TODAY card shows it now. Tap Start there when you are ready.')}
         </Text>
       )}
 
@@ -82,10 +83,10 @@ export function DayWorkoutCard({
           style={[s.apply, { backgroundColor: C.accent, opacity: busy ? 0.6 : 1 }]}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Use this workout"
+          accessibilityLabel={tr('Use this workout')}
         >
           {busy ? <OrbLoader size="small" color={C.accentFg} /> : <Icon name="calendar" size={14} color={C.accentFg} />}
-          <Text style={[s.applyText, { color: C.accentFg }]}>Use this workout</Text>
+          <Text style={[s.applyText, { color: C.accentFg }]}>{tr('Use this workout')}</Text>
         </TouchableOpacity>
       )}
     </Animated.View>

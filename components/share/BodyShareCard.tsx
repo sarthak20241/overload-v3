@@ -8,6 +8,7 @@ import {
   buildScale,
 } from '@/components/ui/BodyHeatmap';
 import { bodyHeadline } from '@/lib/share/shareCopy';
+import { tr } from '@/lib/i18n';
 
 const UNTRAINED = '#2c2c31';
 const OUTLINE = 'rgba(255,255,255,0.16)';
@@ -46,7 +47,7 @@ export const BodyShareCard = forwardRef<View, Props>(function BodyShareCard(
   return (
     <ShareCanvas
       ref={ref}
-      eyebrow="BODY DISTRIBUTION"
+      eyebrow={tr('BODY DISTRIBUTION')}
       headline={bodyHeadline(counts)}
       footer={windowLabel}
       statRow={topMuscles.map((m) => ({
@@ -67,20 +68,20 @@ export const BodyShareCard = forwardRef<View, Props>(function BodyShareCard(
               defaultFill={UNTRAINED}
             />
             <Text style={styles.sideLabel}>
-              {side === 'front' ? 'Front' : 'Back'}
+              {side === 'front' ? tr('Front') : tr('Back||side')}
             </Text>
           </View>
         ))}
       </View>
 
       <View style={styles.rampRow}>
-        <Text style={styles.rampCap}>Less</Text>
+        <Text style={styles.rampCap}>{tr('Less')}</Text>
         <View style={styles.swatches}>
           {RAMP_DARK.map((c) => (
             <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
           ))}
         </View>
-        <Text style={styles.rampCap}>More</Text>
+        <Text style={styles.rampCap}>{tr('More')}</Text>
       </View>
     </ShareCanvas>
   );

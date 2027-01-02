@@ -12,6 +12,7 @@
  * Pure: no imports, so Deno can test it (maintenance.test.ts).
  */
 
+import { tr } from './i18n.ts';
 export type MaintenanceSource = 'guess' | 'learning' | 'measured' | 'no_body';
 
 /** The m_* columns of the newest week row that has an estimate. */
@@ -97,20 +98,20 @@ export function maintenanceView(f: MaintenanceFacts | null | undefined, todayISO
   const since = f?.m_last_weigh_in ? daysBetween(f.m_last_weigh_in, todayISO) : null;
   const stale = since == null || since > STALE_AFTER_DAYS;
   const counters: MaintenanceCounter[] = [
-    { key: 'weigh_ins', have: readings, need: WEIGH_INS_FOR_A_READ, label: 'weigh-ins' },
-    { key: 'full_days', have: wholeDays, need: WHOLE_DAYS_FOR_A_READ, label: 'full days logged' },
+    { key: 'weigh_ins', have: readings, need: WEIGH_INS_FOR_A_READ, label: tr('weigh-ins') },
+    { key: 'full_days', have: wholeDays, need: WHOLE_DAYS_FOR_A_READ, label: tr('full days logged') },
   ];
   const base = {
-    kcal, headline: `Maintenance about ${kcal} kcal`,
+    kcal, headline: tr('Maintenance about {kcal} kcal', { kcal }),
     guess: guessKcal == null ? null : tens(guessKcal), readings, wholeDays, counters,
     rowCounters: source !== 'measured',
   };
 
   if (source === 'guess') {
     return {
-      ...base, source, label: 'First guess', progress: 0,
-      detail: 'A first guess from your stats. Your weigh-ins and full days of food will make it your own.',
-      next: 'Weigh in on a few mornings and log full days. That is where your own number starts.',
+      ...base, source, label: tr('First guess'), progress: 0,
+      detail: tr('A first guess from your stats. Your weigh-ins and full days of food will make it your own.'),
+      next: tr('Weigh in on a few mornings and log full days. That is where your own number starts.'),
     };
   }
 
@@ -118,26 +119,26 @@ export function maintenanceView(f: MaintenanceFacts | null | undefined, todayISO
     const needWeighIns = WEIGH_INS_FOR_A_READ - readings;
     const needDays = WHOLE_DAYS_FOR_A_READ - wholeDays;
     const asks = [
-      needWeighIns > 0 ? plural(needWeighIns, 'more weigh-in', 'more weigh-ins') : null,
-      needDays > 0 ? plural(needDays, 'more full day of food', 'more full days of food') : null,
+      needWeighIns > 0 ? plural(needWeighIns, tr('more weigh-in'), tr('more weigh-ins')) : null,
+      needDays > 0 ? plural(needDays, tr('more full day of food'), tr('more full days of food')) : null,
     ].filter(Boolean);
     return {
-      ...base, source, label: 'Learning',
+      ...base, source, label: tr('Learning'),
       progress: Math.max(0, Math.min(1, (Number.isFinite(weeks) ? weeks : 0) / DATA_WEEKS_TO_MEASURE)),
-      detail: 'Learning from your own weigh-ins and food. It moves a little every day.',
+      detail: tr('Learning from your own weigh-ins and food. It moves a little every day.'),
       next: asks.length
-        ? `Next: ${asks.join(' and ')} in the next few weeks.`
-        : 'Keep weighing in and logging full days. A few more weeks and it is measured.',
+        ? tr('Next: {join} in the next few weeks.', { join: asks.join(tr(' and ')) })
+        : tr('Keep weighing in and logging full days. A few more weeks and it is measured.'),
     };
   }
 
   return {
-    ...base, source, label: 'Measured', progress: 1,
-    detail: 'Measured from your own weigh-ins and food.',
+    ...base, source, label: tr('Measured'), progress: 1,
+    detail: tr('Measured from your own weigh-ins and food.'),
     next: stale
       ? (since == null
-        ? 'A weigh-in this week keeps it current.'
-        : `Your last weigh-in was ${since} days ago. A weigh-in this week keeps it current.`)
-      : 'Keep weighing in now and then to keep it current.',
+        ? tr('A weigh-in this week keeps it current.')
+        : tr('Your last weigh-in was {since} days ago. A weigh-in this week keeps it current.', { since }))
+      : tr('Keep weighing in now and then to keep it current.'),
   };
 }

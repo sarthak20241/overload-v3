@@ -14,6 +14,7 @@ import { useGlass } from '@/components/paywall/PaywallParts';
 import { showConnectNudge } from '@/lib/aiConnect';
 import { readConnectNudge, setConnectNudge, type ConnectNudge } from '@/lib/connectNudge';
 import { track } from '@/lib/analytics';
+import { tr } from '@/lib/i18n';
 
 export function ConnectNudgeCard({
   userId,
@@ -56,14 +57,14 @@ export function ConnectNudgeCard({
           activeOpacity={0.7}
           onPress={() => { track('connect_nudge_tapped'); router.push('/connect-ai' as any); }}
           accessibilityRole="button"
-          accessibilityLabel="Connect ChatGPT, Claude, Grok or Muse. Takes 2 minutes."
+          accessibilityLabel={tr('Connect ChatGPT, Claude, Grok or Muse. Takes 2 minutes.')}
         >
           <View style={[s.icon, { backgroundColor: g.selectedPill }]}>
             <Icon name="link" size={14} color={g.C.foreground} />
           </View>
           <View style={s.text}>
-            <Text style={[s.title, { color: g.C.foreground }]}>Connect ChatGPT, Claude, Grok or Muse</Text>
-            <Text style={[s.sub, { color: g.C.textSecondary }]}>Log and ask from your own AI. 2 minutes.</Text>
+            <Text style={[s.title, { color: g.C.foreground }]}>{tr('Connect ChatGPT, Claude, Grok or Muse')}</Text>
+            <Text style={[s.sub, { color: g.C.textSecondary }]}>{tr('Log and ask from your own AI. 2 minutes.')}</Text>
           </View>
           <Icon name="chevron-right" size={16} color={g.C.textSecondary} />
         </TouchableOpacity>
@@ -76,7 +77,7 @@ export function ConnectNudgeCard({
           }}
           style={s.close}
           accessibilityRole="button"
-          accessibilityLabel="Hide this reminder"
+          accessibilityLabel={tr('Hide this reminder')}
         >
           <Icon name="x" size={14} color={g.C.textSecondary} />
         </TouchableOpacity>

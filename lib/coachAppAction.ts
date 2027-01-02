@@ -7,20 +7,21 @@ import { isThemeName, type ThemeName } from './themeNames';
 import { parseFinishedWorkoutEdit, type FinishedWorkoutEdit } from './coachFinishedWorkout';
 import { MEASUREMENT_KEYS, toBodyFat, toCm, toKg, type MeasurementKey } from './bodyLog';
 import { formatStepsFull, validSteps } from './stepsEntry';
+import { tr } from './i18n.ts';
 
 export const COACH_DESTINATIONS = {
-  nutrition: { label: 'Nutrition', route: '/(app)/nutrition' },
-  history: { label: 'Workout history', route: '/(app)/history' },
-  routines: { label: 'Routines', route: '/(app)/routines' },
-  exercises: { label: 'Exercises', route: '/(app)/exercises' },
-  analytics: { label: 'Analytics', route: '/(app)/analytics' },
-  plan: { label: 'Goal & Plan', route: '/goal-plan' },
-  health: { label: 'Health', route: '/health' },
-  profile: { label: 'Profile', route: '/(app)/profile' },
-  form_check: { label: 'Form Check', route: '/form-check' },
-  import_workouts: { label: 'Import workouts', route: '/(app)/import' },
-  upgrade: { label: 'Plans and subscriptions', route: '/upgrade' },
-  connect_ai: { label: 'Connect to ChatGPT or Claude', route: '/connect-ai' },
+  nutrition: { label: tr('Nutrition'), route: '/(app)/nutrition' },
+  history: { label: tr('Workout history'), route: '/(app)/history' },
+  routines: { label: tr('Routines'), route: '/(app)/routines' },
+  exercises: { label: tr('Exercises'), route: '/(app)/exercises' },
+  analytics: { label: tr('Analytics'), route: '/(app)/analytics' },
+  plan: { label: tr('Goal & Plan'), route: '/goal-plan' },
+  health: { label: tr('Health'), route: '/health' },
+  profile: { label: tr('Profile'), route: '/(app)/profile' },
+  form_check: { label: tr('Form Check'), route: '/form-check' },
+  import_workouts: { label: tr('Import workouts'), route: '/(app)/import' },
+  upgrade: { label: tr('Plans and subscriptions'), route: '/upgrade' },
+  connect_ai: { label: tr('Connect to ChatGPT or Claude'), route: '/connect-ai' },
 } as const;
 
 // The longest request the plan chat card carries (the tool says the same).
@@ -251,82 +252,87 @@ export function parseCoachAppAction(input: Record<string, unknown>, today: strin
   }
 }
 
+/** English: tr() where it is shown. */
+const THEME_WORD: Record<string, string> = { dark: 'Dark theme', light: 'Light theme', volt: 'Volt theme' };
+
 export function describeCoachAppAction(action: CoachAppAction, target?: string): { title: string; detail: string; button: string; destructive?: boolean } {
   switch (action.kind) {
     case 'log_weight':
     case 'log_body_fat':
-      return { title: action.kind === 'log_weight' ? 'Log weight' : 'Log body fat', detail: `${action.display} · ${action.day}`, button: 'Save to body log' };
+      return { title: action.kind === 'log_weight' ? tr('Log weight') : tr('Log body fat'), detail: `${action.display} · ${action.day}`, button: tr('Save to body log') };
     case 'log_measurement': {
-      const site = action.site.replace(/L$/, ' (left)').replace(/R$/, ' (right)');
-      return { title: 'Log measurement', detail: `${site[0].toUpperCase()}${site.slice(1)} · ${action.display} · ${action.day}`, button: 'Save to body log' };
+      const side = /L$/.test(action.site) ? tr(' (left)') : /R$/.test(action.site) ? tr(' (right)') : '';
+      const site = action.site.replace(/[LR]$/, '');
+      const named = site[0].toUpperCase() + site.slice(1);
+      return { title: tr('Log measurement'), detail: `${tr(named)}${side} · ${action.display} · ${action.day}`, button: tr('Save to body log') };
     }
     case 'log_sleep':
-      return { title: 'Log sleep', detail: `${action.minutes} min · Woke ${action.day}${action.quality == null ? '' : ` · Quality ${action.quality}/5`}`, button: 'Save sleep' };
+      return { title: tr('Log sleep'), detail: tr('{minutes} min · Woke {day}{x}', { minutes: action.minutes, day: action.day, x: action.quality == null ? '' : tr(' · Quality {n}/5', { n: action.quality }) }), button: tr('Save sleep') };
     case 'log_steps':
-      return { title: 'Log steps', detail: `${formatStepsFull(action.steps)} steps · ${action.day}${target ? ` · ${target}` : ''}`, button: 'Save steps' };
+      return { title: tr('Log steps'), detail: tr('{steps} steps · {day}{x}', { steps: formatStepsFull(action.steps), day: action.day, x: target ? ` · ${target}` : '' }), button: tr('Save steps') };
     case 'set_day_targets':
-      return { title: 'Set nutrition targets for one day', detail: `${action.day} · ${action.kcal} kcal · ${action.protein} g protein · ${action.carb} g carbs · ${action.fat} g fat`, button: 'Save day targets' };
+      return { title: tr('Set nutrition targets for one day'), detail: tr('{day} · {kcal} kcal · {protein} g protein · {carb} g carbs · {fat} g fat', { day: action.day, kcal: action.kcal, protein: action.protein, carb: action.carb, fat: action.fat }), button: tr('Save day targets') };
     case 'clear_day_targets':
-      return { title: 'Restore regular nutrition targets', detail: `Remove the one-day override for ${action.day}.`, button: 'Remove override', destructive: true };
+      return { title: tr('Restore regular nutrition targets'), detail: tr('Remove the one-day override for {day}.', { day: action.day }), button: tr('Remove override'), destructive: true };
     case 'set_weekly_sessions':
-      return { title: 'Change weekly workout goal', detail: `${action.sessions} workouts per week`, button: 'Save workout goal' };
+      return { title: tr('Change weekly workout goal'), detail: tr('{sessions} workouts per week', { sessions: action.sessions }), button: tr('Save workout goal') };
     case 'set_auto_adjust':
-      return { title: 'Change Drona auto-adjust', detail: action.enabled ? 'Turn on automatic adjustments.' : 'Turn off automatic adjustments.', button: action.enabled ? 'Turn on' : 'Turn off' };
+      return { title: tr('Change Drona auto-adjust'), detail: action.enabled ? tr('Turn on automatic adjustments.') : tr('Turn off automatic adjustments.'), button: action.enabled ? tr('Turn on') : tr('Turn off') };
     case 'log_saved_meal':
-      return { title: 'Log a saved meal', detail: `${target} · ×${action.servings} · ${action.meal} · ${action.day}`, button: 'Log meal' };
+      return { title: tr('Log a saved meal'), detail: `${target} · ×${action.servings} · ${action.meal} · ${action.day}`, button: tr('Log meal') };
     case 'rename_saved_meal':
-      return { title: 'Rename saved meal', detail: `${target} → ${action.name}`, button: 'Rename meal' };
+      return { title: tr('Rename saved meal'), detail: `${target} → ${action.name}`, button: tr('Rename meal') };
     case 'change_custom_exercise':
       return action.change.mode === 'delete'
-        ? { title: 'Delete custom exercise', detail: target ?? '', button: 'Delete exercise', destructive: true }
-        : { title: action.change.mode === 'create' ? 'Create custom exercise' : 'Edit custom exercise', detail: target ?? '', button: 'Save exercise' };
+        ? { title: tr('Delete custom exercise'), detail: target ?? '', button: tr('Delete exercise'), destructive: true }
+        : { title: action.change.mode === 'create' ? tr('Create custom exercise') : tr('Edit custom exercise'), detail: target ?? '', button: tr('Save exercise') };
     case 'create_routine':
     case 'edit_routine':
-      return { title: action.kind === 'create_routine' ? 'Create routine' : 'Edit routine',
-        detail: target ?? '', button: 'Save routine', destructive: action.kind === 'edit_routine' && !!action.change.slots };
+      return { title: action.kind === 'create_routine' ? tr('Create routine') : tr('Edit routine'),
+        detail: target ?? '', button: tr('Save routine'), destructive: action.kind === 'edit_routine' && !!action.change.slots };
     case 'edit_food_entry':
-      return { title: 'Edit diary entry', detail: target ?? '', button: 'Save diary change' };
+      return { title: tr('Edit diary entry'), detail: target ?? '', button: tr('Save diary change') };
     case 'delete_body_log':
-      return { title: 'Delete body log entry', detail: target ?? action.day, button: 'Delete entry', destructive: true };
+      return { title: tr('Delete body log entry'), detail: target ?? action.day, button: tr('Delete entry'), destructive: true };
     case 'set_theme':
-      return { title: 'Change appearance', detail: `${action.theme[0].toUpperCase()}${action.theme.slice(1)} theme`, button: 'Apply theme' };
+      return { title: tr('Change appearance'), detail: tr(THEME_WORD[action.theme] ?? action.theme), button: tr('Apply theme') };
     case 'set_weight_unit':
-      return { title: 'Change weight units', detail: `Show weight in ${action.unit} on this device.`, button: 'Apply units' };
+      return { title: tr('Change weight units'), detail: tr('Show weight in {unit} on this device.', { unit: action.unit }), button: tr('Apply units') };
     case 'set_goal_weight':
-      return { title: 'Change profile goal weight', detail: action.display, button: 'Save goal weight' };
+      return { title: tr('Change profile goal weight'), detail: action.display, button: tr('Save goal weight') };
     case 'set_height':
-      return { title: 'Change profile height', detail: `${action.cm} cm`, button: 'Save height' };
+      return { title: tr('Change profile height'), detail: `${action.cm} cm`, button: tr('Save height') };
     case 'delete_saved_meal':
-      return { title: 'Delete saved meal', detail: `${target} will be removed from My Meals.`, button: 'Delete saved meal', destructive: true };
+      return { title: tr('Delete saved meal'), detail: tr('{target} will be removed from My Meals.', { target }), button: tr('Delete saved meal'), destructive: true };
     case 'rename_routine':
-      return { title: 'Rename routine', detail: `${target} → ${action.name}`, button: 'Rename routine' };
+      return { title: tr('Rename routine'), detail: `${target} → ${action.name}`, button: tr('Rename routine') };
     case 'delete_routine':
-      return { title: 'Delete routine', detail: `${target} will be removed from your routines and schedule.`, button: 'Delete routine', destructive: true };
+      return { title: tr('Delete routine'), detail: tr('{target} will be removed from your routines and schedule.', { target }), button: tr('Delete routine'), destructive: true };
     case 'delete_food_entry':
-      return { title: 'Delete diary entry', detail: target ?? '', button: 'Delete entry', destructive: true };
+      return { title: tr('Delete diary entry'), detail: target ?? '', button: tr('Delete entry'), destructive: true };
     case 'update_finished_workout':
-      return { title: 'Edit finished workout', detail: target ?? '', button: 'Save workout changes',
+      return { title: tr('Edit finished workout'), detail: target ?? '', button: tr('Save workout changes'),
         destructive: action.edit.operations.some((op) => op.op === 'remove_set' || op.op === 'remove_exercise') };
     case 'delete_finished_workout':
-      return { title: 'Delete finished workout', detail: target ?? '', button: 'Delete workout', destructive: true };
+      return { title: tr('Delete finished workout'), detail: target ?? '', button: tr('Delete workout'), destructive: true };
     case 'start_routine':
-      return { title: 'Start a routine', detail: target ?? '', button: 'Open workout' };
+      return { title: tr('Start a routine'), detail: target ?? '', button: tr('Open workout') };
     case 'start_workout':
-      return { title: 'Start an empty workout', detail: 'Add exercises and record sets in the workout.', button: 'Open workout' };
+      return { title: tr('Start an empty workout'), detail: tr('Add exercises and record sets in the workout.'), button: tr('Open workout') };
     case 'edit_workout':
-      return { title: 'Edit a logged workout', detail: target ?? '', button: 'Open editor' };
+      return { title: tr('Edit a logged workout'), detail: target ?? '', button: tr('Open editor') };
     case 'end_plan':
-      return { title: 'End active plan', detail: `${target} will be archived. Your current nutrition targets will carry forward.`, button: 'End plan', destructive: true };
+      return { title: tr('End active plan'), detail: tr('{target} will be archived. Your current nutrition targets will carry forward.', { target }), button: tr('End plan'), destructive: true };
     case 'plan_chat':
       return action.newGoal
-        ? { title: 'Start a new goal', detail: `${action.request ? `“${action.request}”\n` : ''}Opens the plan chat on the Goal screen. Your current plan stays until you review the new one and tap Apply.`, button: 'Open plan chat' }
-        : { title: 'Change your Goal & Plan', detail: `“${action.request}”\nOpens the plan chat on the Goal screen with this typed in. Nothing changes until you review the new plan and tap Apply.`, button: 'Open plan chat' };
+        ? { title: tr('Start a new goal'), detail: tr('{x}Opens the plan chat on the Goal screen. Your current plan stays until you review the new one and tap Apply.', { x: action.request ? `“${action.request}”\n` : '' }), button: tr('Open plan chat') }
+        : { title: tr('Change your Goal & Plan'), detail: tr('“{request}”\nOpens the plan chat on the Goal screen with this typed in. Nothing changes until you review the new plan and tap Apply.', { request: action.request }), button: tr('Open plan chat') };
     case 'delete_program':
-      return { title: 'Delete plan', detail: `${target} and its phases will be deleted for good. Your routines and current nutrition targets stay.`, button: 'Delete plan', destructive: true };
+      return { title: tr('Delete plan'), detail: tr('{target} and its phases will be deleted for good. Your routines and current nutrition targets stay.', { target }), button: tr('Delete plan'), destructive: true };
     case 'set_exercise_note':
       return action.note
-        ? { title: 'Save exercise note', detail: `${target}\n${action.note}`, button: 'Save note' }
-        : { title: 'Remove exercise note', detail: `Remove the note for ${target}.`, button: 'Remove note', destructive: true };
+        ? { title: tr('Save exercise note'), detail: `${target}\n${action.note}`, button: tr('Save note') }
+        : { title: tr('Remove exercise note'), detail: tr('Remove the note for {target}.', { target }), button: tr('Remove note'), destructive: true };
     case 'device_action': {
       const device = action.device.operation === 'form_camera' && target
         ? { ...action.device, exerciseName: target } : action.device;
@@ -334,7 +340,7 @@ export function describeCoachAppAction(action: CoachAppAction, target?: string):
     }
     case 'open_screen': {
       const { label } = COACH_DESTINATIONS[action.screen];
-      return { title: label, detail: 'Continue on this screen in Overload.', button: `Open ${label}` };
+      return { title: label, detail: tr('Continue on this screen in Overload.'), button: tr('Open {label}', { label }) };
     }
   }
 }

@@ -22,6 +22,7 @@ import { formatSleepMinutes } from '@/lib/format';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -41,7 +42,7 @@ const MIN_MINUTES = 0;
 const MAX_MINUTES = 16 * 60;
 const STEP = 15;
 const QUICK_HOURS = [6, 7, 8, 9];
-const QUALITY_LABELS = ['Rough', 'Poor', 'OK', 'Good', 'Great']; // index 0 -> rating 1
+const QUALITY_LABELS = [tr('Rough'), tr('Poor'), 'OK', tr('Good'), tr('Great')]; // index 0 -> rating 1
 
 const clampMinutes = (m: number) => Math.max(MIN_MINUTES, Math.min(MAX_MINUTES, m));
 
@@ -93,22 +94,22 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
               <Pressable>
                 <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
                 <View style={s.header}>
-                  <Text style={[s.title, { color: C.foreground }]}>{editing ? 'Update sleep' : 'Log sleep'}</Text>
-                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+                  <Text style={[s.title, { color: C.foreground }]}>{editing ? tr('Update sleep') : tr('Log sleep')}</Text>
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                     <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
 
                 {/* Duration readout with steppers on either side */}
                 <View style={s.durationRow}>
-                  <TouchableOpacity onPress={() => step(-STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes less">
+                  <TouchableOpacity onPress={() => step(-STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={tr('15 minutes less')}>
                     <Icon name="minus" size={20} color={C.foreground} />
                   </TouchableOpacity>
                   <View style={s.readout}>
                     <Text style={[s.value, { color: C.foreground }]}>{formatSleepMinutes(minutes)}</Text>
-                    <Text style={[s.readoutSub, { color: C.textMuted }]}>asleep</Text>
+                    <Text style={[s.readoutSub, { color: C.textMuted }]}>{tr('asleep')}</Text>
                   </View>
-                  <TouchableOpacity onPress={() => step(STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel="15 minutes more">
+                  <TouchableOpacity onPress={() => step(STEP)} disabled={saving} style={[s.stepBtn, { borderColor: C.border }]} activeOpacity={0.7} accessibilityLabel={tr('15 minutes more')}>
                     <Icon name="plus" size={20} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
@@ -132,7 +133,7 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
                 </View>
 
                 {/* Optional quality */}
-                <Text style={[s.qLabel, { color: C.textMuted }]}>How did it feel? (optional)</Text>
+                <Text style={[s.qLabel, { color: C.textMuted }]}>{tr('How did it feel? (optional)')}</Text>
                 <View style={s.qRow}>
                   {QUALITY_LABELS.map((label, i) => {
                     const rating = i + 1;
@@ -160,7 +161,7 @@ export function SleepLogSheet({ visible, initialMinutes, initialQuality, editing
                   {saving ? (
                     <OrbLoader color={C.primaryFg} />
                   ) : (
-                    <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? 'Update' : 'Save'}</Text>
+                    <Text style={[s.saveText, { color: C.primaryFg }]}>{editing ? tr('Update') : tr('Save')}</Text>
                   )}
                 </TouchableOpacity>
               </Pressable>

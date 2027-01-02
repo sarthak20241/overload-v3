@@ -14,6 +14,7 @@
  */
 
 /** Food days kept for the ask; only "two or more" matters. */
+import { tr } from './i18n.ts';
 const KEEP_DAYS = 14;
 /** An ask that never reached the phone's prompt (the app closed under it) comes back this many days later. */
 export const REASK_AFTER_DAYS = 30;
@@ -108,7 +109,7 @@ export function showWhileOpen(data: Record<string, unknown>): boolean {
 }
 
 export const ASK_COPY = {
-  title: 'Mind if I check in?',
-  body: "A reminder on training days, a nudge when no food is logged, and some news. Never at night. You can change it in Profile.",
-  yes: 'Continue',
+  title: tr('Mind if I check in?'),
+  body: tr('A reminder on training days, a nudge when no food is logged, and some news. Never at night. You can change it in Profile.'),
+  yes: tr('Continue'),
 } as const;

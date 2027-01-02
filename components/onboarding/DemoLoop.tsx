@@ -17,6 +17,7 @@ import React, { useEffect, useState } from 'react';
 import { AccessibilityInfo, Image, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { startSilentLoop } from '@/lib/silentVideo';
+import { tr } from '@/lib/i18n';
 
 // 14.2 s, 720 x 1560, 1.5 MB, made in Remotion from simulator recordings
 // (2026-12-12, the app's dark theme) and encoded with ffmpeg. The Remotion
@@ -34,7 +35,7 @@ export const WELCOME_STAGE = '#0c1018';
 
 /** What a screen reader hears in place of the film. Re-write it when the film is re-cut. */
 export const WELCOME_DEMO_LABEL =
-  'Meet Drona AI. Say where you want to be, I handle the rest. Log a set in one tap. Say what you ate. A plan built for you.';
+  tr('Meet Drona AI. Say where you want to be, I handle the rest. Log a set in one tap. Say what you ate. A plan built for you.');
 
 type VideoModule = typeof import('expo-video');
 

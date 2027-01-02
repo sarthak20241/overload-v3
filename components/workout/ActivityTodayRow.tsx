@@ -12,6 +12,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { useTheme } from '@/hooks/useTheme';
 import type { ActivityKind, ActivityToday } from '@/lib/activityView';
 import { Colors, Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/theme';
+import { tr } from '@/lib/i18n';
 
 /** An activity's kind as an icon (History's activity cards use the same). */
 export const ACTIVITY_ICON: Record<ActivityKind, 'footprints' | 'route' | 'bike' | 'activity' | 'navigation'> = {
@@ -32,14 +33,14 @@ export const ActivityTodayRow = memo(function ActivityTodayRow({ line, onPress }
       onPress={onPress}
       style={[s.row, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
       accessibilityRole="button"
-      accessibilityLabel={`Activity today: ${line.text}`}
-      accessibilityHint="Opens your activity in History"
+      accessibilityLabel={tr('Activity today: {text}', { text: line.text })}
+      accessibilityHint={tr('Opens your activity in History')}
     >
       <View style={[s.icon, { backgroundColor: C.washFill }]}>
         <Icon name={ACTIVITY_ICON[line.kind]} size={IconSize.sm} color={Colors.stat.steps} />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[s.label, { color: C.textMuted }]}>ACTIVITY TODAY</Text>
+        <Text style={[s.label, { color: C.textMuted }]}>{tr('ACTIVITY TODAY')}</Text>
         <Text style={[s.text, { color: C.foreground }]} numberOfLines={1}>{line.text}</Text>
       </View>
       <Icon name="chevron-right" size={IconSize.md} color={C.textMuted} />
