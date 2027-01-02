@@ -35,6 +35,7 @@ if ease:=float(E.get('EASE',0)):   # x = how far along its way a frame is, u(x) 
     u=lambda x:f"({1-ease:.2f}*{x}+{ease}*acos(1-2*{x})/PI)"
     pts=f"{rep/2}/TB*if(lt(N,{k}),{u(f'(N/{k})')},2-{u(f'(({2*k}-N)/{k})')})"
 head=f"[0:v]{c},select='{pick}',setpts=N/{FPS}/TB,split[a][b];[b]reverse[r];[a][r]concat,setpts='{pts}',fps={FPS}"; one=rep; feed=['-i',src]; tmp=None
+if hold and E.get('DROP'): sys.exit('HOLD does not work together with DROP')
 if hold:   # the pictures are made here, each one mixed from the two source frames beside its moment, so a small slow breath does not jerk
     m=round(rep/2*FPS); h=round(hold*FPS); x=np.arange(m)/m; br=float(E.get('BREATH',.03)); e=max(ease,.5)
     way=(1-e)*x+e*(1-np.cos(np.pi*x))/2; breath=1-br*(1-np.cos(2*np.pi*np.arange(h)*max(1,round(hold/4))/h))/2
@@ -62,8 +63,10 @@ png=np.concatenate([np.clip(plate,0,255).transpose(2,0,1),alpha[None]]).astype(n
 vf=(f"{head},loop={cyc-1}:{round(one*FPS)}:0,setpts=N/{FPS}/TB,crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
     f"[1:v]loop=-1:1:0,setpts=N/{FPS}/TB[p];[h][p]overlay=0:0:format=yuv444:shortest=1,"
     f"scale={size}:{size}:flags=lanczos,setsar=1[v]")
-subprocess.run(['ffmpeg','-v','error','-y',*feed,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',
-  '-filter_complex',vf,'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',E.get('CRF','28'),'-pix_fmt','yuv420p',
-  '-movflags','+faststart',dst],input=png,check=True)
-if tmp: os.remove(tmp)
+try:
+  subprocess.run(['ffmpeg','-v','error','-y',*feed,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',
+    '-filter_complex',vf,'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',E.get('CRF','28'),'-pix_fmt','yuv420p',
+    '-movflags','+faststart',dst],input=png,check=True)
+finally:
+  if tmp: os.remove(tmp)
 print(side,'frames',t0,t1,'of',n,'slow',round(slow,2))

@@ -142,7 +142,7 @@ export function WarmupTimer({ kind, moves: open, cue, onMoveDone, onClose }: Pro
           onLayout={(e) => setRoom(Math.min(width, e.nativeEvent.layout.height))}
         >
           {clipId ? (
-            <View style={[{ width: size, height: size, opacity: go ? 1 : 0.55 }, !dark && s.light, mirrored(step, leftMs / 1000) && s.mirrored]}>
+            <View style={[{ width: size, height: size, opacity: go ? 1 : 0.55 }, !dark && s.light, mirrored(step) && s.mirrored]}>
               <ExerciseClipLoop key={clipId} clipId={clipId} hd paused={paused} />
               {dark ? (
                 <LinearGradient colors={[`${STAGE}00`, STAGE]} style={s.foot} pointerEvents="none" />
