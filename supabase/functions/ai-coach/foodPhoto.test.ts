@@ -483,13 +483,10 @@ const line = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-Deno.test("card: a weight read from the photo says so, and is not high confidence", () => {
+Deno.test("card: a weight read from the photo is not high confidence, and needs no words", () => {
   const read = plate([item()]);
   const [l] = markPhotoLines([line()], read, []);
-  assertStringIncludes(l.assumption!, "photo");
-  assertStringIncludes(l.assumption!, "150 g");
-  assertStringIncludes(l.assumption!, "120 to 190");
-  assertEquals(l.confidence, "medium");
+  assertEquals([l.assumption, l.confidence], [null, "medium"]);
 });
 
 Deno.test("note overrides the picture: a weight the user gave is not called an estimate", () => {
@@ -501,7 +498,7 @@ Deno.test("note overrides the picture: a weight the user gave is not called an e
 
 Deno.test("card: the line is found by its weight when the catalog renamed it", () => {
   const read = plate([
-    item({ name: "jeera rice", method: null, grams: { low: 140, best: 180, high: 230 } }),
+    item({ name: "jeera rice", method: null, grams: { low: 140, best: 180, high: 230 }, confidence: "low" }),
     item({ name: "dal tadka", method: null, grams: { low: 150, best: 200, high: 260 }, grams_from: "note" }),
   ]);
   const out = markPhotoLines([
@@ -509,7 +506,7 @@ Deno.test("card: the line is found by its weight when the catalog renamed it", (
     line({ food_name: "Cumin rice", grams: 180 }),
   ], read, []);
   assertEquals(out[0].assumption, null);
-  assertStringIncludes(out[1].assumption!, "140 to 230");
+  assertStringIncludes(out[1].assumption!, "about 180 g");
 });
 
 Deno.test("card: the assumed fat line says it was assumed and how to drop it", () => {
@@ -569,12 +566,12 @@ Deno.test("card: an unreadable label still says the serving was assumed", () => 
   assert(!g2.assumption!.includes("assumed"), g2.assumption!);
 });
 
-Deno.test("card: a note the parse already put on the line is kept, and the whole fits 160 characters", () => {
-  const read = plate([item()]);
+Deno.test("card: a note the parse already put on the line is kept, and the whole fits 160 characters, cut at a word", () => {
+  const read = plate([item({ confidence: "low" })]);
   const [l] = markPhotoLines([line({ assumption: "Assumed skinless. ".repeat(12) })], read, []);
   assert(l.assumption!.length <= 160);
-  assertStringIncludes(l.assumption!, "photo");
-  assertStringIncludes(l.assumption!, "Assumed skinless");
+  assertStringIncludes(l.assumption!, "How much was it? Your photo looks like about 150 g. Assumed skinless.");
+  assert(/(Assumed|skinless\.)$/.test(l.assumption!), l.assumption!);
 });
 
 Deno.test("Drona's line: says the portions are a read, and asks once about the assumed fat", () => {
@@ -782,7 +779,8 @@ Deno.test("end to end: read -> words -> card marks agree with each other", () =>
     line({ food_name: "Roti", quantity: 2, serving_label: "piece", grams: 80 }),
     line({ food_name: "Ghee", grams: 5 }),
   ], read, out.assumed);
-  assert(lines.every((l) => l.assumption), "every line says where it came from");
+  // Only the ghee nobody saw has words: they can take it out.
+  assertEquals(lines.slice(0, 2).map((l) => [l.assumption, l.confidence]), [[null, "medium"], [null, "medium"]]);
   assertStringIncludes(lines[2].assumption!, "Assumed");
 });
 
@@ -1144,7 +1142,7 @@ Deno.test("photo web: a Quick photo runs as Auto, so a packet in it is looked up
   assertEquals([photoWebOn(undefined), photoWebOn(""), photoWebOn("on"), photoWebOn(" OFF ")], [true, true, true, false]);
 });
 
-Deno.test("a photo beside a card: only the new lines say they are from the photo", () => {
+Deno.test("a photo beside a card: only the new lines are marked as read from the photo", () => {
   const read = {
     kind: "plate", meal: null, question: null,
     items: [{ name: "banana", brand: null, method: null, count: null, unit: null, grams: { low: 80, best: 90, high: 110 }, grams_from: "photo", scale_cue: null, confidence: "medium", hidden: [], packed: false, label: null }],
@@ -1152,8 +1150,7 @@ Deno.test("a photo beside a card: only the new lines say they are from the photo
   const l = (food_name: string, grams: number, kcal: number) => ({ food_name, grams, kcal, assumption: null as string | null, confidence: "high" as "high" | "medium" | "low" });
   const [roti, banana] = markNewPhotoLines([l("Roti", 80, 225), l("Banana", 90, 80)], [{ food_name: "Roti", grams: 80, kcal: 225 }], read, []);
   assertEquals([roti.assumption, roti.confidence], [null, "high"]);
-  assertStringIncludes(banana.assumption!, "from your photo");
-  assertEquals(banana.confidence, "medium");
+  assertEquals([banana.assumption, banana.confidence], [null, "medium"]);
 });
 
 Deno.test("FOOD_PHOTO_ONE: on unless it says off", () => {
@@ -1170,9 +1167,10 @@ Deno.test("a photo beside a card: a card line the agent renamed or changed is no
   // 90 g is the banana's weight too: the weight alone must not make it the photo's.
   const [roti, banana, curd] = markNewPhotoLines([l("Roti (wheat)", 90, 253), l("Banana", 90, 80), l("Curd", 100, 60)], before, read, []);
   assertEquals([roti.assumption, roti.confidence], [null, "high"]);
-  assertStringIncludes(banana.assumption!, "from your photo");
-  // A new line no photo food matched still says so.
-  assertStringIncludes(curd.assumption!, "from your photo");
+  // The photo's weight is an estimate: marked as one, with no words.
+  assertEquals([banana.assumption, banana.confidence], [null, "medium"]);
+  // So is a new line that no photo food matched.
+  assertEquals([curd.assumption, curd.confidence], [null, "medium"]);
 });
 
 // ── a label nobody could read ───────────────────────────────────────────────
@@ -1315,7 +1313,17 @@ Deno.test("plate and pack in one photo: the pack keeps its printed numbers, the 
     line({ food_name: "Basmati rice", grams: 150 }),
   ], read, []);
   assertStringIncludes(bar.assumption!, "Numbers from the label in your photo.");
-  assertStringIncludes(plain.assumption!, "Portion read from your photo");
+  assertEquals([plain.assumption ?? null, plain.confidence], [null, "medium"]);
+});
+
+Deno.test("a weight read from a photo is on the line already: words only when the amount is a question", () => {
+  const mark = (it: Record<string, unknown>, grams: number) => markPhotoLines([line({ food_name: "Basmati rice", grams, confidence: "high" })], plate([it]), [])[0] as { assumption: string | null; confidence: string };
+  const rice = (over: Record<string, unknown>) => item({ name: "basmati rice", ...over });
+  const sure = mark(rice({ confidence: "high" }), 150);
+  // Still an estimate for the app, and no words.
+  assertEquals([sure.assumption ?? null, sure.confidence], [null, "medium"]);
+  assertStringIncludes(mark(rice({ confidence: "low" }), 150).assumption!, "How much was it?");
+  assertStringIncludes(mark(rice({ grams: null, confidence: "high" }), 180).assumption!, "How much did you have?");
 });
 
 Deno.test("plate and pack in one photo: a pack with no numbers is looked up, with or without a brand", () => {

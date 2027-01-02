@@ -16,6 +16,7 @@
 // versions see the same lists. No run bills a web search.
 import process from "node:process";
 import { readFileSync } from "node:fs";
+import { ASKS } from "./asks.ts";
 import type { FoodOneDeps, FoodOneInput, FoodOneOutcome, OwnFood } from "../../supabase/functions/ai-coach/foodOne.ts";
 import type { CandidateFood, LabelFound, ParsedItem } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -84,7 +85,7 @@ interface Want {
   search?: boolean;
   /** Their own food that the card offers in one tap beside the line, or none. */
   swap?: string | false;
-  /** The card must say that this is a guess. */
+  /** The card must ask about it: a missing label, or a word we do not know. */
   guess?: boolean;
   /** One model call: a plain log must not get slower. */
   oneCall?: boolean;
@@ -206,6 +207,7 @@ async function run(c: Case): Promise<Ran> {
   });
   const items = out.kind === "log" ? out.result.parsed?.items ?? [] : [];
   const w = c.want;
+  const asks = (i: ParsedItem) => ASKS.test(i.assumption ?? "");
   const names = (i: ParsedItem) => `${i.food_name} ${i.said_name ?? ""}`;
   const looked = out.stats.lookups;
   const bad = [
@@ -220,7 +222,7 @@ async function run(c: Case): Promise<Ran> {
     ...(w.search === false && looked ? ["searched"] : []),
     ...(w.swap && !items.some((i) => i.alternatives?.some((a) => a.food_name === w.swap)) ? [`no swap to ${w.swap}`] : []),
     ...(w.swap === false && items.some((i) => i.alternatives?.length) ? ["offers a swap"] : []),
-    ...(w.guess && !items.some((i) => /guess|estimate|could not|not sure|no label/i.test(i.assumption ?? "")) ? ["the card does not say that it is a guess"] : []),
+    ...(w.guess && !items.some(asks) ? ["the card does not ask about it"] : []),
     ...(w.oneCall && out.stats.calls > 1 ? [`${out.stats.calls} calls, want 1`] : []),
   ];
   return {

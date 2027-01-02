@@ -148,7 +148,10 @@ Each line of `log_meal` holds:
   - per piece: the same four, and the grams of one piece.
 - The source: `own_food` (id), `catalog` (row id), `label` (lookup id),
   `user_typed`, or `estimate`.
-- A short note when it made an assumption: "counted as boneless breast".
+- What it assumed, in `note`: for the trace only (owner, 2027-01-02). Words stand
+  under a food only when we need an answer or must tell something: a brand with
+  no label numbers, a word we do not know. Said plainly, never as "a guess":
+  we stand by our estimate, and the card marks it as one.
 
 Rules:
 
@@ -410,7 +413,7 @@ again, lines that are guesses (45% now).
   what has a label: a `brand` or `word` doubt with no lookup is handed back once,
   a general dish (`kind`) takes a catalog row that is that very dish, or is
   estimated, with no search. The catalog hints are also searched under the
-  catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a doubt says so on the card.
+  catalog's own words (`otherName`: "jeera chawal" finds Jeera Rice). An estimate with a `brand` or `word` doubt says so on the card (a `kind` no longer does, 2027-01-02: it stood on a third of all lines).
   A saved food that IS the food still beats a catalog row. Eval: `match.ts`.
   `same_food` is yes, close or no. Only a yes row is used. When the model names a
   row and says close or no, its own fact stands in, in the same call (`place`); with

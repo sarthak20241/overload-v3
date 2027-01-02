@@ -103,6 +103,10 @@ export function cardMayBeCut(card: CardLine[] | null | undefined, total?: number
   return typeof total === "number" ? total > sent : sent >= OLD_APP_CARD_LINES;
 }
 
+/** At most `max` letters, never ending in half a word. */
+export const cutAtWord = (s: string, max: number) =>
+  s.length <= max ? s : /\s/.test(s[max]) ? s.slice(0, max).trimEnd() : s.slice(0, max).replace(/\s+\S*$/, "");
+
 /** The card the app sent: its lines, read as the parser needs them, and the
  *  count the app says the card has. `total` is null for an app that sends no
  *  count (every build before previous_items_total existed); see cardMayBeCut. */
@@ -133,7 +137,7 @@ export function readPreviousItems(raw: unknown, rawTotal: unknown): { items: Pre
             src === "estimate" || src === "recipe"
           ? src
           : "estimate",
-        assumption: typeof r.assumption === "string" && r.assumption.trim() ? r.assumption.trim().slice(0, 160) : null,
+        assumption: typeof r.assumption === "string" && r.assumption.trim() ? cutAtWord(r.assumption.trim(), 600) : null,
         confidence: r.confidence === "high" || r.confidence === "low" ? r.confidence : "medium",
         // The section the line is already in. Undefined for a client that
         // predates full-day logging, and the parser falls back exactly as it

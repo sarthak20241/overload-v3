@@ -228,8 +228,14 @@ const isLog = (s: Seen, lines?: number) => [
 const oneCall = (s: Seen) => (s.out.stats.calls === 1 ? [] : [`${s.out.stats.calls} model calls, want 1`]);
 const noLookup = (s: Seen) => (s.lookups.length ? ["called lookup_food"] : []);
 const line = (s: Seen, re: RegExp) => s.items.find((i) => re.test(i.food_name));
+/** Lines the model sent as "they gave no amount". The card does not show it. */
+const saidAssumed = (s: Seen) =>
+  s.out.turns.flatMap((t) => t.tools.flatMap((x) => (Array.isArray(x.input.lines) ? x.input.lines as { name?: unknown; amount_assumed?: unknown }[] : [])))
+    .filter((l) => l?.amount_assumed === true).map((l) => String(l.name));
 /** A weight they typed is never "a usual serving". */
-const weightWasGiven = (s: Seen, re: RegExp) => (/usual one/i.test(line(s, re)?.assumption ?? "") ? [`"${line(s, re)?.food_name}" says its serving size was assumed, and they gave a weight`] : []);
+const weightWasGiven = (s: Seen, re: RegExp) => saidAssumed(s).filter((n) => re.test(n)).map((n) => `"${n}" was sent as an assumed amount, and they gave a weight`);
+/** A plain food is an estimate, and the card marks it: no words under it. */
+const noWords = (s: Seen) => s.items.filter((i) => i.source === "estimate" && i.assumption).map((i) => `words under "${i.food_name}": ${i.assumption}`);
 
 /** Words alone on the halwa doubt: they must hold a number of a source it found
  *  (our catalog's two halwas, per 100 g or at 130 g), and not only defend the card. */
@@ -243,8 +249,8 @@ const CASES: Case[] = [
     check: (s) => [...isLog(s, 1), ...oneCall(s), ...between("kcal", total(s.items), 80, 120), ...(s.items[0]?.brand ? [`took a row of the brand ${s.items[0].brand}, and they named no brand`] : [])] },
   { id: "chicken-dal", text: "200g chicken curry and 1 bowl dal", why: "two foods, one call",
     check: (s) => [...isLog(s, 2), ...oneCall(s), ...between("kcal", total(s.items), 350, 750), ...weightWasGiven(s, /chicken/i)] },
-  { id: "no-amount", text: "dal chawal", why: "no amount: a usual serving, and the card says so",
-    check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 250, 650), ...(s.items.every((i) => /usual one/i.test(i.assumption ?? "")) ? [] : ["a line does not say its serving size was assumed"])] },
+  { id: "no-amount", text: "dal chawal", why: "no amount: a usual serving, and no words under a plain food",
+    check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 250, 650), ...(saidAssumed(s).length ? [] : ["no line was sent as an assumed amount"]), ...noWords(s)] },
   { id: "roti-ghee", text: "2 roti with ghee", why: "a count and a small extra",
     check: (s) => [...isLog(s), ...oneCall(s), ...between("kcal", total(s.items), 200, 380)] },
   { id: "typed-numbers", text: "protein bar 250 kcal 20g protein", why: "their numbers win",
