@@ -4163,6 +4163,9 @@ export const de: Record<string, string> = {
   "Phase target reached": "Phasenziel erreicht",
   "First reading this week": "Erster Wert diese Woche",
   "carbs": "Carbs",
+  "{p}D||days": "{p}T",
+  "1Y||year": "1J",
+  "trained": "trainiert",
 };
 
 /** Words that come from data (muscles, kit, moves, sports): the check cannot see them in a tr('...'). */

@@ -23,8 +23,8 @@ import {
 } from '@/lib/weightTrend';
 import { dec, tr } from '@/lib/i18n';
 
-const SPOKEN: Record<Period, string> = { '1M': '1 month', '3M': '3 months', '6M': '6 months', '1Y': '1 year', ALL: tr('All time') };
-const PERIOD_OPTIONS = PERIODS.map((p) => ({ key: p, label: p === 'ALL' ? tr('All||period') : p, spoken: SPOKEN[p] }));
+const SPOKEN: Record<Period, string> = { '1M': tr('1 month'), '3M': tr('{months} months', { months: 3 }), '6M': tr('{months} months', { months: 6 }), '1Y': tr('1 year'), ALL: tr('All time') };
+const PERIOD_OPTIONS = PERIODS.map((p) => ({ key: p, label: p === 'ALL' ? tr('All||period') : p === '1Y' ? tr('1Y||year') : p, spoken: SPOKEN[p] }));
 
 const one = (v: number) => dec((Math.round(v * 10) / 10).toFixed(1));
 // Sign from the rounded number, so -0.04 reads "0.0", not "−0.0".

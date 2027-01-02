@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { dec, languageField, lc, locale, pickLanguage, setLanguage, tr, trMuscle } from './i18n.ts';
+import { dec, languageField, lc, locale, pickLanguage, setLanguage, tr, trMuscle, shortDate } from './i18n.ts';
 import { de, SHOWN } from './i18n/de.ts';
 import { es } from './i18n/es.ts';
 import { fr } from './i18n/fr.ts';
@@ -107,5 +107,12 @@ Deno.test('a German short date at the end of a sentence: one dot, and three dots
   assertEquals([tr('From {d}.', { d: '9. Jan.' }), tr('Wait...')], ['Ab 9. Jan.', 'Warte...']);
   // A person's own words are never changed.
   assertEquals([tr('Delete {name}?', { name: 'Legs..' }), tr('From {d}.', { d: 'Push' })], ['Legs.. löschen?', 'Ab Push.']);
+  setLanguage('en');
+});
+
+Deno.test('a short date in the order of the language', () => {
+  setLanguage('en'); assertEquals(shortDate('Dec', 20), 'Dec 20');
+  setLanguage('de'); assertEquals(shortDate('Dez', 20), '20. Dez');
+  setLanguage('fr'); assertEquals(shortDate('déc', 20), '20 déc');
   setLanguage('en');
 });

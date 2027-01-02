@@ -42,6 +42,10 @@ export const language = (): Lang => current;
 export const weekLetters = (): string[] =>
   Array.from({ length: 7 }, (_, d) => new Date(2023, 0, 1 + d, 12).toLocaleDateString(locale('en-US'), { weekday: 'narrow' }));
 
+/** A short date from a month's short name and the day: "Dec 20", "20. Dez", "20 déc". */
+export const shortDate = (month: string, day: number): string =>
+  current === 'en' ? `${month} ${day}` : current === 'de' ? `${day}. ${month}` : `${day} ${month}`;
+
 /** The language to start in: the phone's first language that is ready, else English. */
 export function pickLanguage(phone: readonly (string | null | undefined)[], ready: readonly Lang[]): Lang {
   const first = phone[0]?.toLowerCase().split(/[-_]/)[0];

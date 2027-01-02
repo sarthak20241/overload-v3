@@ -4162,4 +4162,7 @@ export const fr: Record<string, string> = {
   "Phase target reached": "Objectif de la phase atteint",
   "First reading this week": "Première mesure cette semaine",
   "carbs": "glucides",
+  "{p}D||days": "{p}J",
+  "1Y||year": "1A",
+  "trained": "entraîné",
 };

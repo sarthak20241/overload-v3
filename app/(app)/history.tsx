@@ -64,7 +64,7 @@ import { warmupLabel } from '@/lib/warmup';
 import { effortWord } from '@/lib/workoutEffort';
 import { ACTIVITY_ICON } from '@/components/workout/ActivityTodayRow';
 import { RouteParam } from '@/components/ui/RouteParam';
-import { locale, tr, weekLetters } from '@/lib/i18n';
+import { locale, shortDate, tr, weekLetters } from '@/lib/i18n';
 
 
 const WEEK_LABELS = weekLetters();
@@ -553,7 +553,7 @@ const ActivityGrid = memo(function ActivityGrid({
                         hitSlop={{ top: 1, bottom: 1, left: 1, right: 1 }}
                         onPress={() => onSelectDate(isSelected ? null : day)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${GRID_MONTHS[day.getMonth()]} ${day.getDate()}, ${daySteps ? tr('{daySteps} steps', { daySteps }) : level > 0 ? (steps ? 'activity' : 'trained') : steps ? tr('no steps') : 'rest'}`}
+                        accessibilityLabel={`${shortDate(GRID_MONTHS[day.getMonth()], day.getDate())}, ${daySteps ? tr('{daySteps} steps', { daySteps }) : level > 0 ? (steps ? tr('activity') : tr('trained')) : steps ? tr('no steps') : tr('rest')}`}
                         style={[
                           styles.gridCell,
                           { backgroundColor: levelColor(level) },

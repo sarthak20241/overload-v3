@@ -33,7 +33,7 @@ import { useViewChoice } from '@/lib/viewChoice';
 import { SampleChart } from '@/components/ui/SampleChart';
 import { sampleCalorieDays } from '@/lib/sampleCharts';
 import { haptics } from '@/lib/haptics';
-import { lc, locale, tr } from '@/lib/i18n';
+import { language, lc, locale, shortDate, tr } from '@/lib/i18n';
 
 const CHART_H = 176;
 
@@ -41,8 +41,9 @@ const DEFAULT_DAYS: PeriodDays = 14;
 const MONTH = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
 const WEEKDAY = [tr('Sun'), tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat')];
 const dateOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
-const dayLabel = (d: Date) => `${MONTH[d.getMonth()]} ${d.getDate()}`;
-const rangeLabel = (a: Date, b: Date) => `${dayLabel(a)} – ${a.getMonth() === b.getMonth() ? b.getDate() : dayLabel(b)}`;
+const dayLabel = (d: Date) => shortDate(MONTH[d.getMonth()], d.getDate());
+const rangeLabel = (a: Date, b: Date) => a.getMonth() !== b.getMonth() ? `${dayLabel(a)} – ${dayLabel(b)}`
+  : language() === 'en' ? `${dayLabel(a)} – ${b.getDate()}` : `${a.getDate()}–${dayLabel(b)}`;
 const num = (n: number) => Math.round(n).toLocaleString(locale('en-US'));
 
 type MetricKey = 'calories' | 'protein' | 'carbs' | 'fat';
@@ -65,7 +66,7 @@ const METRICS: Metric[] = [
 ];
 
 const PERIOD_OPTIONS = [
-  ...PERIODS.map((p) => ({ key: p as number, label: `${p}D`, spoken: tr('{p} days', { p }) })),
+  ...PERIODS.map((p) => ({ key: p as number, label: tr('{p}D||days', { p }), spoken: tr('{p} days', { p }) })),
   { key: WEEKS_DAYS, label: '3M', spoken: tr('{months} months', { months: 3 }) },
 ];
 
