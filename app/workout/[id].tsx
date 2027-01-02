@@ -99,6 +99,7 @@ import { setVolumeKg } from '@/lib/sets';
 import { endRestAt, pairedAfter, totalRestSeconds } from '@/lib/restTime';
 import { effortToSave, guessEffort } from '@/lib/workoutEffort';
 import { EffortPicker } from '@/components/workout/EffortPicker';
+import { FinishCheckRow, FinishRow, FinishRows, FinishStats, finishRow } from '@/components/workout/FinishSheetParts';
 import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
@@ -4335,7 +4336,9 @@ export default function ActiveWorkoutScreen() {
               },
             ]}
           >
-            <Pressable style={{ flexShrink: 1 }}>
+            {/* A plain View, never a Pressable: on Android a pressed Pressable takes
+                the touch from the ScrollView inside it, and the scroll stops dead. */}
+            <View style={{ flexShrink: 1 }}>
               <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={() => setShowFinishSheet(false)} />
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: C.foreground }]}>{tr('Finish Workout')}</Text>
@@ -4353,25 +4356,19 @@ export default function ActiveWorkoutScreen() {
               <ScrollView
                 keyboardDismissMode="on-drag"
                 style={{ flexGrow: 0, flexShrink: 1 }}
-                contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg }}
+                contentContainerStyle={styles.finishBody}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
-                canCancelContentTouches={false}
+                alwaysBounceVertical={false}
               >
-                {/* Session summary */}
-                <View style={styles.finishStatsRow}>
-                  {[
+                <FinishStats
+                  items={[
                     { label: tr('Sets'), value: String(finishSetCount) },
-                    { label: tr('Duration'), value: <ClockText clock={elapsedClock} format={(s) => `${Math.floor(s / 60)}m`} /> },
-                    ...(finishRest != null ? [{ label: tr('Rest between sets'), value: `${Math.floor(finishRest / 60)}m` }] : []),
-                    { label: tr('Volume'), value: `${shownVolume}${units.lift}` },
-                  ].map((s) => (
-                    <View key={s.label} style={[styles.finishStatCard, finishRest != null && styles.finishStatHalf, { backgroundColor: C.muted }]}>
-                      <Text style={[styles.finishStatValue, { color: C.foreground }]}>{s.value}</Text>
-                      <Text style={[styles.finishStatLabel, { color: C.textMuted }]}>{s.label}</Text>
-                    </View>
-                  ))}
-                </View>
+                    { label: tr('Time'), value: <ClockText clock={elapsedClock} format={(s) => String(Math.floor(s / 60))} />, unit: 'min' },
+                    ...(finishRest != null ? [{ label: tr('Rest||between sets'), value: String(Math.floor(finishRest / 60)), unit: 'min' }] : []),
+                    { label: tr('Volume'), value: String(shownVolume), unit: units.lift },
+                  ]}
+                />
 
                 <EffortPicker
                   value={finishEffort.value}
@@ -4379,101 +4376,68 @@ export default function ActiveWorkoutScreen() {
                   onChange={(value) => setFinishEffort({ value, guessed: false })}
                 />
 
-                {/* Workout name — pre-filled suggestion, selectTextOnFocus so
-                    replacing it is a single tap + type */}
-                {/* SheetTextInput + autocorrect off, same reasoning as the
-                    custom-exercise field in ExercisePickerSheet; the per-second
-                    `elapsed` re-render gives this sheet the most to lose.
-                    Prefill runs before setShowFinishSheet mounts it. */}
-                <Text style={[styles.formLabel, { color: C.textDim }]}>{tr('WORKOUT NAME')}</Text>
-                <SheetTextInput
-                  key={`name-${finishOpenId}`}
-                  defaultValue={finishName}
-                  onChangeText={setFinishName}
-                  autoCorrect={false}
-                  spellCheck={false}
-                  autoCapitalize="words"
-                  placeholder={tr('e.g. Push Day')}
-                  placeholderTextColor={C.textMuted}
-                  selectTextOnFocus
-                  returnKeyType="done"
-                  style={[styles.formInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
-                />
-
-                {/* Notes — a workout-level reflection written at finish. Saved
-                    to workouts.notes and shown in history. */}
-                <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('NOTES (OPTIONAL)')}</Text>
-                <SheetTextInput
-                  key={`notes-${finishOpenId}`}
-                  defaultValue={finishNotes}
-                  onChangeText={setFinishNotes}
-                  placeholder={tr('How did it go?')}
-                  placeholderTextColor={C.textMuted}
-                  multiline
-                  maxLength={1000}
-                  style={[styles.formInput, styles.finishNotesInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
-                />
-
-                {/* Started — editable for backdating a forgotten workout */}
-                <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('STARTED')}</Text>
-                <StartTimeEditor value={finishStartedAt} onChange={setFinishStartedAt} />
-
-                {/* Save as routine — only for blank workouts; routine workouts are already routines */}
-                {workout.routineId === 'new' && (
-                <>
-                <TouchableOpacity
-                  onPress={toggleSaveAsRoutine}
-                  activeOpacity={0.8}
-                  style={[
-                    styles.routineToggle,
-                    {
-                      backgroundColor: saveAsRoutine ? C.primarySubtle : C.muted,
-                      borderColor: saveAsRoutine ? C.primaryBorder : C.border,
-                    },
-                  ]}
-                >
-                  <View style={[styles.routineToggleIcon, { backgroundColor: saveAsRoutine ? C.primary : C.elevated }]}>
-                    <Icon name="repeat" size={14} color={saveAsRoutine ? C.primaryFg : C.textMuted} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.routineToggleTitle, { color: C.foreground }]}>{tr('Save as routine')}</Text>
-                    <Text style={[styles.routineToggleSub, { color: C.textMuted }]}>
-                      {tr('Repeat this workout anytime from Routines')}
-                    </Text>
-                  </View>
-                  <View
-                    style={[
-                      styles.routineCheckbox,
-                      {
-                        borderColor: saveAsRoutine ? C.primary : C.border,
-                        backgroundColor: saveAsRoutine ? C.primary : 'transparent',
-                      },
-                    ]}
-                  >
-                    {saveAsRoutine && <Icon name="check" size={12} color={C.primaryFg} />}
-                  </View>
-                </TouchableOpacity>
-
-                {saveAsRoutine && (
-                  <Animated.View entering={FadeIn.duration(200)}>
-                    <Text style={[styles.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('ROUTINE NAME')}</Text>
+                {/* Text boxes: SheetTextInput, and autocorrect off for the names, same
+                    reasoning as the custom-exercise field in ExercisePickerSheet.
+                    Prefill runs before setShowFinishSheet mounts them. */}
+                <FinishRows>
+                  <FinishRow label={tr('Name')}>
+                    {/* selectTextOnFocus: one tap, then type over the suggestion. */}
                     <SheetTextInput
-                      key={`routine-${finishOpenId}`}
-                      defaultValue={routineNameInput}
-                      onChangeText={setRoutineNameInput}
+                      key={`name-${finishOpenId}`}
+                      defaultValue={finishName}
+                      onChangeText={setFinishName}
                       autoCorrect={false}
                       spellCheck={false}
                       autoCapitalize="words"
-                      placeholder={finishName.trim() || tr('Routine name')}
+                      placeholder={tr('e.g. Push Day')}
                       placeholderTextColor={C.textMuted}
                       selectTextOnFocus
                       returnKeyType="done"
-                      style={[styles.formInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
+                      accessibilityLabel={tr('Workout name')}
+                      style={[finishRow.input, { color: C.foreground }]}
                     />
-                  </Animated.View>
-                )}
-                </>
-                )}
+                  </FinishRow>
+                  {/* Saved to workouts.notes and shown in history. */}
+                  <FinishRow label={tr('Notes')}>
+                    <SheetTextInput
+                      key={`notes-${finishOpenId}`}
+                      defaultValue={finishNotes}
+                      onChangeText={setFinishNotes}
+                      placeholder={tr('How did it go?')}
+                      placeholderTextColor={C.textMuted}
+                      multiline
+                      maxLength={1000}
+                      accessibilityLabel={tr('Notes, optional')}
+                      style={[finishRow.input, { color: C.foreground }]}
+                    />
+                  </FinishRow>
+                  {/* Editable, for a workout that was started late. */}
+                  <StartTimeEditor value={finishStartedAt} onChange={setFinishStartedAt} />
+                  {/* Blank workouts only: a routine workout is a routine already. */}
+                  {workout.routineId === 'new' && (
+                    <FinishCheckRow label={tr('Save as routine')} checked={saveAsRoutine} onPress={toggleSaveAsRoutine} />
+                  )}
+                  {workout.routineId === 'new' && saveAsRoutine && (
+                    <Animated.View entering={FadeIn.duration(200)}>
+                      <FinishRow label={tr('Routine')}>
+                        <SheetTextInput
+                          key={`routine-${finishOpenId}`}
+                          defaultValue={routineNameInput}
+                          onChangeText={setRoutineNameInput}
+                          autoCorrect={false}
+                          spellCheck={false}
+                          autoCapitalize="words"
+                          placeholder={finishName.trim() || tr('Routine name')}
+                          placeholderTextColor={C.textMuted}
+                          selectTextOnFocus
+                          returnKeyType="done"
+                          accessibilityLabel={tr('Routine name')}
+                          style={[finishRow.input, { color: C.foreground }]}
+                        />
+                      </FinishRow>
+                    </Animated.View>
+                  )}
+                </FinishRows>
               </ScrollView>
 
               <View style={[styles.formFooter, { borderTopColor: C.borderSubtle, paddingBottom: Math.max(insets.bottom, Spacing.xl) }]}>
@@ -4507,7 +4471,7 @@ export default function ActiveWorkoutScreen() {
                   <Text style={[styles.reviewCoachBtnText, { color: C.foreground }]}>{tr('Review with Coach')}</Text>
                 </TouchableOpacity>
               </View>
-            </Pressable>
+            </View>
           </SheetView>
         </View>
         )}
@@ -5021,22 +4985,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  // Finish sheet form fields
-  formLabel: {
-    fontSize: 10,
-    fontWeight: FontWeight.semibold,
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: 6,
-  },
-  formInput: {
-    height: 44,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    fontSize: FontSize.base,
-    fontWeight: FontWeight.semibold,
-  },
+  // Finish sheet
+  finishBody: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg, gap: Spacing.md },
   formFooter: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
@@ -5056,55 +5006,6 @@ const styles = StyleSheet.create({
     color: Colors.primaryFg,
   },
 
-  // Finish sheet (blank workouts)
-  finishStatsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: Spacing.lg,
-  },
-  finishStatCard: {
-    flex: 1,
-    padding: 12,
-    borderRadius: Radius.xl,
-    alignItems: 'center',
-  },
-  // Four tiles: two rows of two, so a 360 px phone has room for each.
-  finishStatHalf: { flexBasis: '45%' },
-  finishStatValue: { fontSize: FontSize.lg, fontWeight: FontWeight.black },
-  finishStatLabel: { fontSize: 10, marginTop: 2 },
-  finishNotesInput: {
-    height: undefined,
-    minHeight: 64,
-    paddingVertical: 10,
-    textAlignVertical: 'top',
-  },
-  routineToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: Spacing.lg,
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    marginTop: Spacing.xl,
-  },
-  routineToggleIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  routineToggleTitle: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
-  routineToggleSub: { fontSize: FontSize.xs, marginTop: 2 },
-  routineCheckbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   // Mirrors ThemedAlert's default (muted) action button so the coach-review
   // action looks the same in both finish flows; marginTop matches the alert's
   // 12px button gap.
