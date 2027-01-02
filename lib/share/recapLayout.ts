@@ -25,8 +25,9 @@ function linesAt(words: string[], size: number, room: number): number | null {
   return lines;
 }
 
-/** The biggest size at which the whole name fits, with no word cut in two. */
-export function nameSize(name: string, room: number, maxLines: number, big = 124, small = 44): number {
+/** The biggest size at which the whole name fits, with no word cut in two. `small` still holds one
+ *  word of 27 letters beside a photo; past that the name is too long for a picture. */
+export function nameSize(name: string, room: number, maxLines: number, big = 124, small = 24): number {
   const words = name.trim().split(/\s+/);
   for (let size = big; size > small; size -= 2) {
     const lines = linesAt(words, size, room - 4);

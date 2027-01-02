@@ -79,7 +79,8 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
     return list;
   }, [totalVolumeKg, setCount, durationSeconds, prCount, exerciseCount, lift]);
 
-  const title = splitTodayTitle(name || tr('Workout done.')).main;
+  // "Legs - Heavy" and "Push Day (Heavy)" keep every part: the label above the name, the note under it.
+  const { lead, main: title, note } = splitTodayTitle(name || tr('Workout done.'));
   const muscles = topMuscles(counts).map((g, i) => (i === 0 ? trMuscle(g) : lc(trMuscle(g)))).join(', ');
   // The bodies stand on the right of a photo, so the name then has the left side only.
   const beside = !!photo && trained;
@@ -117,7 +118,9 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
       )}
 
       <View style={[s.words, { width: room }]}>
+        {lead ? <Text allowFontScaling={false} numberOfLines={1} style={s.part}>{lead}</Text> : null}
         <Text allowFontScaling={false} numberOfLines={beside ? 3 : 2} style={[s.name, { fontSize: size, lineHeight: Math.round(size * 1.02) }]}>{title}</Text>
+        {note ? <Text allowFontScaling={false} numberOfLines={2} style={s.part}>{note}</Text> : null}
         {muscles ? <Text allowFontScaling={false} numberOfLines={2} style={s.muscles}>{muscles}</Text> : null}
       </View>
 
@@ -166,6 +169,7 @@ const s = StyleSheet.create({
   wide: { position: 'absolute', left: 0, right: 0 },
   words: { position: 'absolute', left: SIDE, bottom: CARD_H - 1540, gap: 18 },
   name: { fontFamily: FONT_BOLD, color: FG, letterSpacing: TITLE_LETTER_SPACING },
+  part: { fontFamily: FONT_MEDIUM, fontSize: 40, lineHeight: 48, color: FG },
   muscles: { fontFamily: FONT_MEDIUM, fontSize: 34, lineHeight: 44, color: MUTED },
   stats: { position: 'absolute', left: SIDE, right: SIDE, top: 1590, flexDirection: 'row', gap: 16 },
   stat: { flexGrow: 1 },

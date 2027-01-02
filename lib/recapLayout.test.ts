@@ -22,10 +22,10 @@ Deno.test('a short name is as big as it can be', () => {
 });
 
 Deno.test('a long word makes the name smaller, never cut in two', () => {
-  for (const name of ['Shoulders', 'Oberkörperkraft', 'Upper Body Hypertrophy', 'Full Body Strength and Conditioning']) {
-    const size = nameSize(name, 480, 3);
+  for (const name of ['Shoulders', 'Oberkörperkraft', 'Upper Body Hypertrophy', 'Full Body Strength and Conditioning', 'Ganzkörperkrafttraining', 'Ganzkörperkrafttraining für Fortgeschrittene']) {
+    const size = nameSize(name, 424, 3);
     assert(size < 124, name);
-    for (const word of name.split(' ')) assert(titleWidth(word, size) <= 480, `${word} at ${size}`);
+    for (const word of name.split(' ')) assert(titleWidth(word, size) <= 424, `${word} at ${size}`);
   }
 });
 
