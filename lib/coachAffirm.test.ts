@@ -55,8 +55,8 @@ Deno.test('every other language: a plain yes builds, more than a yes does not, a
       offer: ['Je crée le plan ?', 'Je te crée ce plan\u00a0?', 'Tu veux que je le crée ?', 'Ça te va, je le crée ?'], other: ['Tu veux que je change les jours ?', 'Combien de jours par semaine ?'] },
     it: { yes: ['Sì', 'si, crealo', 'Va bene', 'Procedi!'], no: ['No', 'Sì, ma con 4 giorni', 'Esatto'],
       offer: ['Creo il piano?', 'Lo creo?', 'Vuoi che lo crei?', 'Vuoi che crei il piano adesso?', 'Posso creare il piano?'], other: ['Vuoi che aggiunga più gambe?', 'Quanti giorni puoi allenarti?'] },
-    pt: { yes: ['Sim', 'pode montar', 'Bora!', 'Manda ver', 'sim, monta o plano'], no: ['Não', 'Sim, mas com 4 dias', 'Isso'],
-      offer: ['Posso montar o plano?', 'Posso montar agora?', 'Quer que eu monte o plano?', 'Monto o plano agora?', 'Vamos montar?'], other: ['Quer que eu troque os dias?', 'Quantos dias você treina?'] },
+    pt: { yes: ['Sim', 'pode montar', 'Bora!', 'Manda ver', 'sim, monta o plano'], no: ['Não', 'Sim, mas com 4 dias', 'Isso', 's'],
+      offer: ['Posso montar o plano?', 'Posso montar agora?', 'Quer que eu monte o plano?', 'Monto o plano agora?', 'Vamos montar?'], other: ['Quer que eu troque os dias?', 'Quantos dias você treina?', 'Posso criar agora.'] },
     nl: { yes: ['Ja', 'ja graag', 'Doe maar', 'Maak het plan', 'Klinkt goed'], no: ['Nee', 'Ja, maar met 4 dagen', 'Klopt'],
       offer: ['Zal ik het plan maken?', 'Zal ik het nu maken?', 'Wil je dat ik het maak?'], other: ['Zal ik meer benen toevoegen?', 'Hoeveel dagen kun je trainen?'] },
   } as const;

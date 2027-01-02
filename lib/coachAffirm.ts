@@ -46,7 +46,7 @@ const OTHER: Partial<Record<Lang, { yes: RegExp; offer: RegExp }>> = {
     offer: /(^|[^a-z])(te )?(lo creo|creo (il|questo|il tuo) (piano|programma))\b|\bvuoi che (te )?(lo crei|crei (il|questo) (piano|programma))\b|\bposso crear(lo|e (il|questo|il tuo) (piano|programma))\b|\bprocedo a crear(lo|e (il|questo) (piano|programma))\b/,
   },
   pt: {
-    yes: /^(sim|s|pode|pode sim|pode ser|manda ver|bora|vamos|vai|quero|claro|com certeza|fechado|beleza|blz|ta bom|perfeito|sim,? (por favor|pode|claro|quero)|((sim|pode),? )?(monta|montar|cria|criar|pode montar|pode criar|faz|fazer)( o plano)?)$/,
+    yes: /^(sim|pode|pode sim|pode ser|manda ver|bora|vamos|vai|quero|claro|com certeza|fechado|beleza|blz|ta bom|perfeito|sim,? (por favor|pode|claro|quero)|((sim|pode),? )?(monta|montar|cria|criar|pode montar|pode criar|faz|fazer)( o plano)?)$/,
     offer: /\b(posso|devo|vamos|quer que eu|pronto para|posso ja) (montar|criar|monte|crie)( (o|esse|este|seu) (plano|programa)| agora|\?)|(^|[^a-z])(monto|crio) (o|esse|este|seu) (plano|programa)\b/,
   },
   nl: {
