@@ -84,7 +84,7 @@ interface Want {
   search?: boolean;
   /** Their own food that the card offers in one tap beside the line, or none. */
   swap?: string | false;
-  /** The card must say that this is a guess. */
+  /** The card must ask about it: a missing label, or a word we do not know. */
   guess?: boolean;
   /** One model call: a plain log must not get slower. */
   oneCall?: boolean;
@@ -220,7 +220,7 @@ async function run(c: Case): Promise<Ran> {
     ...(w.search === false && looked ? ["searched"] : []),
     ...(w.swap && !items.some((i) => i.alternatives?.some((a) => a.food_name === w.swap)) ? [`no swap to ${w.swap}`] : []),
     ...(w.swap === false && items.some((i) => i.alternatives?.length) ? ["offers a swap"] : []),
-    ...(w.guess && !items.some((i) => /guess|estimate|could not|not sure|no label/i.test(i.assumption ?? "")) ? ["the card does not say that it is a guess"] : []),
+    ...(w.guess && !items.some((i) => /no label|what is|nearest food/i.test(i.assumption ?? "")) ? ["the card does not ask about it"] : []),
     ...(w.oneCall && out.stats.calls > 1 ? [`${out.stats.calls} calls, want 1`] : []),
   ];
   return {

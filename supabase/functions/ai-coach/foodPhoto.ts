@@ -31,6 +31,7 @@
 //
 // No Deno globals and no IO except the injected fetch in readFoodPhoto.
 
+import { cutAtWord } from "./foodContext.ts";
 import { thinkingRoom } from "../_shared/sonnet.ts";
 import { assumedAmount } from "./recipe.ts";
 import { geminiBackoff, type GeminiBackoff, type GeminiGate, photoTokenEstimate } from "./geminiBudget.ts";
@@ -1103,17 +1104,14 @@ function noteFor(t: Target, line: PhotoLine): { text: string | null; max: Confid
   if (it.grams_from === "note") return { text: null, max: "high" };
   if (t.listed) {
     return it.grams
-      ? { text: "Weight as printed in your photo.", max: "medium" }
+      ? { text: null, max: "medium" }
       : { text: "Your photo names the dish, not its size. This is a usual serving.", max: "medium" };
   }
-  if (!it.grams) return { text: "I could not judge the amount from your photo. This is a usual serving.", max: "medium" };
-  // The card's weight is the photo's read: say its range. A tier that landed
-  // somewhere else keeps the plain line, so the numbers never disagree.
-  const same = Math.abs(line.grams - it.grams.best) <= Math.max(1, it.grams.best * 0.02);
+  if (!it.grams) return { text: "How much did you have? Your photo does not show it, so this is a usual serving.", max: "medium" };
+  // The weight is on the line, so it needs no words (owner, 2027-01-02). Only a
+  // read we are not sure of is a question. The range is in the trace (food_photo).
   return {
-    text: same
-      ? `Portion read from your photo: about ${g(it.grams.best)} g (${g(it.grams.low)} to ${g(it.grams.high)} g).`
-      : "Portion read from your photo. Check the amount.",
+    text: it.confidence === "low" ? `How much was it? Your photo looks like about ${g(line.grams)} g.` : null,
     max: capConfidence(it.confidence, "medium"),
   };
 }
@@ -1159,11 +1157,12 @@ export function markPhotoLines<T extends PhotoLine>(lines: T[], read: PhotoRead,
   return lines.map((line, li) => {
     const t = lineTarget.get(li);
     // A line no food matched (the parse split or merged one): still from the
-    // photo, so it still says so when any weight was an estimate.
-    const mark = t ? noteFor(t, line) : estimated ? { text: "Read from your photo. Check the amount.", max: "medium" as Confidence } : { text: null, max: "high" as Confidence };
-    if (!mark.text) return line;
-    const assumption = [mark.text, line.assumption].filter(Boolean).join(" ").slice(0, ASSUMPTION_MAX).trim();
-    return { ...line, assumption, confidence: capConfidence(line.confidence, mark.max) };
+    // photo, so its weight is no surer than the others.
+    const mark = t ? noteFor(t, line) : estimated ? { text: null, max: "medium" as Confidence } : { text: null, max: "high" as Confidence };
+    const confidence = capConfidence(line.confidence, mark.max);
+    if (!mark.text) return confidence === line.confidence ? line : { ...line, confidence };
+    const assumption = cutAtWord([mark.text, line.assumption].filter(Boolean).join(" "), ASSUMPTION_MAX).trim();
+    return { ...line, assumption, confidence };
   });
 }
 

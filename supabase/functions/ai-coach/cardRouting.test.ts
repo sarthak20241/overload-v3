@@ -365,3 +365,11 @@ Deno.test("card tools without a card, or with bad lines, fail honestly", async (
   const badLine = await runFoodAgent(INPUT, deps(scripted([[{ name: "remove_card_lines", input: { lines: [9], summary: "x" } }]])));
   assertEquals(badLine.kind, "failed");
 });
+
+Deno.test("a line's words come back whole, never cut in the middle of a word", () => {
+  const note = `20 g oil, ${"2 g cumin, ".repeat(25)}1 g salt`;
+  assertEquals(readPreviousItems([{ food_name: "Dal", kcal: 210, assumption: note }], 1).items[0].assumption, note);
+  // A bound stays: an app can send any text. It ends on a word.
+  const cut = readPreviousItems([{ food_name: "Dal", kcal: 210, assumption: "onion ".repeat(500) }], 1).items[0].assumption!;
+  assertEquals([cut.length <= 600, cut.endsWith("onion")], [true, true]);
+});
