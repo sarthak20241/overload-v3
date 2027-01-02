@@ -15,6 +15,7 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import type { Kit } from '@/lib/exerciseKit';
+import type { Rule } from '@/lib/ruledOut';
 import type { SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapExercise, SwapTier } from '@/lib/exerciseSwaps';
 import { SheetHandle } from '@/components/ui/SheetHandle';
@@ -28,12 +29,13 @@ interface Props {
   doneIds: ReadonlySet<string>;
   excludeIds: ReadonlySet<string>;
   kit: Kit;
+  ruledOut: readonly Rule[];
   onPick: (row: SwapCatalogRow, tier: SwapTier) => void;
   onRestore?: () => void;
   onClose: () => void;
 }
 
-export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds, excludeIds, kit, onPick, onRestore, onClose }: Props) {
+export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds, excludeIds, kit, ruledOut, onPick, onRestore, onClose }: Props) {
   const { C } = useTheme();
   useBodyPause(visible);
   const insets = useSafeAreaInsets();
@@ -65,6 +67,7 @@ export function ExerciseSwapSheet({ visible, from, original, exercises, doneIds,
               doneIds={doneIds}
               excludeIds={excludeIds}
               kit={kit}
+              ruledOut={ruledOut}
               onPick={onPick}
               onRestore={onRestore}
               onBack={onClose}

@@ -7,7 +7,7 @@
 /** The part of a program phase the words are made from. */
 interface BuildPhase {
   name: string;
-  training_block?: { split_type?: string | null; emphasis?: string | null } | null;
+  training_block?: { split_type?: string | null; emphasis?: string | null; note?: string | null } | null;
   training_directive?: string | null;
 }
 
@@ -21,9 +21,13 @@ export interface PhaseBuildSeed {
 export function phaseBuildSeed(ph: BuildPhase): PhaseBuildSeed {
   const b = ph.training_block;
   const desc = [b?.split_type, b?.emphasis].filter(Boolean).join(', ');
+  // Both lines: the limits for an injury are as often in the block's note.
+  const line = ph.training_directive?.trim() ?? '';
+  const more = b?.note?.trim() ?? '';
+  const guide = [line, line.includes(more) ? '' : more].filter(Boolean).join(' ');
   return {
     goal: b?.emphasis || b?.split_type || undefined,
-    note: `Build the training split for the "${ph.name}" phase of my current program${desc ? `: ${desc}` : ''}.${ph.training_directive ? ` ${ph.training_directive}` : ''} Follow that exact split and cadence.`,
+    note: `Build the training split for the "${ph.name}" phase of my current program${desc ? `: ${desc}` : ''}.${guide ? ` ${guide}` : ''} Follow that exact split and cadence.`,
   };
 }
 

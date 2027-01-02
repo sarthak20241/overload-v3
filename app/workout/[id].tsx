@@ -35,6 +35,7 @@ import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
+import { breaks } from '@/lib/ruledOut';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
 import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
@@ -353,6 +354,7 @@ export default function ActiveWorkoutScreen() {
   // Swap the open exercise for a like-for-like one (lib/exerciseSwaps ranks
   // the list). Signed-in only: guests have no catalog with swap tags.
   const [showSwapSheet, setShowSwapSheet] = useState(false);
+  // No phase passed: today's limits count, also for a routine of another phase. It is trained today.
   const swapCatalog = useSwapCatalog(!isGuestSession, showSwapSheet, showSwapSheet);
   // Unilateral "L+R" (migration 0056/0059). The active set logs one side then the
   // other into ONE row. activeUnilateral persists across the exercise's sets (reset
@@ -1969,6 +1971,7 @@ export default function ActiveWorkoutScreen() {
       exercise_index: currentIdx,
       done_before: !!prevSets?.length,
       tagged: !!row.swap_pattern,
+      ruled_out: !!breaks(row, swapCatalog.ruledOut),
       workout_elapsed_seconds: elapsedClock.get(),
     });
     haptics.selection();
@@ -4253,6 +4256,7 @@ export default function ActiveWorkoutScreen() {
           exercises={swapCatalog.exercises}
           doneIds={swapCatalog.doneIds}
           kit={swapCatalog.kit}
+          ruledOut={swapCatalog.ruledOut}
           excludeIds={new Set(exercises.map((e) => e.exercise.id))}
           onPick={(row, tier) => swapCurrentExercise(row, tier)}
           onRestore={() => {

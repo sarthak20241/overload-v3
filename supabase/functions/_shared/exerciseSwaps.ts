@@ -22,6 +22,8 @@
  * someone with no history), then one measured the same way (a timed hold for a
  * timed hold), then one on the same equipment, then by name.
  *
+ * What the plan or the injury note rules out (`avoid`) comes after all of them.
+ *
  * A row with no tags yet (an exercise the user made after the tagging) is read
  * by its `muscle_group`, and can only reach the tiers that need no movement.
  * A row that names no muscle ("Other") has no swaps and is nobody's swap.
@@ -53,6 +55,8 @@ export interface SwapOption<E extends SwapExercise> {
   tier: SwapTier;
   /** The person has logged this exercise before. */
   done: boolean;
+  /** The words of the plan or the injury note that rule it out (ruledOut.ts), or null. */
+  avoid: string | null;
 }
 
 export interface SwapInput<E extends SwapExercise> {
@@ -68,6 +72,8 @@ export interface SwapInput<E extends SwapExercise> {
   excludeIds?: ReadonlySet<string> | null;
   /** What the person can train with: nothing they lack the kit for is offered. Null = not known. */
   kit?: Kit;
+  /** The words that rule an exercise out, or null (ruledOut.ts breaks). Those come last, whatever their tier. */
+  avoid?: (e: E) => string | null;
   /** The most options to return. Absent = all of them. */
   limit?: number;
 }
@@ -111,10 +117,11 @@ export function rankSwaps<E extends SwapExercise>(input: SwapInput<E>): SwapOpti
   for (const e of input.exercises) {
     if (e.id === from.id || excluded.has(e.id) || lower(e.name) === fromName || !kitAllows(e.equipment, input.kit)) continue;
     const tier = swapTier(from, e);
-    if (tier) options.push({ exercise: e, tier, done: done.has(e.id) });
+    if (tier) options.push({ exercise: e, tier, done: done.has(e.id), avoid: input.avoid?.(e) ?? null });
   }
 
   const rank = (o: SwapOption<E>) => [
+    o.avoid ? 1 : 0,
     TIER_ORDER[o.tier],
     o.done ? 0 : 1,
     common.has(lower(o.exercise.name)) ? 0 : 1,

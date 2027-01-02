@@ -6,6 +6,10 @@
  * Ranked by lib/exerciseSwaps: the exact muscle the plan chose first. Each
  * tier shows its best few rows; "Show more" opens the rest of that tier.
  *
+ * Lifts the plan or the injury note says no to (lib/ruledOut) are not in the
+ * tiers. They wait closed at the end, each with the words that rule it out: the
+ * person can still pick one, but the app never puts one forward.
+ *
  * Every row starts with its form clip, and the header shows the clip of the
  * exercise being swapped out, so a person who does not know the names can pick
  * by what the movement looks like. A tap on a clip opens it large and picks
@@ -19,16 +23,21 @@ import { useTheme } from '@/hooks/useTheme';
 import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import type { Kit } from '@/lib/exerciseKit';
+import { breaks, type Rule } from '@/lib/ruledOut';
 import { rankSwaps, type SwapExercise, type SwapOption, type SwapTier } from '@/lib/exerciseSwaps';
 import type { SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import { COMMON_EXERCISE_NAMES } from '@/lib/exercises';
 import { tr } from '@/lib/i18n';
 
-const TIER_LABEL: Record<SwapTier, string> = {
+/** The tiers, and the group at the end for what is ruled out. */
+type Group = SwapTier | 'avoid';
+
+const TIER_LABEL: Record<Group, string> = {
   exact: tr('Best match'),
   muscle: tr('Same muscle'),
   movement: tr('Similar move'),
   group: tr('Same area'),
+  avoid: tr('Left out of your plan'),
 };
 
 /** How many rows a tier shows before "Show more". */
@@ -84,6 +93,8 @@ interface Props {
   excludeIds: ReadonlySet<string>;
   /** What the person can train with (useSwapCatalog). Null = not known, all is offered. */
   kit: Kit;
+  /** What the plan or the injury note says no to (useSwapCatalog). */
+  ruledOut: readonly Rule[];
   onPick: (row: SwapCatalogRow, tier: SwapTier) => void;
   onRestore?: () => void;
   onBack: () => void;
@@ -96,24 +107,25 @@ interface Props {
 }
 
 export function ExerciseSwapList({
-  from, original, exercises, doneIds, excludeIds, kit, onPick, onRestore, onBack,
+  from, original, exercises, doneIds, excludeIds, kit, ruledOut, onPick, onRestore, onBack,
   scopeNote = tr('For this session only.'), backLabel = tr('Back to the session'),
   emptyNote = tr('No close match for this one. Keep it, or change the routine in the Routines tab.'),
 }: Props) {
   const { C } = useTheme();
-  const [open, setOpen] = useState<Partial<Record<SwapTier, boolean>>>({});
+  const [open, setOpen] = useState<Partial<Record<Group, boolean>>>({});
 
   const tiers = useMemo(() => {
-    const ranked = rankSwaps({ from, exercises, doneIds, excludeIds, kit, commonNames: COMMON_EXERCISE_NAMES });
-    const by = new Map<SwapTier, SwapOption<SwapCatalogRow>[]>();
+    const ranked = rankSwaps({ from, exercises, doneIds, excludeIds, kit, commonNames: COMMON_EXERCISE_NAMES, avoid: (e) => breaks(e, ruledOut) });
+    const by = new Map<Group, SwapOption<SwapCatalogRow>[]>();
     for (const o of ranked) {
       if (original && o.exercise.id === original.id) continue; // offered as "Back to" above
-      (by.get(o.tier) ?? by.set(o.tier, []).get(o.tier)!).push(o);
+      const group: Group = o.avoid ? 'avoid' : o.tier;
+      (by.get(group) ?? by.set(group, []).get(group)!).push(o);
     }
-    return (['exact', 'muscle', 'movement', 'group'] as SwapTier[])
+    return (['exact', 'muscle', 'movement', 'group', 'avoid'] as Group[])
       .map((tier) => ({ tier, options: by.get(tier) ?? [] }))
       .filter((t) => t.options.length > 0);
-  }, [from, original, exercises, doneIds, excludeIds, kit]);
+  }, [from, original, exercises, doneIds, excludeIds, kit, ruledOut]);
 
   const label = describe(from);
 
@@ -157,7 +169,7 @@ export function ExerciseSwapList({
         ) : null}
 
         {tiers.map(({ tier, options }) => {
-          const shown = open[tier] ? options : options.slice(0, TIER_PREVIEW);
+          const shown = open[tier] ? options : options.slice(0, tier === 'avoid' ? 0 : TIER_PREVIEW);
           const more = options.length - shown.length;
           return (
             <View key={tier} style={s.tier}>
@@ -168,7 +180,7 @@ export function ExerciseSwapList({
                 <>
                 <SwapTile exercise={o.exercise} live={live} />
                 <TouchableOpacity
-                  onPress={() => onPick(o.exercise, tier)}
+                  onPress={() => onPick(o.exercise, o.tier)}
                   style={s.rowPick}
                   activeOpacity={0.7}
                   accessibilityRole="button"
@@ -176,8 +188,8 @@ export function ExerciseSwapList({
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={[s.rowName, { color: C.foreground }]}>{o.exercise.name}</Text>
-                    <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={1}>
-                      {[describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
+                    <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={o.avoid ? 2 : 1}>
+                      {o.avoid ? tr('Your plan or notes: no {what}', { what: o.avoid }) : [describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
                         .filter(Boolean).join(' · ')}
                     </Text>
                   </View>
@@ -194,7 +206,7 @@ export function ExerciseSwapList({
               ))}
               {more > 0 ? (
                 <TouchableOpacity onPress={() => setOpen((p) => ({ ...p, [tier]: true }))} style={s.moreBtn} hitSlop={6}>
-                  <Text style={[s.moreText, { color: C.accentText }]}>{tr('Show {more} more', { more })}</Text>
+                  <Text style={[s.moreText, { color: C.accentText }]}>{tier === 'avoid' ? tr('Show {n}', { n: more }) : tr('Show {more} more', { more })}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>

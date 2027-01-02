@@ -32,6 +32,7 @@ import { useYogaOffer } from '@/lib/warmupStore';
 import { yogaOn } from '@/lib/yogaOffer';
 import { slotKey, type SessionSwaps } from '@/lib/sessionSwaps';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
+import { breaks } from '@/lib/ruledOut';
 import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetLayer, type SheetLayerHandle } from '@/components/ui/SheetLayer';
@@ -183,6 +184,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
   const [swaps, setSwaps] = useState<SessionSwaps>({});
   const [swapping, setSwapping] = useState<string | null>(null);
+  // No phase passed: a swap here is for today's session, so today's limits count.
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, !!swapping, openRoutine?.id, inUse && !!allowSwap);
   const canSwap = !!allowSwap && swapCatalog.available;
   // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.
@@ -291,6 +293,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                 exercises={swapCatalog.exercises}
                 doneIds={swapCatalog.doneIds}
                 kit={swapCatalog.kit}
+                ruledOut={swapCatalog.ruledOut}
                 excludeIds={new Set(sortedExercises.flatMap((re) => [shownOf(re).id, re.exercise_id]))}
                 onPick={(row, tier) => {
                   const key = slotKey(swapSlot);
@@ -299,6 +302,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                     tier,
                     done_before: swapCatalog.doneIds.has(row.id),
                     tagged: !!row.swap_pattern,
+                    ruled_out: !!breaks(row, swapCatalog.ruledOut),
                   });
                   setSwaps((prev) => ({
                     ...prev,

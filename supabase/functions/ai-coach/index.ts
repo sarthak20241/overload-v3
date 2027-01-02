@@ -2425,8 +2425,10 @@ async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]>
   if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.rows;
   try {
     const read = (cols: string) => admin.from("exercises").select(cols).is("created_by", null).limit(2000);
-    let { data, error } = await read("id, name, category, metric_type, equipment");
+    let { data, error } = await read("id, name, category, metric_type, equipment, muscle_group, target_muscle, swap_pattern");
     // equipment comes with migration 20261221100000; before it nothing is hidden.
+    // The swap tags are older (20261117120000), so they are not lost with it.
+    if (error?.code === "42703") ({ data, error } = await read("id, name, category, metric_type, muscle_group, target_muscle, swap_pattern"));
     if (error?.code === "42703") ({ data, error } = await read("id, name, category, metric_type"));
     if (error || !data) throw new Error(error?.message ?? "no data");
     const rows = (data as unknown as CatalogRow[]).filter((r) => r.name);
@@ -2485,6 +2487,8 @@ async function handleFanoutPlan(args: {
   kit: Kit;
   /** Their training preferences: an exercise named there is shown whatever the list says. */
   preferences: string | null;
+  /** Their injury note: a lift it says no to is not in the plan (ruledOut.ts). */
+  injuries: string | null;
 }): Promise<Response> {
   const { admin, trace, userId, startedAtMs, respond, system, userMessage, stream, sessionMinutes, preferences } = args;
 
@@ -2500,6 +2504,8 @@ async function handleFanoutPlan(args: {
   // What the build is shown: only what their equipment covers (planCatalog.ts).
   const kit = requestKit(args.kit, userMessage);
   const shown = catalogFor(catalogRows, kit, `${preferences ?? ""}\n${typedPart(userMessage)}`);
+  const typed = typedPart(userMessage);
+  const limits = { words: [userMessage, args.injuries, preferences], rows: catalogRows, kit, typed };
   const catalogMs = Date.now() - catalogStart;
   const preLlmMs = Date.now() - startedAtMs;
 
@@ -2524,6 +2530,8 @@ async function handleFanoutPlan(args: {
       catalog_kit: kit ? kit.join(",") || "none" : "full",
       pre_llm_ms: preLlmMs,
       stages: result.stages,
+      // The model picked a lift the phase or the injury note rules out.
+      ...(result.replaced ? { ruled_out: result.replaced } : {}),
     };
 
     void logTokenUsage(admin, {
@@ -2563,7 +2571,8 @@ async function handleFanoutPlan(args: {
           system,
           model: MODEL,
           sessionMinutes,
-          keepCardio: !!cardioAsk([preferences, typedPart(userMessage)]),
+          keepCardio: !!cardioAsk([preferences, typed]),
+          limits,
           // Progressive reveal: the skeleton already carries every exercise
           // name, so the client can render the full plan structure at ~5s and
           // fill in prescriptions as each day lands, instead of showing
@@ -2612,7 +2621,7 @@ async function handleFanoutPlan(args: {
   try {
     const result = await runGeneratePlan(userMessage, {
       call: makeTextCaller(), catalog, shown, system, model: MODEL, sessionMinutes,
-      keepCardio: !!cardioAsk([preferences, typedPart(userMessage)]),
+      keepCardio: !!cardioAsk([preferences, typed]), limits,
     });
     finish(result);
     if (!result.plan) {
@@ -5583,6 +5592,9 @@ async function handleAnonPhaseBuild(args: {
       // Passed straight through: the brief is never re-read for a limit.
       sessionMinutes: capMinutes,
       keepCardio: !!cardioAsk([sane.routinePrefs]),
+      // No `typed`: what they wrote at sign-up is a standing preference, and
+      // that does not beat a limit for an account either.
+      limits: { words: [message], rows, kit: kitFromWords(sane.routinePrefs) },
     });
   } catch (e) {
     if (!modelStarted) await release();
@@ -6835,6 +6847,7 @@ Deno.serve(async (req) => {
       userClient,
       kit,
       preferences: profilePreferences,
+      injuries: ((userContext as Record<string, unknown> | null)?.injury_notes as string | undefined) ?? null,
     });
   }
 
