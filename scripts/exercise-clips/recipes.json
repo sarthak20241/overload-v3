@@ -5265,9 +5265,17 @@
  },
  "70a32f0f-40fe-4beb-847d-5a247c120985": {
   "name": "Seated Cable Shoulder Press",
-  "src": "gen/pairs/p5.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-scpress_r-kbpress.mp4",
+  "side": "L",
+  "env": {
+   "T0": "179",
+   "T1": "224",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "e6ffd82b-d328-4b1d-af84-7e43b98d96c8": {
   "name": "Front Barbell Squat To A Bench",
@@ -5409,9 +5417,17 @@
  },
  "041f2d62-d916-4f8f-b0b6-954d05d83994": {
   "name": "Wide-Grip Decline Barbell Bench Press",
-  "src": "gen/pairs/p16.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-widerow_r-declb.mp4",
+  "side": "R",
+  "env": {
+   "T0": "24",
+   "T1": "88",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "322dae94-d9ce-4818-88c7-aaf4884275a7": {
   "name": "One Leg Barbell Squat",
@@ -5615,11 +5631,16 @@
  },
  "aa5073c4-8b86-435c-979b-640da2331ba2": {
   "name": "Incline Push-Up Close-Grip",
-  "src": "gen/pairs/p30.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-landsq_r-inccg.mp4",
   "side": "R",
   "env": {
-   "T1": "58"
+   "T0": "157",
+   "T1": "202",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
   }
  },
  "88960fb7-8de2-439c-ac8d-61aa64e44a83": {
@@ -5731,9 +5752,17 @@
  },
  "221f2ab3-10b3-448f-9b39-670ceca547e0": {
   "name": "Single-Arm Cable Crossover",
-  "src": "gen/pairs/p39.mp4",
   "style": "gen",
-  "side": "L"
+  "src": "gen/pairs/p-r-crossover_r-stepdown.mp4",
+  "side": "L",
+  "env": {
+   "T0": "22",
+   "T1": "92",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "83af361c-9991-4e5e-bdc1-4005a1bf4e69": {
   "name": "One-Arm Kettlebell Floor Press",
@@ -5773,9 +5802,16 @@
  },
  "acacd89f-e4dc-43af-84be-2098201244dc": {
   "name": "Olympic Squat",
-  "src": "gen/pairs/p43.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-olympic-squat2_shrimp-squat3.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "98",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "9a3867ae-5f6b-4ff0-9903-cae5ebb7b30c": {
   "name": "Preacher Hammer Dumbbell Curl",
@@ -5816,9 +5852,17 @@
  },
  "55a4dabf-a80d-4d27-9db2-743be7f4b645": {
   "name": "Two-Arm Kettlebell Military Press",
-  "src": "gen/pairs/p47.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-scpress_r-kbpress.mp4",
+  "side": "R",
+  "env": {
+   "T0": "32",
+   "T1": "83",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "be376668-3ac0-413c-8d52-e1a564c5311b": {
   "name": "Bent-Arm Barbell Pullover",
@@ -6828,13 +6872,15 @@
  "301cefd7-a654-5cb8-9736-aedb25cedb2a": {
   "name": "Pull Up (Assisted)",
   "style": "gen",
-  "src": "gen/pairs/n-single-leg-press_assisted-pull-up.mp4",
+  "src": "gen/pairs/p-r-onearm_r-apull.mp4",
   "side": "R",
   "env": {
-   "T0": "18",
-   "T1": "91",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "46",
+   "T1": "96",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
   }
  },
  "8e81c54e-5ea5-55ac-934e-471805e5de1d": {
@@ -7255,13 +7301,15 @@
  "7b8f4ea2-50a7-501f-a212-17c3bd67f4a7": {
   "name": "Landmine Squat",
   "style": "gen",
-  "src": "gen/pairs/o-landmine-squat_lateral-band-walk.mp4",
+  "src": "gen/pairs/p-r-landsq_r-landsq.mp4",
   "side": "L",
   "env": {
-   "T0": "6",
-   "T1": "48",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "0",
+   "T1": "67",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
   }
  },
  "3747fb10-8c4c-590e-a53d-c2e5fd562d4c": {
@@ -7441,13 +7489,15 @@
  "05517cf1-b9b1-5416-8642-a388f1838364": {
   "name": "Step-Down",
   "style": "gen",
-  "src": "gen/pairs/p-waiter-curl_step-down.mp4",
+  "src": "gen/pairs/p-r-crossover_r-stepdown.mp4",
   "side": "R",
   "env": {
    "T0": "14",
-   "T1": "96",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T1": "236",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
   }
  },
  "7301fbae-63d5-574b-b1ab-452c319ee99f": {
@@ -7479,13 +7529,14 @@
  "a0589484-4365-5d28-a99f-c503ecbd8610": {
   "name": "Shrimp Squat",
   "style": "gen",
-  "src": "gen/pairs/p-hindu-push-up_shrimp-squat.mp4",
+  "src": "gen/pairs/p-olympic-squat2_shrimp-squat3.mp4",
   "side": "R",
   "env": {
-   "T0": "14",
-   "T1": "186",
+   "T0": "10",
+   "T1": "134",
    "EASE": "0.4",
-   "CYCLES": "3"
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "389827d7-3e6c-51c2-bcef-bbbf16f35d7f": {
