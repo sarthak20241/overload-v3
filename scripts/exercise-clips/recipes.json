@@ -5532,8 +5532,15 @@
  },
  "58261afd-41f9-5792-984c-40f7bc05163e": {
   "name": "Leg Circles",
-  "src": "stretch/Hip_Circles_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-leg-circles_w-leg-circles.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "106",
+   "cycle",
+   "4.2"
+  ]
  },
  "8103fa4f-3638-57f1-8728-2f94751c663b": {
   "name": "Standing Knee Hug",
