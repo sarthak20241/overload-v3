@@ -13,6 +13,7 @@ import { useMemo, useRef } from 'react';
 import { Keyboard, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
+import { tr } from '@/lib/i18n';
 
 const SLOP = 12;
 
@@ -36,7 +37,7 @@ export function SheetHandle({ style, onClose }: { style: StyleProp<ViewStyle>; o
         style={styles.zone}
         collapsable={false}
         accessibilityRole={enabled ? 'button' : undefined}
-        accessibilityLabel={enabled ? 'Close' : undefined}
+        accessibilityLabel={enabled ? tr('Close') : undefined}
         onAccessibilityTap={enabled ? close : undefined}
       >
         <View style={style} />

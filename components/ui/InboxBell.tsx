@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { Colors, FontWeight } from '@/constants/theme';
 import { readyInbox } from '@/lib/readyInbox';
 import { onBellBump, registerBell } from '@/lib/bellTarget';
+import { tr } from '@/lib/i18n';
 
 const SIZE = 40;
 
@@ -41,7 +42,7 @@ export function InboxBell({ cardsWaiting, onPress }: { cardsWaiting: number; onP
       onPress={onPress}
       hitSlop={6}
       accessibilityRole="button"
-      accessibilityLabel={count > 0 ? `From Drona AI, ${count} waiting` : 'From Drona AI'}
+      accessibilityLabel={count > 0 ? tr('From Drona AI, {count} waiting', { count }) : tr('From Drona AI')}
     >
       <Animated.View style={[s.bell, { backgroundColor: C.muted, borderColor: C.borderSubtle }, bump]}>
         <Icon name="bell" size={16} color={C.foreground} />

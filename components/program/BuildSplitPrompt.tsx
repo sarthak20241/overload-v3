@@ -21,26 +21,27 @@ import type { SavedDronaCard } from '@/lib/dronaCard';
 import { readPhaseDraft } from '@/lib/phaseDraft';
 import { readyInbox } from '@/lib/readyInbox';
 import { splitPromptFor, splitPromptSnoozeKey, type SplitPromptAction } from '@/lib/splitPrompt';
+import { tr } from '@/lib/i18n';
 
 /** The words for each ask, in Drona's voice. */
 const WORDS: Record<NonNullable<SplitPromptAction>, { kicker: string; title: string; body: string; cta: string }> = {
   review: {
-    kicker: 'DRONA BUILT',
-    title: 'Your phase 1 is waiting',
-    body: 'I built your phase 1 workouts and kept them for you. Look them over, change anything with me, then save.',
-    cta: 'Review and save',
+    kicker: tr('DRONA BUILT'),
+    title: tr('Your phase 1 is waiting'),
+    body: tr('I built your phase 1 workouts and kept them for you. Look them over, change anything with me, then save.'),
+    cta: tr('Review and save'),
   },
   build: {
-    kicker: 'DRONA PLANNED',
-    title: 'Your program is ready',
-    body: 'I have your phases mapped out. Now let me build the actual workouts for phase one, so you know exactly what to do on day one.',
-    cta: 'Build phase 1',
+    kicker: tr('DRONA PLANNED'),
+    title: tr('Your program is ready'),
+    body: tr('I have your phases mapped out. Now let me build the actual workouts for phase one, so you know exactly what to do on day one.'),
+    cta: tr('Build phase 1'),
   },
   signin: {
-    kicker: 'DRONA ASKS',
-    title: 'Save your program',
-    body: 'I mapped out every phase for you, but without an account it will not be here tomorrow. Sign in and I will keep it, then build your first week.',
-    cta: 'Sign in to save it',
+    kicker: tr('DRONA ASKS'),
+    title: tr('Save your program'),
+    body: tr('I mapped out every phase for you, but without an account it will not be here tomorrow. Sign in and I will keep it, then build your first week.'),
+    cta: tr('Sign in to save it'),
   },
 };
 
@@ -166,7 +167,7 @@ export function BuildSplitPrompt(props: Props) {
     title: words.title,
     body: words.body,
     evidence: action === 'review' && draftWorkouts
-      ? [{ label: draftWorkouts === 1 ? 'workout' : 'workouts', value: String(draftWorkouts) }]
+      ? [{ label: draftWorkouts === 1 ? tr('workout') : tr('workouts'), value: String(draftWorkouts) }]
       : [],
     payload: {},
     status: 'pending',

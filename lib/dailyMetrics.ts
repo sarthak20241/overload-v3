@@ -10,6 +10,7 @@
  */
 import type { IconName } from '@/components/ui/Icon';
 import { abbreviateNumber, formatSleepMinutes, formatWeight } from './format';
+import { tr } from './i18n.ts';
 
 /** The stored scalar metrics. Mirrors the daily_metrics.metric_type check. */
 export type DailyMetricType =
@@ -64,12 +65,12 @@ const intUnit = (unit: string) => (v: number) => `${Math.round(v)} ${unit}`;
 /** Authoritative descriptor list, drives the TrendCards and any metric pickers. */
 export const DAILY_METRICS: DailyMetricDef[] = [
   {
-    type: 'steps', label: 'Steps', shortLabel: 'Steps', unit: 'steps', storedUnit: 'count',
+    type: 'steps', label: tr('Steps'), shortLabel: tr('Steps'), unit: 'steps', storedUnit: 'count',
     icon: 'footprints', colorKey: 'steps', aggregation: 'sum', grantsXp: false, derived: false,
-    format: (v) => `${abbreviateNumber(v)} steps`,
+    format: (v) => tr('{v} steps', { v: abbreviateNumber(v) }),
   },
   {
-    type: 'sleep_minutes', label: 'Sleep', shortLabel: 'Sleep', unit: 'h:m', storedUnit: 'minutes',
+    type: 'sleep_minutes', label: tr('Sleep'), shortLabel: tr('Sleep'), unit: 'h:m', storedUnit: 'minutes',
     icon: 'moon', colorKey: 'sleep', aggregation: 'last', grantsXp: false, derived: false,
     format: (v) => formatSleepMinutes(v),
   },
@@ -77,39 +78,39 @@ export const DAILY_METRICS: DailyMetricDef[] = [
     // Manual-only subjective 1-5 rating that rides alongside sleep_minutes. Never
     // a "Your signals" chart card (it is a modifier on the sleep component of
     // readiness), never read from a hub. Sits next to sleep so pickers group them.
-    type: 'sleep_quality', label: 'Sleep quality', shortLabel: 'Quality', unit: '/5', storedUnit: 'score',
+    type: 'sleep_quality', label: tr('Sleep quality'), shortLabel: tr('Quality'), unit: '/5', storedUnit: 'score',
     icon: 'moon', colorKey: 'sleep', aggregation: 'last', grantsXp: false, derived: false,
     format: (v) => `${Math.round(v)}/5`,
   },
   {
-    type: 'bodyweight_kg', label: 'Bodyweight', shortLabel: 'Weight', unit: 'kg', storedUnit: 'kg',
+    type: 'bodyweight_kg', label: tr('Bodyweight'), shortLabel: tr('Weight'), unit: 'kg', storedUnit: 'kg',
     icon: 'trending-up', colorKey: 'bodyweight', aggregation: 'last', grantsXp: false, derived: false,
     format: (v) => `${formatWeight(v)} kg`,
   },
   {
     // Manual for now (Profile and Analytics). HealthKit and Health Connect both
     // carry body fat, so a hub read can join later without a schema change.
-    type: 'body_fat_percent', label: 'Body fat', shortLabel: 'Body fat', unit: '%', storedUnit: 'percent',
+    type: 'body_fat_percent', label: tr('Body fat'), shortLabel: tr('Body fat'), unit: '%', storedUnit: 'percent',
     icon: 'percent', colorKey: 'body_fat', aggregation: 'last', grantsXp: false, derived: false,
     format: (v) => `${Math.round(v * 10) / 10}%`,
   },
   {
-    type: 'resting_hr_bpm', label: 'Resting heart rate', shortLabel: 'RHR', unit: 'bpm', storedUnit: 'bpm',
+    type: 'resting_hr_bpm', label: tr('Resting heart rate'), shortLabel: 'RHR', unit: 'bpm', storedUnit: 'bpm',
     icon: 'heart', colorKey: 'resting_hr', aggregation: 'last', grantsXp: false, derived: false,
     format: intUnit('bpm'),
   },
   {
-    type: 'hrv_sdnn_ms', label: 'Heart rate variability', shortLabel: 'HRV', unit: 'ms', storedUnit: 'ms',
+    type: 'hrv_sdnn_ms', label: tr('Heart rate variability'), shortLabel: 'HRV', unit: 'ms', storedUnit: 'ms',
     icon: 'heart-pulse', colorKey: 'hrv', aggregation: 'last', grantsXp: false, derived: false,
     format: intUnit('ms'),
   },
   {
-    type: 'active_energy_kcal', label: 'Active energy', shortLabel: 'Energy', unit: 'kcal', storedUnit: 'kcal',
+    type: 'active_energy_kcal', label: tr('Active energy'), shortLabel: tr('Energy'), unit: 'kcal', storedUnit: 'kcal',
     icon: 'flame', colorKey: 'active_energy', aggregation: 'sum', grantsXp: false, derived: false,
     format: (v) => `${abbreviateNumber(v)} kcal`,
   },
   {
-    type: 'readiness_score', label: 'Readiness', shortLabel: 'Readiness', unit: '/100', storedUnit: 'score',
+    type: 'readiness_score', label: tr('Readiness'), shortLabel: tr('Readiness'), unit: '/100', storedUnit: 'score',
     icon: 'sun', colorKey: 'readiness', aggregation: 'last', grantsXp: false, derived: true,
     format: (v) => `${Math.round(v)}`,
   },

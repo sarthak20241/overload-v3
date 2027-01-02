@@ -23,6 +23,7 @@ import { invalidate, invalidateUserProgram } from './screenCache';
 import { logSleepForToday } from './sleepLog';
 import { logStepsForDay } from './stepsLog';
 import { formatStepsFull } from './stepsEntry';
+import { locale, tr } from './i18n.ts';
 
 export interface AppActionTarget {
   id: string;
@@ -66,18 +67,18 @@ export async function loadAppActionTarget(
       const { before, plan } = workoutEdit;
       return {
         id: before.id, workoutEdit,
-        label: [`${before.name} · ${new Date(before.date).toLocaleDateString()}`, ...plan.describe].join('\n'),
+        label: [`${before.name} · ${new Date(before.date).toLocaleDateString(locale())}`, ...plan.describe].join('\n'),
       };
     }
     case 'delete_finished_workout': {
       const workout = await loadFinishedWorkout(db, userId, action.id);
-      return { id: workout.id, label: `${workout.name} · ${new Date(workout.date).toLocaleDateString()}`, workout };
+      return { id: workout.id, label: `${workout.name} · ${new Date(workout.date).toLocaleDateString(locale())}`, workout };
     }
     case 'edit_workout': {
       const { data, error } = await db.from('workouts').select('id, name, started_at')
         .eq('user_id', userId).eq('id', action.id).maybeSingle();
       if (error) throw error;
-      if (data) return { id: data.id, label: `${data.name} · ${new Date(data.started_at).toLocaleDateString()}` };
+      if (data) return { id: data.id, label: `${data.name} · ${new Date(data.started_at).toLocaleDateString(locale())}` };
       break;
     }
     case 'change_custom_exercise': {
@@ -104,7 +105,7 @@ export async function loadAppActionTarget(
       const fromPhone = (data as { source?: unknown }).source !== 'manual';
       return {
         id: action.day,
-        label: `Replaces ${formatStepsFull(before)}${fromPhone ? ' from your phone, kept over later syncs' : ''}`,
+        label: (fromPhone ? tr('Replaces {before} from your phone, kept over later syncs', { before: formatStepsFull(before) }) : tr('Replaces {before}', { before: formatStepsFull(before) })),
         // Replacing what the phone sent locks it against later syncs: always ask.
         needsReview: fromPhone,
       };
@@ -114,9 +115,9 @@ export async function loadAppActionTarget(
       const valueKey = action.metric === 'measurement' ? 'value_cm' : 'value';
       const { data, error } = await request.read.select(valueKey).match(request.where).maybeSingle();
       const value = data && (data as unknown as Record<string, unknown>)[valueKey];
-      if (error || value == null || !Number.isFinite(Number(value))) throw new Error('There’s no measurement for that day.');
+      if (error || value == null || !Number.isFinite(Number(value))) throw new Error(tr('There’s no measurement for that day.'));
       const unit = action.metric === 'measurement' ? 'cm' : action.metric === 'weight' ? 'kg' : '%';
-      const metric = action.site ?? (action.metric === 'weight' ? 'Weight' : 'Body fat');
+      const metric = action.site ?? (action.metric === 'weight' ? tr('Weight') : tr('Body fat'));
       return { id: action.day, label: `${metric} · ${value} ${unit} · ${action.day}`, bodyValue: Number(value) };
     }
     case 'delete_food_entry': {
@@ -129,7 +130,7 @@ export async function loadAppActionTarget(
         if (meal) {
           return {
             id: data.id, parentId: data.meal_id,
-            label: `${data.food_name} · ${data.quantity} ${data.serving_unit} · ${meal.meal_type} · ${new Date(meal.logged_at).toLocaleDateString()}`,
+            label: `${data.food_name} · ${data.quantity} ${data.serving_unit} · ${meal.meal_type} · ${new Date(meal.logged_at).toLocaleDateString(locale())}`,
           };
         }
       }
@@ -157,14 +158,14 @@ export async function loadAppActionTarget(
     default:
       return null;
   }
-  throw new Error('This item is no longer available. Ask Drona for a fresh card.');
+  throw new Error(tr('This item is no longer available. Ask Drona for a fresh card.'));
 }
 
 async function loadExerciseTarget(db: SupabaseClient, userId: string, id: string): Promise<AppActionTarget> {
   const { data, error } = await db.from('exercises').select('id, name')
     .or(`created_by.is.null,created_by.eq.${userId}`).eq('id', id).maybeSingle();
   if (error) throw error;
-  if (!data) throw new Error('This exercise is no longer available. Ask Drona for a fresh card.');
+  if (!data) throw new Error(tr('This exercise is no longer available. Ask Drona for a fresh card.'));
   return { id: data.id, label: data.name };
 }
 
@@ -178,7 +179,7 @@ function bodyRowQuery(db: SupabaseClient, userId: string, action: Extract<CoachA
 }
 
 function requireTarget(target: AppActionTarget | null): AppActionTarget {
-  if (!target) throw new Error('This item is no longer available. Ask Drona for a fresh card.');
+  if (!target) throw new Error(tr('This item is no longer available. Ask Drona for a fresh card.'));
   return target;
 }
 
@@ -204,12 +205,12 @@ export async function applyCoachAppAction(
   switch (action.kind) {
     case 'update_finished_workout': {
       const edit = requireTarget(target).workoutEdit;
-      if (!edit) throw new Error('Ask Drona for a fresh workout card.');
+      if (!edit) throw new Error(tr('Ask Drona for a fresh workout card.'));
       return (await applyFinishedWorkout(db, userId, action.edit, edit)) ? 'queued' : undefined;
     }
     case 'delete_finished_workout': {
       const workout = requireTarget(target).workout;
-      if (!workout) throw new Error('Ask Drona for a fresh workout card.');
+      if (!workout) throw new Error(tr('Ask Drona for a fresh workout card.'));
       await deleteFinishedWorkout(db, userId, workout);
       return;
     }
@@ -246,48 +247,48 @@ export async function applyCoachAppAction(
             ? { height_cm: action.cm } : { goal_weight_kg: action.kg };
       const { data, error } = await chatDb.from('user_profiles').update(patch)
         .eq('clerk_user_id', userId).select('clerk_user_id').maybeSingle();
-      if (error || !data) throw new Error('Could not update your profile.');
+      if (error || !data) throw new Error(tr('Could not update your profile.'));
       invalidateProfile(userId);
       return;
     }
     case 'log_saved_meal': {
       const meal = requireTarget(target).meal;
-      if (!meal) throw new Error('This meal is no longer available.');
+      if (!meal) throw new Error(tr('This meal is no longer available.'));
       check(await logSavedMeal(db, meal, action.meal, action.servings, dateFromYmd(action.day), 'drona_create'));
       return;
     }
     case 'rename_saved_meal': {
       const current = requireTarget(target).meal;
-      if (!current) throw new Error('This meal is unavailable.');
+      if (!current) throw new Error(tr('This meal is unavailable.'));
       const { data, error } = await db.from('saved_meals').update({ name: action.name })
         .eq('user_id', userId).eq('id', current.id).eq('name', current.name).select('id').maybeSingle();
-      if (error || !data) throw new Error('Couldn’t rename the meal. Ask Drona for a fresh card.');
+      if (error || !data) throw new Error(tr('Couldn’t rename the meal. Ask Drona for a fresh card.'));
       return;
     }
     case 'delete_body_log': {
       const { read, where } = bodyRowQuery(db, userId, action);
       const value = requireTarget(target).bodyValue;
-      if (value == null) throw new Error('This reading is unavailable.');
+      if (value == null) throw new Error(tr('This reading is unavailable.'));
       const { data, error } = await read.delete().match(where)
         .eq(action.metric === 'measurement' ? 'value_cm' : 'value', value).select('user_id').maybeSingle();
-      if (error || !data) throw new Error('This reading changed. Ask Drona for a fresh card.');
+      if (error || !data) throw new Error(tr('This reading changed. Ask Drona for a fresh card.'));
       return;
     }
     case 'change_custom_exercise': {
       const exercise = requireTarget(target).exercise;
-      if (!exercise) throw new Error('Ask Drona for a fresh exercise card.');
+      if (!exercise) throw new Error(tr('Ask Drona for a fresh exercise card.'));
       await applyExerciseChange(db, userId, exercise);
       return;
     }
     case 'create_routine':
     case 'edit_routine': {
       const routine = requireTarget(target).routine;
-      if (!routine) throw new Error('Ask Drona for a fresh routine card.');
+      if (!routine) throw new Error(tr('Ask Drona for a fresh routine card.'));
       return (await applyCoachRoutine(db, userId, routine)) ? 'queued' : undefined;
     }
     case 'edit_food_entry': {
       const diary = requireTarget(target).diary;
-      if (!diary) throw new Error('Ask Drona for a fresh diary card.');
+      if (!diary) throw new Error(tr('Ask Drona for a fresh diary card.'));
       await applyDiaryEdit(db, userId, diary);
       return;
     }
@@ -296,7 +297,7 @@ export async function applyCoachAppAction(
       return;
     case 'delete_food_entry': {
       const row = requireTarget(target);
-      if (!row.parentId) throw new Error('This diary entry is no longer available.');
+      if (!row.parentId) throw new Error(tr('This diary entry is no longer available.'));
       check(await deleteMealEntry(db, { id: row.id, meal_id: row.parentId }));
       return;
     }
@@ -306,7 +307,7 @@ export async function applyCoachAppAction(
       const routines = chatDb.from('routines');
       const query = action.kind === 'rename_routine' ? routines.update({ name: action.name }) : routines.delete();
       const { data, error } = await query.eq('user_id', userId).eq('id', id).select('id').maybeSingle();
-      if (error || !data) throw new Error('Could not change that routine. Check it still exists and try again.');
+      if (error || !data) throw new Error(tr('Could not change that routine. Check it still exists and try again.'));
       invalidateUserProgram(userId);
       const cached = readCache<{ id: string; name: string }[]>('routines', userId);
       if (cached) {
@@ -318,7 +319,7 @@ export async function applyCoachAppAction(
     }
     case 'end_plan':
       if (await endActiveProgram(chatDb, userId, requireTarget(target).id)) return;
-      throw new Error('This plan is no longer active. Ask Drona for a fresh card.');
+      throw new Error(tr('This plan is no longer active. Ask Drona for a fresh card.'));
     case 'delete_program': {
       // Owner-only delete (RLS); phases, metrics and metric logs cascade,
       // routines keep their rows and lose the phase link. Targets stay.
@@ -327,7 +328,7 @@ export async function applyCoachAppAction(
       if (error) throw error;
       invalidateProgram(userId);
       invalidateUserProgram(userId);
-      if (!data?.length) throw new Error('This plan is no longer there. Ask Drona for a fresh card.');
+      if (!data?.length) throw new Error(tr('This plan is no longer there. Ask Drona for a fresh card.'));
       return;
     }
     case 'set_exercise_note': {
@@ -344,6 +345,6 @@ export async function applyCoachAppAction(
       return;
     }
     default:
-      throw new Error('Open this action in Overload.');
+      throw new Error(tr('Open this action in Overload.'));
   }
 }

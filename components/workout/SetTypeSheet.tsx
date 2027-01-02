@@ -18,6 +18,7 @@ import type { SetType } from '@/lib/types';
 import { SET_TYPE_META, SET_TYPE_ORDER, SetTypeBadge } from '@/components/workout/SetTypeBadge';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -80,34 +81,34 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                 <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
                 <View style={s.header}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[s.title, { color: C.foreground }]}>Set type</Text>
-                    <Text style={[s.subtitle, { color: C.mutedFg }]}>Tag what this set was</Text>
+                    <Text style={[s.title, { color: C.foreground }]}>{tr('Set type')}</Text>
+                    <Text style={[s.subtitle, { color: C.mutedFg }]}>{tr('Tag what this set was')}</Text>
                   </View>
-                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                     <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
 
                 <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" canCancelContentTouches={false}>
-                  <Text style={[s.sectionLabel, { color: C.textMuted }]}>Common</Text>
+                  <Text style={[s.sectionLabel, { color: C.textMuted }]}>{tr('Common')}</Text>
                   {COMMON.map((t) => <Row key={t} t={t} />)}
-                  <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>More</Text>
+                  <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>{tr('More')}</Text>
                   {MORE.map((t) => <Row key={t} t={t} />)}
 
                   {onUnilateralChange && (
                     <>
-                      <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>How you train it</Text>
+                      <Text style={[s.sectionLabel, { color: C.textMuted, marginTop: Spacing.md }]}>{tr('How you train it')}</Text>
                       <View style={[s.row, { borderColor: C.borderSubtle }]}>
                         <View style={[s.badgeWrap, { backgroundColor: C.muted }]}>
                           <Icon name="repeat" size={16} color={C.foreground} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={[s.rowTitle, { color: C.foreground }]}>One side at a time</Text>
-                          <Text style={[s.rowSub, { color: C.textMuted }]}>Log left then right as one set (L+R). Works with any type.</Text>
+                          <Text style={[s.rowTitle, { color: C.foreground }]}>{tr('One side at a time')}</Text>
+                          <Text style={[s.rowSub, { color: C.textMuted }]}>{tr('Log left then right as one set (L+R). Works with any type.')}</Text>
                         </View>
                         <Switch
-                          accessibilityLabel="One side at a time"
-                          accessibilityHint="Log the left side then the right as a single L+R set"
+                          accessibilityLabel={tr('One side at a time')}
+                          accessibilityHint={tr('Log the left side then the right as a single L+R set')}
                           value={unilateral}
                           onValueChange={(v) => { haptics.selection(); onUnilateralChange(v); }}
                           trackColor={{ true: C.primary, false: C.border }}
@@ -127,7 +128,7 @@ export function SetTypeSheet({ visible, currentType, onSelect, onRemove, onClose
                       <View style={[s.badgeWrap, { backgroundColor: Colors.dangerBg }]}>
                         <Icon name="trash-2" size={14} color={Colors.danger} />
                       </View>
-                      <Text style={[s.rowTitle, { color: Colors.danger, flex: 1 }]}>Remove set</Text>
+                      <Text style={[s.rowTitle, { color: Colors.danger, flex: 1 }]}>{tr('Remove set')}</Text>
                     </TouchableOpacity>
                   )}
                 </ScrollView>

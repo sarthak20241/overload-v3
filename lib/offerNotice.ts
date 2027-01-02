@@ -16,12 +16,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cancelOfferNotice, scheduleOfferNotice } from '@/lib/notifications';
 import { OFFER_NOTICE, offerNoticeSeconds } from '@/lib/quickOffer';
+import { tr } from './i18n.ts';
 
 /** Says what the phone's question is for. Shown before it, never after. */
 export const OFFER_CONSENT =
-  'Your phone will ask about notifications next. I use them for this reminder, and one time if I have a lower price for you.';
+  tr('Your phone will ask about notifications next. I use them for this reminder, and one time if I have a lower price for you.');
 /** The same line for an account that never gets the price note. */
-export const REMINDER_CONSENT = 'Your phone will ask about notifications next. I use them to send this reminder.';
+export const REMINDER_CONSENT = tr('Your phone will ask about notifications next. I use them to send this reminder.');
 
 export type OfferNoticeChoice = 'on' | 'off' | null;
 

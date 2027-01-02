@@ -17,6 +17,7 @@ import { Portal } from '@/components/ui/Portal';
 import { haptics } from '@/lib/haptics';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr, trMuscle } from '@/lib/i18n';
 
 export interface SupersetOption {
   /** Index into the live exercises array. */
@@ -75,12 +76,12 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                 <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
                 <View style={s.header}>
                   <View style={{ flex: 1 }}>
-                    <Text style={[s.title, { color: C.foreground }]}>Superset</Text>
+                    <Text style={[s.title, { color: C.foreground }]}>{tr('Superset')}</Text>
                     <Text style={[s.subtitle, { color: C.mutedFg }]} numberOfLines={1}>
-                      {grouped ? members.join(' + ') : `Pair ${exerciseName} with another lift`}
+                      {grouped ? members.join(' + ') : tr('Pair {exerciseName} with another lift', { exerciseName })}
                     </Text>
                   </View>
-                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel="Close">
+                  <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                     <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
@@ -93,7 +94,7 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                   {options.length > 0 ? (
                     <>
                       <Text style={[s.sectionLabel, { color: C.textMuted }]}>
-                        {grouped ? 'Add to the superset' : `Superset ${exerciseName} with`}
+                        {grouped ? tr('Add to the superset') : tr('Superset {exerciseName} with', { exerciseName })}
                       </Text>
                       {options.map((o) => {
                         const on = picked.includes(o.idx);
@@ -116,32 +117,32 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                               <Text style={[s.rowTitle, { color: C.foreground }]}>{o.name}</Text>
                               {o.pairedWith ? (
                                 <Text style={[s.rowSub, { color: C.textMuted }]} numberOfLines={1}>
-                                  In a superset with {o.pairedWith}. Picking it pulls it out.
+                                  {tr('In a superset with {pairedWith}. Picking it pulls it out.', { pairedWith: o.pairedWith })}
                                 </Text>
                               ) : null}
                             </View>
                             {o.muscleGroup ? (
-                              <Text style={[s.rowMuscle, { color: C.textMuted }]}>{o.muscleGroup}</Text>
+                              <Text style={[s.rowMuscle, { color: C.textMuted }]}>{trMuscle(o.muscleGroup)}</Text>
                             ) : null}
                           </TouchableOpacity>
                         );
                       })}
                       <Text style={[s.hint, { color: C.textMuted }]}>
-                        They move next to {exerciseName}. You alternate sets and rest after each round.
+                        {tr('They move next to {exerciseName}. You alternate sets and rest after each round.', { exerciseName })}
                       </Text>
                       <TouchableOpacity
                         disabled={picked.length === 0}
                         onPress={() => { haptics.success(); onConfirm(picked); onClose(); }}
                         style={[s.cta, { backgroundColor: picked.length > 0 ? C.primary : colorWithAlpha(C.primary, 0.35) }]}
                         accessibilityRole="button"
-                        accessibilityLabel={grouped ? 'Add to superset' : 'Create superset'}
+                        accessibilityLabel={grouped ? tr('Add to superset') : tr('Create superset')}
                       >
-                        <Text style={[s.ctaText, { color: C.primaryFg }]}>{grouped ? 'Add to superset' : 'Create superset'}</Text>
+                        <Text style={[s.ctaText, { color: C.primaryFg }]}>{grouped ? tr('Add to superset') : tr('Create superset')}</Text>
                       </TouchableOpacity>
                     </>
                   ) : (
                     <Text style={[s.hint, { color: C.textMuted }]}>
-                      Every other exercise is finished or already in this superset.
+                      {tr('Every other exercise is finished or already in this superset.')}
                     </Text>
                   )}
 
@@ -151,14 +152,14 @@ export function SupersetSheet({ visible, onClose, exerciseName, members, options
                       activeOpacity={0.7}
                       onPress={() => { haptics.warning(); onBreak(); onClose(); }}
                       accessibilityRole="button"
-                      accessibilityLabel="Break superset"
+                      accessibilityLabel={tr('Break superset')}
                     >
                       <View style={[s.checkWrap, { backgroundColor: Colors.dangerBg, borderColor: 'transparent' }]}>
                         <Icon name="x" size={13} color={Colors.danger} />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={[s.rowTitle, { color: Colors.danger }]}>Break superset</Text>
-                        <Text style={[s.rowSub, { color: C.textMuted }]}>Every member goes back to training solo.</Text>
+                        <Text style={[s.rowTitle, { color: Colors.danger }]}>{tr('Break superset')}</Text>
+                        <Text style={[s.rowSub, { color: C.textMuted }]}>{tr('Every member goes back to training solo.')}</Text>
                       </View>
                     </TouchableOpacity>
                   )}

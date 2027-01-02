@@ -19,6 +19,7 @@ import { monotonePath } from '@/components/ui/MiniAreaChart';
 import { ChartTouch } from '@/components/ui/ChartParts';
 import { dateTicks, valueTicks, type TrendPoint, type WeightUnit } from '@/lib/weightTrend';
 import { KG_PER_LB } from '@/lib/bodyLog';
+import { tr } from '@/lib/i18n';
 
 const MIN_SPAN_KG = 2;
 const PAD_TOP = 10;
@@ -132,7 +133,7 @@ export function WeightTrendChart({
       ))}
       {goalOn && (
         <View pointerEvents="none" style={[s.value, { top: Y(goal!) - 14 }]}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.label, { color: labelColor }]}>Goal</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.label, { color: labelColor }]}>{tr('Goal')}</Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.label, { color: labelStrong }]}>{fmt(goal!)}</Text>
         </View>
       )}
@@ -149,7 +150,7 @@ export function WeightTrendChart({
         active={active}
         onChange={onActive}
         count={points.length}
-        label={`Weight chart, ${points.length} days with a weigh-in. 7-day average now ${fmt(points[lastIndex].avg)} ${unit}.`}
+        label={tr('Weight chart, {n} days with a weigh-in. 7-day average now {avg} {unit}.', { n: points.length, avg: fmt(points[lastIndex].avg), unit })}
         valueText={valueText}
       />
     </View>

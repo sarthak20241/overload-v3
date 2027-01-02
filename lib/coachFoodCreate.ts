@@ -23,6 +23,7 @@ import {
   type ParsedMealItem,
 } from '@/lib/dietData';
 import type { MealType } from '@/lib/foods';
+import { tr } from './i18n.ts';
 
 /** Which macros on a line are Drona's estimate rather than the user's words.
  *  Carried all the way to the card because an unmarked guess reads to the user
@@ -107,7 +108,7 @@ export function parseCoachFoodCreate(
   const isMeal = toolName === 'create_custom_meal';
   if (!isMeal && toolName !== 'create_custom_food') return null;
 
-  const name = cleanName(input.name, isMeal ? 'Saved meal' : 'Quick add');
+  const name = cleanName(input.name, isMeal ? tr('Saved meal') : tr('Quick add'));
   const summary = typeof input.summary === 'string' ? input.summary.trim().slice(0, 300) : '';
   const logOnly = input.log_only === true;
   const logNow = input.log_now === true || logOnly;
@@ -135,7 +136,7 @@ export function parseCoachFoodCreate(
         // because meal_entries' CHECK wants null-or-positive.
         const g = o.grams === null || o.grams === undefined ? null : num(o.grams);
         return {
-          name: cleanName(o.name, 'Item'),
+          name: cleanName(o.name, tr('Item')),
           quantity: num(o.quantity) > 0 ? r1(num(o.quantity)) : 1,
           servingLabel: cleanName(o.serving_label, 'serving').slice(0, 40),
           grams: g !== null && g > 0 ? r1(g) : null,
@@ -203,10 +204,10 @@ export function parseCoachFoodCreate(
  *  the component so it is testable, and so the card can never promise something
  *  the apply path does not do. */
 export function createActionLabel(c: CoachFoodCreate, fallbackMeal: MealType): string {
-  if (!c.logNow) return 'Save to My Meals';
+  if (!c.logNow) return tr('Save to My Meals');
   const meal = c.mealType ?? fallbackMeal;
-  const pretty = meal === 'snack' ? 'Snacks' : meal.charAt(0).toUpperCase() + meal.slice(1);
-  return `${c.logOnly ? 'Log' : 'Save and log'} to ${pretty}`;
+  const pretty = meal === 'snack' ? tr('Snacks') : tr(meal.charAt(0).toUpperCase() + meal.slice(1));
+  return (c.logOnly ? tr('Log to {pretty}', { pretty }) : tr('Save and log to {pretty}', { pretty }));
 }
 
 /** A create as the item shape createSavedMeal already speaks, so a Drona-made
@@ -273,7 +274,7 @@ export async function applyCoachFoodCreate(
     items: toParsedItems(c, mealType),
   });
   if (saved.error || !saved.id) {
-    return { savedMealId: null, logged: false, error: saved.error ?? 'Could not save that one' };
+    return { savedMealId: null, logged: false, error: saved.error ?? tr('Could not save that one') };
   }
   if (!c.logNow) return { savedMealId: saved.id, logged: false };
 
@@ -294,7 +295,7 @@ export async function applyCoachFoodCreate(
   if (logged.error) {
     // Saved but not logged. Say exactly that: "could not save" would be a lie
     // about a row that is sitting in their My Meals.
-    return { savedMealId: saved.id, logged: false, error: 'Saved it, but could not log it just now' };
+    return { savedMealId: saved.id, logged: false, error: tr('Saved it, but could not log it just now') };
   }
   return { savedMealId: saved.id, logged: true };
 }

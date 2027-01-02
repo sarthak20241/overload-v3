@@ -48,6 +48,7 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { weightNum } from '@/lib/unitPrefs';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { dec, locale, tr, trMuscle } from '@/lib/i18n';
 
 // Above the coach sheets and every screen's own sheet (layer 0); below the
 // spotlight guides (90) and the sign-up tour (100).
@@ -124,7 +125,7 @@ function useProgress(openKey: string | null, ex: { id?: string | null; name?: st
 
 function shortDay(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width: number }) {
@@ -134,17 +135,17 @@ function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width:
   if (latest == null) {
     return (
       <View style={[s.progress, { backgroundColor: C.muted }]}>
-        <Text style={[s.helpTitle, { color: C.foreground }]}>Your progress</Text>
-        <Text style={[s.helpBody, { color: C.textMuted }]}>Log this once and your line starts here.</Text>
+        <Text style={[s.helpTitle, { color: C.foreground }]}>{tr('Your progress')}</Text>
+        <Text style={[s.helpBody, { color: C.textMuted }]}>{tr('Log this once and your line starts here.')}</Text>
       </View>
     );
   }
   // Stored in kg; drawn and said in the person's unit.
-  const show = (v: number) => (unit === 'kg' ? weightNum(v, lift) : String(Math.round(v)));
+  const show = (v: number) => (unit === 'kg' ? dec(weightNum(v, lift)) : String(Math.round(v)));
   const word = unit === 'kg' ? lift : unit;
   return (
     <View style={[s.progress, { backgroundColor: C.muted }]}>
-      <Text style={[s.helpTitle, { color: C.foreground }]}>Your progress</Text>
+      <Text style={[s.helpTitle, { color: C.foreground }]}>{tr('Your progress')}</Text>
       <View style={s.progressTop}>
         <Text style={[s.progressValue, { color: C.accent }]}>
           {show(latest)}<Text style={s.progressUnit}> {word}</Text>
@@ -156,7 +157,7 @@ function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width:
             </Text>
           ) : null}
           <Text style={[s.helpBody, { color: C.textMuted }]}>
-            {points.length === 1 ? '1 session' : `Best ${show(best ?? latest)} ${word} · ${points.length} sessions`}
+            {points.length === 1 ? tr('1 session') : tr('Best {best} {word} · {n} sessions', { best: show(best ?? latest), word, n: points.length })}
           </Text>
         </View>
       </View>
@@ -172,10 +173,10 @@ function ProgressBlock({ progress, width }: { progress: ExerciseProgress; width:
           lastPointColor={C.accent}
           tooltipBgColor={C.card}
           tooltipTextColor={C.foreground}
-          accessibilityLabel={`Your best set per session, ${points.length} sessions, latest ${show(latest)} ${word}`}
+          accessibilityLabel={tr('Your best set per session, {n} sessions, latest {latest} {word}', { n: points.length, latest: show(latest), word })}
         />
       ) : null}
-      <Text style={[s.helpBody, { color: C.textDim }]}>The best set of each session, last 90 days.</Text>
+      <Text style={[s.helpBody, { color: C.textDim }]}>{tr('The best set of each session, last 90 days.')}</Text>
     </View>
   );
 }
@@ -232,7 +233,7 @@ export function ExerciseClipViewer() {
             style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}
             onPress={closeExerciseClip}
             accessibilityRole="button"
-            accessibilityLabel="Close"
+            accessibilityLabel={tr('Close')}
           />
         </Animated.View>
         <SheetSlide outMs={200}>
@@ -253,7 +254,7 @@ export function ExerciseClipViewer() {
                   hitSlop={8}
                   accessibilityRole="switch"
                   accessibilityState={{ checked: slow }}
-                  accessibilityLabel="Slow motion"
+                  accessibilityLabel={tr('Slow motion')}
                   style={[
                     s.slow,
                     slow
@@ -262,7 +263,7 @@ export function ExerciseClipViewer() {
                   ]}
                 >
                   <Icon name="clock" size={11} color={slow ? C.primaryFg : dark ? '#ffffff' : '#333333'} />
-                  <Text style={[s.slowText, { color: slow ? C.primaryFg : dark ? '#ffffff' : '#333333' }]}>Slow</Text>
+                  <Text style={[s.slowText, { color: slow ? C.primaryFg : dark ? '#ffffff' : '#333333' }]}>{tr('Slow')}</Text>
                 </Pressable>
               </View>
               ) : null}
@@ -270,7 +271,7 @@ export function ExerciseClipViewer() {
               <View style={[s.titleRow, !clipId && { marginTop: 0 }]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   {subject.muscleGroup && subject.muscleGroup !== 'Other' ? (
-                    <Text style={[s.eyebrow, { color: C.textDim }]}>{subject.muscleGroup.toUpperCase()}</Text>
+                    <Text style={[s.eyebrow, { color: C.textDim }]}>{trMuscle(subject.muscleGroup).toUpperCase()}</Text>
                   ) : null}
                   <Text style={[s.name, { color: C.foreground }]}>{subject.name}</Text>
                 </View>
@@ -279,7 +280,7 @@ export function ExerciseClipViewer() {
                   hitSlop={10}
                   style={[s.close, { backgroundColor: C.closeBtn }]}
                   accessibilityRole="button"
-                  accessibilityLabel="Close"
+                  accessibilityLabel={tr('Close')}
                 >
                   <Icon name="x" size={14} color={C.foreground} />
                 </Pressable>
@@ -287,21 +288,21 @@ export function ExerciseClipViewer() {
 
               {subject.cue ? (
                 <View style={[s.cue, { backgroundColor: C.primaryMuted }]}>
-                  <Text style={[s.cueLabel, { color: C.accentText }]}>COACH'S TIP</Text>
+                  <Text style={[s.cueLabel, { color: C.accentText }]}>{tr("COACH'S TIP")}</Text>
                   <Text style={[s.cueText, { color: C.foreground }]}>{subject.cue}</Text>
                 </View>
               ) : null}
 
               {ownNote ? (
                 <View style={[s.cue, { backgroundColor: C.muted }]}>
-                  <Text style={[s.cueLabel, { color: C.textDim }]}>YOUR NOTE</Text>
+                  <Text style={[s.cueLabel, { color: C.textDim }]}>{tr('YOUR NOTE')}</Text>
                   <Text style={[s.cueText, { color: C.foreground }]}>{ownNote}</Text>
                 </View>
               ) : null}
 
               {steps.length > 0 ? (
                 <View style={s.steps}>
-                  <Text style={[s.eyebrow, { color: C.textDim }]}>HOW TO DO IT</Text>
+                  <Text style={[s.eyebrow, { color: C.textDim }]}>{tr('HOW TO DO IT')}</Text>
                   {steps.map((step, i) => (
                     <View key={i} style={s.step}>
                       <View style={[s.stepDot, { backgroundColor: C.muted }]}>
@@ -320,30 +321,30 @@ export function ExerciseClipViewer() {
               {formVideosUrl(subject.name) ? (
                 <View style={[s.help, { backgroundColor: C.muted }]}>
                   <Text style={[s.helpTitle, { color: C.foreground }]}>
-                    {clipId ? 'More visual help' : 'See how it is done'}
+                    {clipId ? tr('More visual help') : tr('See how it is done')}
                   </Text>
                   <Text style={[s.helpBody, { color: C.textMuted }]}>
-                    Videos and pictures open outside Overload.
+                    {tr('Videos and pictures open outside Overload.')}
                   </Text>
                   <View style={s.helpRow}>
                     <Pressable
                       onPress={() => openFormVideos(subject.name, opened)}
                       accessibilityRole="link"
-                      accessibilityLabel={`Find videos of ${subject.name} on YouTube`}
+                      accessibilityLabel={tr('Find videos of {name} on YouTube', { name: subject.name })}
                       style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
                     >
                       <Icon name="play-circle" size={13} color={C.foreground} />
-                      <Text style={[s.helpBtnText, { color: C.foreground }]}>Find videos</Text>
+                      <Text style={[s.helpBtnText, { color: C.foreground }]}>{tr('Find videos')}</Text>
                       <Icon name="arrow-up-right" size={11} color={C.textMuted} />
                     </Pressable>
                     <Pressable
                       onPress={() => openFormImages(subject.name, opened)}
                       accessibilityRole="link"
-                      accessibilityLabel={`Find pictures of ${subject.name}`}
+                      accessibilityLabel={tr('Find pictures of {name}', { name: subject.name })}
                       style={({ pressed }) => [s.helpBtn, { borderColor: C.border, opacity: pressed ? 0.7 : 1 }]}
                     >
                       <Icon name="image" size={13} color={C.foreground} />
-                      <Text style={[s.helpBtnText, { color: C.foreground }]}>Find images</Text>
+                      <Text style={[s.helpBtnText, { color: C.foreground }]}>{tr('Find images')}</Text>
                       <Icon name="arrow-up-right" size={11} color={C.textMuted} />
                     </Pressable>
                   </View>

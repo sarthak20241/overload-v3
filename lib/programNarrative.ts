@@ -9,6 +9,7 @@
  */
 
 /** Present only when a pace was chosen AND it projects a real date. */
+import { tr } from './i18n.ts';
 export interface NarrativeInput {
   /** null when the user is holding steady. */
   direction: 'loss' | 'gain' | null;
@@ -32,11 +33,11 @@ export interface NarrativeInput {
 }
 
 const STEADY_TITLE: Record<string, string> = {
-  hypertrophy: '12-Week Muscle Block',
-  strength: '12-Week Strength Block',
-  fat_loss: '12-Week Lean Block',
-  endurance: '12-Week Engine Block',
-  general: '12-Week Foundation',
+  hypertrophy: tr('12-Week Muscle Block'),
+  strength: tr('12-Week Strength Block'),
+  fat_loss: tr('12-Week Lean Block'),
+  endurance: tr('12-Week Engine Block'),
+  general: tr('12-Week Foundation'),
 };
 
 /** Title + objective for a starter program. Never interpolates a null. */
@@ -47,26 +48,26 @@ export function programNarrative(input: NarrativeInput): { title: string; object
 
   if (direction === 'loss') {
     return {
-      title: `${weeks}-Week Cut to ${goalWeightKg} kg`,
+      title: tr('{weeks}-Week Cut to {goalWeightKg} kg', { weeks, goalWeightKg }),
       // Without a pace there is no honest date, so the clause is dropped
       // rather than filled with a placeholder.
       objective: dateLabel
-        ? `Down ${diffLabel} kg by ${dateLabel} while your lifts keep climbing.`
-        : `Down ${diffLabel} kg while your lifts keep climbing.`,
+        ? tr('Down {diffLabel} kg by {dateLabel} while your lifts keep climbing.', { diffLabel, dateLabel })
+        : tr('Down {diffLabel} kg while your lifts keep climbing.', { diffLabel }),
     };
   }
 
   if (direction === 'gain') {
     return {
-      title: `${weeks}-Week Lean Gain to ${goalWeightKg} kg`,
+      title: tr('{weeks}-Week Lean Gain to {goalWeightKg} kg', { weeks, goalWeightKg }),
       objective: dateLabel
-        ? `Up ${diffLabel} kg by ${dateLabel}, most of it muscle.`
-        : `Up ${diffLabel} kg, most of it muscle.`,
+        ? tr('Up {diffLabel} kg by {dateLabel}, most of it muscle.', { diffLabel, dateLabel })
+        : tr('Up {diffLabel} kg, most of it muscle.', { diffLabel }),
     };
   }
 
   return {
     title: STEADY_TITLE[goal] ?? STEADY_TITLE.general,
-    objective: `Twelve weeks of steady progressive overload, ${frequency} days a week.`,
+    objective: tr('Twelve weeks of steady progressive overload, {frequency} days a week.', { frequency }),
   };
 }

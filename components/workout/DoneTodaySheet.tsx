@@ -22,6 +22,7 @@ import { Spacing, Radius, FontSize, FontWeight, IconSize } from '@/constants/the
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { ActivityTodayRow } from '@/components/workout/ActivityTodayRow';
 import type { ActivityToday } from '@/lib/activityView';
+import { tr } from '@/lib/i18n';
 
 // Opened from the TODAY card once the day's session is done: where it landed
 // on the body, what was actually done, and what comes next. Read-only except
@@ -95,12 +96,12 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
   ].filter(Boolean).join('  ·  ');
 
   const upNextCount = upNext?.kind === 'planned' ? upNext.routine.routine_exercises?.length ?? 0 : 0;
-  const upNextLabel = upNext?.kind === 'rest' || (upNext?.kind === 'planned' && upNext.tomorrow) ? 'TOMORROW' : 'UP NEXT';
+  const upNextLabel = upNext?.kind === 'rest' || (upNext?.kind === 'planned' && upNext.tomorrow) ? 'TOMORROW' : tr('UP NEXT');
   const upNextTitle = upNext?.kind === 'new'
-    ? 'Build your next session'
+    ? tr('Build your next session')
     : upNext?.kind === 'rest'
-      ? 'Rest day'
-      : upNext?.routine.name || 'Next session';
+      ? tr('Rest day')
+      : upNext?.routine.name || tr('Next session');
 
   return (
     <Portal>
@@ -121,10 +122,10 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={s.eyebrowRow}>
                 <Icon name="check-circle" size={IconSize.xs} color={C.accentText} />
-                <Text style={[s.eyebrow, { color: C.accentText }]}>DONE FOR TODAY</Text>
+                <Text style={[s.eyebrow, { color: C.accentText }]}>{tr('DONE FOR TODAY')}</Text>
               </View>
               <Text style={[s.title, { color: C.foreground }]} numberOfLines={1}>
-                {workout.name?.trim() || 'Workout complete'}
+                {workout.name?.trim() || tr('Workout complete')}
               </Text>
               {stats ? <Text style={[s.stats, { color: C.textMuted }]}>{stats}</Text> : null}
             </View>
@@ -132,7 +133,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
               onPress={onClose}
               style={[s.closeBtn, { backgroundColor: C.closeBtn }]}
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={tr('Close')}
             >
               <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
@@ -145,7 +146,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
           >
             {hasMuscles ? (
               <View style={s.section}>
-                <Text style={[s.sectionLabel, { color: C.textMuted }]}>MUSCLES WORKED</Text>
+                <Text style={[s.sectionLabel, { color: C.textMuted }]}>{tr('MUSCLES WORKED')}</Text>
                 <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                   <BodyHeatmap
                     counts={counts}
@@ -158,10 +159,10 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
             ) : null}
 
             <View style={s.section}>
-              <Text style={[s.sectionLabel, { color: C.textMuted }]}>THE SESSION</Text>
+              <Text style={[s.sectionLabel, { color: C.textMuted }]}>{tr('THE SESSION')}</Text>
               <View style={[s.card, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 {groups.length === 0 ? (
-                  <Text style={[s.empty, { color: C.textMuted }]}>No sets were logged in this one.</Text>
+                  <Text style={[s.empty, { color: C.textMuted }]}>{tr('No sets were logged in this one.')}</Text>
                 ) : (
                   groups.map((g, gi) => (
                     <View
@@ -174,7 +175,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                       <View style={s.exerciseHeader}>
                         <Text style={[s.exerciseName, { color: C.foreground }]}>{g.name}</Text>
                         <Text style={[s.exerciseCount, { color: C.textDim }]}>
-                          {g.sets.length} {g.sets.length === 1 ? 'set' : 'sets'}
+                          {g.sets.length} {g.sets.length === 1 ? tr('set') : tr('sets')}
                         </Text>
                       </View>
                       <View style={s.setPills}>
@@ -235,7 +236,7 @@ export function DoneTodaySheet({ workout, visible, gender, upNext, onClose, onUp
                       {upNextTitle}
                     </Text>
                     {upNextCount > 0 ? (
-                      <Text style={[s.upNextMeta, { color: C.textMuted }]}>  ·  {upNextCount} ex</Text>
+                      <Text style={[s.upNextMeta, { color: C.textMuted }]}>{tr('  ·  {upNextCount} ex', { upNextCount })}</Text>
                     ) : null}
                   </View>
                   {upNext.kind !== 'new' && upNext.reason ? (

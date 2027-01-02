@@ -13,6 +13,7 @@
 // Pure and import-free on purpose: deno tests it directly
 // (deno test --allow-all lib/variantSwap.test.ts).
 
+import { tr } from './i18n.ts';
 export type SwapSource = 'catalog' | 'off' | 'fatsecret' | 'web' | 'estimate' | 'manual' | 'recipe';
 
 /** Everything that changes when the user picks another variant. The line's
@@ -150,7 +151,7 @@ export function swapToAlternative<T extends SwapLine>(line: T, k: number): T {
  *  usual, a swapped-in one is from their log. Null once the user edited the
  *  numbers (the editor clears the note), so the card says "edited" instead.
  *  Null for Drona's own estimate: that one is neither. */
-export function swapLabel(line: Pick<SwapLine, 'alternatives' | 'assumption' | 'usual' | 'guess'>): 'your usual' | 'your log' | null {
+export function swapLabel(line: Pick<SwapLine, 'alternatives' | 'assumption' | 'usual' | 'guess'>): string | null {
   if (!line.alternatives?.length || !line.assumption || line.guess) return null;
-  return line.usual === false ? 'your log' : 'your usual';
+  return line.usual === false ? tr('your log') : tr('your usual');
 }

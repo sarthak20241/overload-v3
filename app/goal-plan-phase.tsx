@@ -30,6 +30,7 @@ import { PlanRows } from '@/components/program/PlanRows';
 import { LoadFailed, ScreenSkeleton, Stagger, S, T } from '@/components/program/finish';
 import { FontWeight } from '@/constants/theme';
 import { OrbRefreshControl, RefreshOrb } from '@/components/ui/OrbRefresh';
+import { tr } from '@/lib/i18n';
 
 export default function GoalPlanPhaseScreen() {
   const insets = useSafeAreaInsets();
@@ -109,13 +110,13 @@ export default function GoalPlanPhaseScreen() {
   const ended = program != null && totalWeeks > 0 && daysBetweenISO(program.start_date, todayLocalISO()) >= totalWeeks * 7;
   const shown = phaseFor(program, seq);
   const shownIndex = program && shown ? Math.max(0, program.phases.findIndex((ph) => ph.id === shown.id)) : 0;
-  const headerTitle = program && program.phases.length > 0 ? `Phase ${shownIndex + 1} of ${program.phases.length}` : 'Phase';
+  const headerTitle = program && program.phases.length > 0 ? tr('Phase {shownIndex} of {n}', { shownIndex: shownIndex + 1, n: program.phases.length }) : tr('Phase');
 
   return (
     <View style={[styles.root, { backgroundColor: C.background, paddingTop: insets.top }]}>
       <HeroWash />
       <View style={styles.header}>
-        <Pressable onPress={back} hitSlop={12} style={styles.navBtn} accessibilityRole="button" accessibilityLabel="Back">
+        <Pressable onPress={back} hitSlop={12} style={styles.navBtn} accessibilityRole="button" accessibilityLabel={tr('Back')}>
           <Icon name="chevron-left" size={24} color={C.foreground} />
         </Pressable>
         <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold }]}>{headerTitle}</Text>
@@ -134,7 +135,7 @@ export default function GoalPlanPhaseScreen() {
           loadFailed && !program ? (
             <LoadFailed onRetry={() => { setLoading(true); load(true); }} />
           ) : (
-            <Text style={[T.body, { color: C.mutedFg, paddingTop: S.xl }]}>No program yet. Build one from Goal & Plan and this screen fills in.</Text>
+            <Text style={[T.body, { color: C.mutedFg, paddingTop: S.xl }]}>{tr('No program yet. Build one from Goal & Plan and this screen fills in.')}</Text>
           )
         ) : (
           <>

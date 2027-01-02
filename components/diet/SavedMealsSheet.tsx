@@ -20,6 +20,7 @@ import { useSupabaseClient } from '@/lib/supabase';
 import type { MealType } from '@/lib/foods';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -93,21 +94,21 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
               <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
               <View style={s.header}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[s.title, { color: C.foreground }]}>Saved</Text>
-                  <Text style={[s.subtitle, { color: C.mutedFg }]}>Tap to log into {mealLabel}</Text>
+                  <Text style={[s.title, { color: C.foreground }]}>{tr('Saved')}</Text>
+                  <Text style={[s.subtitle, { color: C.mutedFg }]}>{tr('Tap to log into {mealLabel}', { mealLabel })}</Text>
                 </View>
-                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
+                <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel={tr('Close')}>
                   <Icon name="x" size={15} color={C.foreground} />
                 </TouchableOpacity>
               </View>
 
               {meals === null ? (
-                <Text style={[s.empty, { color: C.textDim }]}>Loading...</Text>
+                <Text style={[s.empty, { color: C.textDim }]}>{tr('Loading...')}</Text>
               ) : meals.length === 0 ? (
                 <View style={s.emptyWrap}>
                   <Icon name="bookmark" size={22} color={C.textMuted} />
-                  <Text style={[s.emptyTitle, { color: C.foreground }]}>No saved meals yet</Text>
-                  <Text style={[s.empty, { color: C.textDim }]}>Log a meal, then tap Save on the card to keep it here for next time.</Text>
+                  <Text style={[s.emptyTitle, { color: C.foreground }]}>{tr('No saved meals yet')}</Text>
+                  <Text style={[s.empty, { color: C.textDim }]}>{tr('Log a meal, then tap Save on the card to keep it here for next time.')}</Text>
                 </View>
               ) : (
                 <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} showsVerticalScrollIndicator={false}>
@@ -119,14 +120,14 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
                           <View style={s.nameRow}>
                             <Text style={[s.name, { color: C.foreground }]} numberOfLines={1}>{m.name}</Text>
                             <Text style={[s.kind, { color: C.textMuted, borderColor: C.border }]}>
-                              {`${m.items.length} item${m.items.length === 1 ? '' : 's'}`}
+                              {(m.items.length === 1 ? tr('{n} item', { n: m.items.length }) : tr('{n} items', { n: m.items.length }))}
                             </Text>
                           </View>
                           <Text style={[s.macros, { color: C.textMuted }]}>
-                            {r0(m.kcal)} kcal · {r0(m.protein_g)} g P
+                            {tr('{kcal} kcal · {protein_g} g P', { kcal: r0(m.kcal), protein_g: r0(m.protein_g) })}
                           </Text>
                         </View>
-                        <TouchableOpacity onPress={() => onDelete(m)} hitSlop={8} style={s.trash} accessibilityLabel="Delete saved meal">
+                        <TouchableOpacity onPress={() => onDelete(m)} hitSlop={8} style={s.trash} accessibilityLabel={tr('Delete saved meal')}>
                           <Icon name="trash-2" size={15} color={C.textMuted} />
                         </TouchableOpacity>
                         <Pressable
@@ -135,7 +136,7 @@ export function SavedMealsSheet({ open, defaultMeal, mealLabel, onClose, onLogge
                           style={[s.logBtn, { backgroundColor: logged ? C.macro.protein : C.primary }]}
                         >
                           <Icon name={logged ? 'check' : 'plus'} size={15} color={C.primaryFg} />
-                          <Text style={[s.logTxt, { color: C.primaryFg }]}>{logged ? 'Added' : 'Log'}</Text>
+                          <Text style={[s.logTxt, { color: C.primaryFg }]}>{logged ? tr('Added') : tr('Log')}</Text>
                         </Pressable>
                       </View>
                     );

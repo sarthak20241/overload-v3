@@ -6,6 +6,7 @@ import { useSync } from '@/components/SyncProvider';
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import { FontSize, FontWeight, Spacing } from '@/constants/theme';
+import { tr } from '@/lib/i18n';
 
 /**
  * Transient status pill shown when a finished workout is saved locally but not
@@ -44,7 +45,7 @@ export function OfflineBanner() {
 
   // Keep it short so it never truncates inside the pill — the cloud-off icon
   // already conveys the offline-saved state.
-  const message = flushing ? 'Syncing…' : 'Saved on your phone';
+  const message = flushing ? tr('Syncing…') : tr('Saved on your phone');
 
   return (
     <TouchableOpacity

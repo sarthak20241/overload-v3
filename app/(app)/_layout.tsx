@@ -48,6 +48,7 @@ import { createLateOpen } from '@/lib/lateOpen';
 import { onOpenStartSheet } from '@/lib/startSheet';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetLayer, type SheetLayerHandle } from '@/components/ui/SheetLayer';
+import { tr } from '@/lib/i18n';
 
 // The five main tabs slide like pages, and the slide starts on the tap. Each
 // stays built and laid out while it is off screen, and its wrapper (TabScene)
@@ -306,8 +307,8 @@ const StartWorkoutModal = memo(forwardRef<StartWorkoutModalHandle, { visible: bo
             <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={styles.modalHeader}>
               <View>
-                <Text style={[styles.modalTitle, { color: C.foreground }]}>Start Workout</Text>
-                <Text style={[styles.modalSub, { color: C.mutedFg }]}>Choose a routine or start blank</Text>
+                <Text style={[styles.modalTitle, { color: C.foreground }]}>{tr('Start Workout')}</Text>
+                <Text style={[styles.modalSub, { color: C.mutedFg }]}>{tr('Choose a routine or start blank')}</Text>
               </View>
               <TouchableOpacity
                 onPress={onClose}
@@ -329,15 +330,15 @@ const StartWorkoutModal = memo(forwardRef<StartWorkoutModalHandle, { visible: bo
                   <Icon name="zap" size={18} color={C.accentText} />
                 </View>
                 <View>
-                  <Text style={[styles.blankTitle, { color: C.accentText }]}>Blank Workout</Text>
-                  <Text style={[styles.blankSub, { color: C.mutedFg }]}>Add exercises as you go</Text>
+                  <Text style={[styles.blankTitle, { color: C.accentText }]}>{tr('Blank Workout')}</Text>
+                  <Text style={[styles.blankSub, { color: C.mutedFg }]}>{tr('Add exercises as you go')}</Text>
                 </View>
               </TouchableOpacity>
             </View>
 
             <View style={[styles.divider, { paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg }]}>
               <View style={[styles.divLine, { backgroundColor: C.border }]} />
-              <Text style={[styles.divText, { color: C.textMuted }]}>or from routine</Text>
+              <Text style={[styles.divText, { color: C.textMuted }]}>{tr('or from routine')}</Text>
               <View style={[styles.divLine, { backgroundColor: C.border }]} />
             </View>
 
@@ -355,7 +356,7 @@ const StartWorkoutModal = memo(forwardRef<StartWorkoutModalHandle, { visible: bo
                 <OrbLoader size="large" state="searching" style={{ marginTop: 24 }} />
               ) : !inUse ? null : (
                 <View style={{ alignItems: 'center', paddingVertical: 24 }}>
-                  <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>No routines yet.</Text>
+                  <Text style={{ color: C.textMuted, fontSize: FontSize.base }}>{tr('No routines yet.')}</Text>
                 </View>
               )}
               renderItem={({ item: routine }) => (
@@ -370,7 +371,7 @@ const StartWorkoutModal = memo(forwardRef<StartWorkoutModalHandle, { visible: bo
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.routineName, { color: C.foreground }]}>{routine.name}</Text>
                     <Text style={[styles.routineSub, { color: C.mutedFg }]}>
-                      {(routine as any).routine_exercises?.length || 0} exercises
+                      {tr('{n} exercises', { n: (routine as any).routine_exercises?.length || 0 })}
                     </Text>
                   </View>
                   <Icon name="play" size={14} color={C.textMuted} />

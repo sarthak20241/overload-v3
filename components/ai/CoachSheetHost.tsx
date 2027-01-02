@@ -30,6 +30,7 @@ import { addNotificationTapListener, dismissNotification, presentNotificationNow
 import { requestPushPermission } from '@/lib/pushRegistration';
 import { holdBackgroundTime, NOTICE_GRACE_MS } from '@/lib/backgroundTime';
 import { track } from '@/lib/analytics';
+import { tr } from '@/lib/i18n';
 
 type Session = CoachSession<CoachSheetProps>;
 
@@ -81,18 +82,18 @@ export function coachReadyNotice(s: Session, failed: boolean): ReadyNotice {
     route: s.props.linkRoutinesToPhaseId ? '/goal-plan' : undefined,
   };
   if (failed) {
-    return { title: "I couldn't finish that.", body: 'Tap to see what happened.', failed: true, target };
+    return { title: tr("I couldn't finish that."), body: tr('Tap to see what happened.'), failed: true, target };
   }
   if (s.result && s.screen === 'workout') {
-    return { title: 'Your workout is ready.', body: 'Tap to look it over and save it.', target };
+    return { title: tr('Your workout is ready.'), body: tr('Tap to look it over and save it.'), target };
   }
   if (s.result && s.screen === 'plan') {
-    return { title: 'Your split is ready.', body: 'Tap to look it over and save it.', target };
+    return { title: tr('Your split is ready.'), body: tr('Tap to look it over and save it.'), target };
   }
   if (s.result && s.screen === 'program') {
-    return { title: 'Your plan is ready.', body: 'Tap to look it over and apply it.', target };
+    return { title: tr('Your plan is ready.'), body: tr('Tap to look it over and apply it.'), target };
   }
-  return { title: 'I answered you.', body: 'Tap to read it.', target };
+  return { title: tr('I answered you.'), body: tr('Tap to read it.'), target };
 }
 
 function targetData(t: ReadyTarget, inbox: string | null): Record<string, unknown> {
@@ -157,7 +158,7 @@ export function CoachSheetHost() {
 
   const showBanner = useCallback((n: ReadyNotice) => {
     const show = n.failed ? toastRef.current.error : toastRef.current.success;
-    show(n.title, { action: { label: 'View', onPress: () => go(n.target, inboxIdFor(n)) }, durationMs: 8000 });
+    show(n.title, { action: { label: tr('View'), onPress: () => go(n.target, inboxIdFor(n)) }, durationMs: 8000 });
   }, [go]);
 
   // Notices that landed while the app was in the background, newest last.
@@ -246,7 +247,7 @@ export function CoachSheetHost() {
   useEffect(() => coachSessions.onEvent((e) => {
     if (e.type === 'kept') {
       Keyboard.dismiss();
-      toastRef.current.info("Still on it. I'll tell you when it's ready.", { durationMs: 3000 });
+      toastRef.current.info(tr("Still on it. I'll tell you when it's ready."), { durationMs: 3000 });
       track('coach_kept_working', { screen: e.session.screen });
       // The one moment a "may I notify you" ask explains itself.
       // Through requestPushPermission so a yes also saves the push token at

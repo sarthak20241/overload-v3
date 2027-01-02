@@ -8,17 +8,18 @@
  * All values here are cm. Pure; tested in photoMeasures.test.ts.
  */
 import { CM_PER_IN, fromCm, toCm, type LengthUnit, type MeasurementDayOut, type MeasurementKey, type MeasurementLog, type SiteValues } from './bodyLog.ts';
+import { tr } from './i18n.ts';
 
 /** What the photo sheet asks for, the most used first. Analytics has the rest. */
 export const PHOTO_SITES: readonly { key: MeasurementKey; label: string }[] = [
-  { key: 'waist', label: 'Waist' },
-  { key: 'chest', label: 'Chest' },
-  { key: 'hips', label: 'Hips' },
-  { key: 'shoulders', label: 'Shoulders' },
-  { key: 'bicepL', label: 'Left arm' },
-  { key: 'bicepR', label: 'Right arm' },
-  { key: 'thighL', label: 'Left thigh' },
-  { key: 'thighR', label: 'Right thigh' },
+  { key: 'waist', label: tr('Waist') },
+  { key: 'chest', label: tr('Chest') },
+  { key: 'hips', label: tr('Hips') },
+  { key: 'shoulders', label: tr('Shoulders') },
+  { key: 'bicepL', label: tr('Left arm') },
+  { key: 'bicepR', label: tr('Right arm') },
+  { key: 'thighL', label: tr('Left thigh') },
+  { key: 'thighR', label: tr('Right thigh') },
 ];
 
 /** A box the person changed, in the unit it was typed in. */

@@ -22,6 +22,8 @@ Deno.test("an amount with a unit, before or after the food", () => {
   assertEquals(read("1 serving gajar ka halwa"), ["gajar ka halwa", 1, "serving"]);
   assertEquals(read("8 fl oz orange juice"), ["orange juice", 8, "fl oz"]);
   assertEquals(read("1.5l pepsi"), ["pepsi", 1.5, "l"]);
+  assertEquals(read("1,5 cup milk"), ["milk", 1.5, "cup"]); // a comma key
+  assertEquals(read("milk 0,5 l"), ["milk", 0.5, "l"]);
   assertEquals(read("2 slices bread"), ["bread", 2, "slice"]);
   assertEquals(read("2 lbs steak"), ["steak", 2, "lb"]);
 });

@@ -12,6 +12,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
+import { locale, tr } from '@/lib/i18n';
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -20,13 +21,13 @@ function sameDay(a: Date, b: Date) {
 function dayLabel(d: Date) {
   const now = new Date();
   const y = new Date(now); y.setDate(now.getDate() - 1);
-  if (sameDay(d, now)) return 'Today';
-  if (sameDay(d, y)) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  if (sameDay(d, now)) return tr('Today');
+  if (sameDay(d, y)) return tr('Yesterday');
+  return d.toLocaleDateString(locale('en-US'), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function timeLabel(d: Date) {
-  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleTimeString(locale('en-US'), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function StartTimeEditor({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
@@ -66,10 +67,10 @@ export function StartTimeEditor({ value, onChange }: { value: Date; onChange: (d
 
       {open && (
         <View style={[s.editor, { borderColor: C.border, backgroundColor: C.muted }]}>
-          <Stepper label="Day" display={dayLabel(value)} C={C}
+          <Stepper label={tr('Day')} display={dayLabel(value)} C={C}
             onDec={() => shiftDay(-1)} onInc={() => shiftDay(1)} incDisabled={!canGoNextDay} />
           <View style={[s.divider, { backgroundColor: C.borderSubtle }]} />
-          <Stepper label="Time" display={timeLabel(value)} C={C}
+          <Stepper label={tr('Time||clock')} display={timeLabel(value)} C={C}
             onDec={() => shiftMinutes(-5)} onInc={() => shiftMinutes(5)} />
         </View>
       )}

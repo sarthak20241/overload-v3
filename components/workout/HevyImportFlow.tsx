@@ -15,6 +15,7 @@ import { useSync } from '@/components/SyncProvider';
 import { enqueueWorkout, getPendingWorkouts } from '@/lib/syncQueue';
 import { buildHevyImport, type ImportUnit, type HevyImportSummary } from '@/lib/hevyImport';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { locale, tr } from '@/lib/i18n';
 
 type Phase = 'idle' | 'picking' | 'parsed' | 'importing' | 'done';
 
@@ -31,13 +32,13 @@ const SYNC_WAIT_MS = 60_000;
 // Sources we can import from. Only Hevy is wired up today; the list keeps the
 // screen ready for CSV exports from other apps later.
 const SOURCES = [
-  { key: 'hevy', name: 'Hevy', blurb: 'Export Workouts → CSV, then pick the file here.', enabled: true },
+  { key: 'hevy', name: 'Hevy', blurb: tr('Export Workouts → CSV, then pick the file here.'), enabled: true },
 ] as const;
 
 function fmtDate(iso: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 export function HevyImportFlow({ userId, onHistory, compact = false }: {
@@ -100,7 +101,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
         track('import_file_rejected', { source: 'hevy', reason: 'not_hevy_format' });
         setCsvText(null);
         setPhase('idle');
-        setParseError("That file doesn't look like a Hevy export. In Hevy: Settings → Export & Import Data → Export Workouts.");
+        setParseError(tr("That file doesn't look like a Hevy export. In Hevy: Settings → Export & Import Data → Export Workouts."));
         return;
       }
       setFileName(asset.name ?? 'workouts.csv');
@@ -109,7 +110,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
       track('import_file_picked', { source: 'hevy', bytes: text.length });
     } catch (err: any) {
       track('import_file_rejected', { source: 'hevy', reason: 'read_error' });
-      setParseError(`Couldn't read that file: ${String(err?.message ?? err)}`);
+      setParseError(tr("Couldn't read that file: {message}", { message: String(err?.message ?? err) }));
     } finally {
       inFlight.current = false;
       setPhase((current) => current === 'picking' ? 'idle' : current);
@@ -120,7 +121,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
     if (!built || inFlight.current) return;
     const { workouts } = built;
     if (workouts.length === 0) {
-      toast.error('Nothing to import from that file.');
+      toast.error(tr('Nothing to import from that file.'));
       return;
     }
     inFlight.current = true;
@@ -162,13 +163,13 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
       setOutcome({ synced, queued: left });
       setPhase('done');
       track('import_completed', { source: 'hevy', requested: total, synced, queued: left, duration_ms: Date.now() - importStartedAt });
-      if (left === 0) toast.success(`Imported ${synced} workout${synced === 1 ? '' : 's'}.`);
-      else toast.info(`${synced} imported, ${left} will finish syncing when you're online.`);
+      if (left === 0) toast.success((synced === 1 ? tr('Imported {synced} workout.', { synced }) : tr('Imported {synced} workouts.', { synced })));
+      else toast.info(tr("{synced} imported, {left} will finish syncing when you're online.", { synced, left }));
     } catch (err: any) {
       trackError(err, { where: 'hevy_import' });
       track('import_failed', { source: 'hevy', workout_count: workouts.length });
       setPhase('parsed');
-      toast.error(`Import failed: ${String(err?.message ?? err)}`);
+      toast.error(tr('Import failed: {message}', { message: String(err?.message ?? err) }));
     } finally {
       inFlight.current = false;
     }
@@ -216,7 +217,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
         style={[styles.pickBtn, { borderColor: C.border, backgroundColor: C.muted }]}
       >
         <Icon name="upload" size={16} color={C.accentText} />
-        <Text style={[styles.pickBtnText, { color: C.foreground }]}>Choose Hevy CSV file</Text>
+        <Text style={[styles.pickBtnText, { color: C.foreground }]}>{tr('Choose Hevy CSV file')}</Text>
       </TouchableOpacity>
     )}
 
@@ -234,7 +235,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
         </View>
 
         {/* Unit toggle */}
-        <Text style={[styles.sectionLabel, { color: C.textMuted }]}>WEIGHT UNIT IN HEVY</Text>
+        <Text style={[styles.sectionLabel, { color: C.textMuted }]}>{tr('WEIGHT UNIT IN HEVY')}</Text>
         <View style={[styles.unitRow, { backgroundColor: C.muted, borderColor: C.border }]}>
           {(['kg', 'lbs'] as ImportUnit[]).map((u) => {
             const active = unit === u;
@@ -242,7 +243,7 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
               <TouchableOpacity
                 key={u}
                 accessibilityRole="button"
-                accessibilityLabel={u === 'kg' ? 'Kilograms' : 'Pounds'}
+                accessibilityLabel={u === 'kg' ? tr('Kilograms') : tr('Pounds')}
                 accessibilityState={{ selected: active }}
                 onPress={() => setUnit(u)}
                 disabled={phase === 'importing'}
@@ -255,16 +256,16 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
           })}
         </View>
         <Text style={[styles.hint, { color: C.textMuted }]}>
-          Hevy exports weights in whichever unit your account uses. Pick the same one so the numbers land right.
+          {tr('Hevy exports weights in whichever unit your account uses. Pick the same one so the numbers land right.')}
         </Text>
 
         {/* Preview stats */}
         <View style={[styles.statsCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-          <Stat C={C} label="Workouts" value={String(summary.workoutCount)} />
+          <Stat C={C} label={tr('Workouts')} value={String(summary.workoutCount)} />
           <View style={[styles.statDiv, { backgroundColor: C.borderSubtle }]} />
-          <Stat C={C} label="Sets" value={summary.setCount.toLocaleString()} />
+          <Stat C={C} label={tr('Sets')} value={summary.setCount.toLocaleString(locale())} />
           <View style={[styles.statDiv, { backgroundColor: C.borderSubtle }]} />
-          <Stat C={C} label="Exercises" value={String(summary.exerciseCount)} />
+          <Stat C={C} label={tr('Exercises')} value={String(summary.exerciseCount)} />
         </View>
         {(summary.earliest || summary.newExerciseCount > 0 || summary.skippedWorkoutCount > 0) && (
           <View style={{ marginTop: 8, gap: 4 }}>
@@ -272,10 +273,10 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
               <Note C={C} icon="calendar" text={`${fmtDate(summary.earliest)} – ${fmtDate(summary.latest)}`} />
             )}
             {summary.newExerciseCount > 0 && (
-              <Note C={C} icon="plus-circle" text={`${summary.newExerciseCount} new exercise${summary.newExerciseCount === 1 ? '' : 's'} added to your library`} />
+              <Note C={C} icon="plus-circle" text={(summary.newExerciseCount === 1 ? tr('{newExerciseCount} new exercise added to your library', { newExerciseCount: summary.newExerciseCount }) : tr('{newExerciseCount} new exercises added to your library', { newExerciseCount: summary.newExerciseCount }))} />
             )}
             {summary.skippedWorkoutCount > 0 && (
-              <Note C={C} icon="alert-circle" text={`${summary.skippedWorkoutCount} workout${summary.skippedWorkoutCount === 1 ? '' : 's'} skipped (unreadable date)`} />
+              <Note C={C} icon="alert-circle" text={(summary.skippedWorkoutCount === 1 ? tr('{skippedWorkoutCount} workout skipped (unreadable date)', { skippedWorkoutCount: summary.skippedWorkoutCount }) : tr('{skippedWorkoutCount} workouts skipped (unreadable date)', { skippedWorkoutCount: summary.skippedWorkoutCount }))} />
             )}
           </View>
         )}
@@ -291,12 +292,12 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <OrbLoader size="small" color={C.primaryFg} />
               <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>
-                Importing… {syncedSoFar}/{summary.workoutCount}
+                {tr('Importing… {syncedSoFar}/{workoutCount}', { syncedSoFar, workoutCount: summary.workoutCount })}
               </Text>
             </View>
           ) : (
             <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>
-              Import {summary.workoutCount} workout{summary.workoutCount === 1 ? '' : 's'}
+              {summary.workoutCount === 1 ? tr('Import {workoutCount} workout', { workoutCount: summary.workoutCount }) : tr('Import {workoutCount} workouts', { workoutCount: summary.workoutCount })}
             </Text>
           )}
         </TouchableOpacity>
@@ -310,11 +311,11 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
           <Icon name="check" size={22} color={C.accentText} />
         </View>
         <Text style={[styles.doneTitle, { color: C.foreground }]}>
-          Imported {outcome.synced} workout{outcome.synced === 1 ? '' : 's'}
+          {outcome.synced === 1 ? tr('Imported {synced} workout', { synced: outcome.synced }) : tr('Imported {synced} workouts', { synced: outcome.synced })}
         </Text>
         {outcome.queued > 0 && (
           <Text style={[styles.doneBody, { color: C.mutedFg }]}>
-            {outcome.queued} more will finish syncing when you're back online.
+            {tr("{queued} more will finish syncing when you're back online.", { queued: outcome.queued })}
           </Text>
         )}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: Spacing.lg }}>
@@ -323,14 +324,14 @@ export function HevyImportFlow({ userId, onHistory, compact = false }: {
             activeOpacity={0.85}
             style={[styles.primaryBtn, { backgroundColor: C.accent, flex: 1 }]}
           >
-            <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>View History</Text>
+            <Text style={[styles.primaryBtnText, { color: C.primaryFg }]}>{tr('View History')}</Text>
           </TouchableOpacity>}
           <TouchableOpacity
             onPress={reset}
             activeOpacity={0.85}
             style={[styles.secondaryBtn, { borderColor: C.border, backgroundColor: C.muted }]}
           >
-            <Text style={[styles.secondaryBtnText, { color: C.foreground }]}>Import another</Text>
+            <Text style={[styles.secondaryBtnText, { color: C.foreground }]}>{tr('Import another')}</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>

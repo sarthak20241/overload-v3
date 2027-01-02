@@ -19,6 +19,7 @@ import { haptics } from '@/lib/haptics';
 import { openPose } from '@/lib/progressPhotos';
 import { bookFor, canAddPhoto, canUseCamera, pickProgressPhoto, weighIns, type PickedShot } from '@/lib/progressPhotoStore';
 import { useSupabaseClient } from '@/lib/supabase';
+import { tr } from '@/lib/i18n';
 
 /** The row under the share picture. `onShot`: the photo the picture shows, null = none. */
 export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) => void }) {
@@ -54,7 +55,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
       if (next) fromCamera(next);
     } catch {
       track('progress_photo_failed', { step: 'pick' });
-      toast.error("That photo couldn't be opened. Try another one.");
+      toast.error(tr("That photo couldn't be opened. Try another one."));
     } finally { setBusy(null); }
   };
   const keep = () => {
@@ -74,7 +75,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
       haptics.success();
     } catch {
       track('progress_photo_failed', { step: 'save' });
-      toast.error("The photo wasn't saved. Try again.");
+      toast.error(tr("The photo wasn't saved. Try again."));
     } finally { setBusy(null); }
   };
 
@@ -85,7 +86,7 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
         {!shot ? (
           <Pressable onPress={pick} disabled={!!busy} accessibilityRole="button" style={[s.btn, { borderColor: C.border }]}>
             {busy ? <OrbLoader size="small" color={C.textMuted} /> : <Icon name="camera" size={16} color={C.foreground} />}
-            <Text style={[s.text, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>Add your photo</Text>
+            <Text style={[s.text, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>{tr('Add your photo')}</Text>
           </Pressable>
         ) : (
           <>
@@ -98,10 +99,10 @@ export function WorkoutPhotoRow({ onShot }: { onShot: (shot: PickedShot | null) 
                 style={[s.btn, { borderColor: kept ? 'transparent' : C.border }]}
               >
                 <Icon name={kept ? 'check' : 'plus'} size={16} color={C.foreground} />
-                <Text style={[s.text, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>{kept ? 'Progress photo saved' : 'Save as progress photo'}</Text>
+                <Text style={[s.text, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>{kept ? tr('Progress photo saved') : tr('Save as progress photo')}</Text>
               </Pressable>
             )}
-            <Pressable onPress={() => show(null)} hitSlop={6} accessibilityRole="button" accessibilityLabel="Take the photo out of the picture" style={[s.out, !userId && s.btn, { borderColor: C.border }]}>
+            <Pressable onPress={() => show(null)} hitSlop={6} accessibilityRole="button" accessibilityLabel={tr('Take the photo out of the picture')} style={[s.out, !userId && s.btn, { borderColor: C.border }]}>
               <Icon name="x" size={16} color={C.textSecondary} />
             </Pressable>
           </>

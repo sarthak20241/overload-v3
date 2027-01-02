@@ -19,6 +19,7 @@
  */
 
 import { Directory, File, Paths } from 'expo-file-system';
+import { tr } from '../i18n.ts';
 
 /**
  * MoveNet SinglePose Thunder, float16 (~12 MB).
@@ -185,8 +186,8 @@ async function runEnsurePoseModel(): Promise<ModelFileState> {
         status: 'error',
         message:
           size === 0
-            ? 'I could not download the pose model. Check your connection and try again.'
-            : 'That download did not come through cleanly. Try again in a moment.',
+            ? tr('I could not download the pose model. Check your connection and try again.')
+            : tr('That download did not come through cleanly. Try again in a moment.'),
       };
     }
 
@@ -194,7 +195,7 @@ async function runEnsurePoseModel(): Promise<ModelFileState> {
   } catch (e) {
     return {
       status: 'error',
-      message: `I could not get the pose model ready. ${(e as Error).message}`,
+      message: tr('I could not get the pose model ready. {message}', { message: (e as Error).message }),
     };
   }
 }

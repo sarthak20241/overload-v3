@@ -2879,14 +2879,17 @@
   }
  },
  "c7dd6d7b-c578-41c5-81b4-e300513396a1": {
-  "end": 8.0,
-  "env": {
-   "BAND": "0.26,1.0"
-  },
   "name": "One-Legged Cable Kickback",
-  "src": "rawC/c098.mp4",
-  "start": 4.5,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-seated-rear-delt2_cable-kickback2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "118",
+   "T1": "166",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "c98643aa-fdb0-4076-a831-2e775fc944bd": {
   "name": "Seated Cable Row",
@@ -3208,14 +3211,17 @@
   }
  },
  "e9627841-2f93-4870-8100-d13840afe6ac": {
-  "end": 8.0,
-  "env": {
-   "BAND": "0.26,1.0"
-  },
   "name": "Cable Kickback",
-  "src": "rawC/c098.mp4",
-  "start": 4.5,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-seated-rear-delt2_cable-kickback2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "118",
+   "T1": "166",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "ea454f7d-ea3d-4598-85fa-fbe9e4d18419": {
   "name": "Standing Alternating Dumbbell Press",
@@ -4874,11 +4880,15 @@
  },
  "5f677276-2527-4e37-8762-b2d42799d8e5": {
   "name": "Incline Cable Flye",
-  "src": "gen/incline-cable-flye.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-incline-cable-flye3_guillotine2.mp4",
+  "side": "L",
   "env": {
-   "WIDE": "1",
-   "XF": "0.3"
+   "T0": "14",
+   "T1": "94",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "5a5974a1-6663-4865-bcc2-0f1fdb3402bc": {
@@ -5130,10 +5140,15 @@
  },
  "0fe3e57b-b93f-49ef-8df9-70ad67f26e0e": {
   "name": "Seated Bent-Over Rear Delt Raise",
-  "src": "gen/rear-delt.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-seated-rear-delt2_cable-kickback2.mp4",
+  "side": "L",
   "env": {
-   "XF": "0.3"
+   "T0": "6",
+   "T1": "46",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "c1ca46b8-fd2e-47e3-bded-a6e69b066efe": {
@@ -5349,9 +5364,16 @@
  },
  "e8680185-c9ec-4644-831c-ac99e804ab36": {
   "name": "Barbell Guillotine Bench Press",
-  "src": "gen/pairs/p13.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-incline-cable-flye3_guillotine2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "153",
+   "T1": "208",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "580bcb9c-1849-4c33-9e60-056c20e9771b": {
   "name": "Cable Chest Press",
@@ -5450,9 +5472,16 @@
  },
  "7722ee10-5b60-40e4-9cf6-e40bf169ee00": {
   "name": "Kettlebell Seated Press",
-  "src": "gen/pairs/p20.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-heel-goblet2_kb-seated-press2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "26",
+   "T1": "100",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "e9749d6c-7d9c-41ca-9540-6cec074035cd": {
   "name": "Lying Close-Grip Barbell Triceps Extension Behind The Head",
@@ -5493,9 +5522,16 @@
  },
  "dd836d3b-f2e0-4a34-a3d6-f2bef6b25012": {
   "name": "Dumbbell One-Arm Upright Row",
-  "src": "gen/pairs/p24.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-one-arm-upright-row2_copenhagen-plank3.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "51",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "0287b128-5f51-42cd-9156-68b83d6f1c65": {
   "name": "Smith Machine Upright Row",
@@ -5644,9 +5680,17 @@
  },
  "dea2150a-8ef0-4f41-8fdd-51b67c75245c": {
   "name": "Neck Press",
-  "src": "gen/pairs/p35.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-neck_r-squeeze.mp4",
+  "side": "L",
+  "env": {
+   "T0": "164",
+   "T1": "224",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "58e3b1e0-6a97-478d-9b63-363d05251811": {
   "name": "Decline Dumbbell Triceps Extension",
@@ -7300,13 +7344,14 @@
  "ee01a8fa-7357-5c89-abff-84eee1651142": {
   "name": "Copenhagen Plank",
   "style": "gen",
-  "src": "gen/pairs/p-single-leg-calf-raise_copenhagen-plank.mp4",
+  "src": "gen/pairs/p-one-arm-upright-row2_copenhagen-plank3.mp4",
   "side": "R",
   "env": {
-   "T0": "8",
-   "T1": "84",
+   "T0": "24",
+   "T1": "65",
    "EASE": "0.4",
-   "CYCLES": "3"
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "2c3f3dfe-86d4-5636-a164-3b8d203f2b6f": {
@@ -7446,13 +7491,15 @@
  "389827d7-3e6c-51c2-bcef-bbbf16f35d7f": {
   "name": "Squeeze Press",
   "style": "gen",
-  "src": "gen/pairs/p-squeeze-press_reverse-nordic-curl.mp4",
-  "side": "L",
+  "src": "gen/pairs/p-r-neck_r-squeeze.mp4",
+  "side": "R",
   "env": {
-   "T0": "14",
-   "T1": "62",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "150",
+   "T1": "216",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
   }
  },
  "848da3ec-c693-502a-8efe-51dd382bf8ae": {
@@ -7482,13 +7529,14 @@
  "8eb0199c-e273-576b-bc2e-8c7361d62754": {
   "name": "Heel-Elevated Goblet Squat",
   "style": "gen",
-  "src": "gen/pairs/p-pistol-squat_heel-elevated-goblet-squat.mp4",
-  "side": "R",
+  "src": "gen/pairs/p-heel-goblet2_kb-seated-press2.mp4",
+  "side": "L",
   "env": {
-   "T0": "14",
-   "T1": "222",
+   "T0": "6",
+   "T1": "150",
    "EASE": "0.4",
-   "CYCLES": "3"
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "09d95ccf-9615-51bd-8093-1ff6f8f7284d": {

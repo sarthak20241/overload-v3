@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/useTheme';
 import type { ThemeName } from '@/lib/themeNames';
 import type { GuideWay, WidgetKind } from '@/lib/widgetGuide';
 import { pictureHeight, pictureRadius, WidgetPicture, type PictureData } from './WidgetPicture';
+import { tr } from '@/lib/i18n';
 
 /** A wallpaper for each theme, so the widget stands out on it. */
 const WALL: Record<ThemeName, readonly [string, string, string]> = {
@@ -137,7 +138,7 @@ function IconWay({ clock, data }: { clock: SharedValue<number>; data: PictureDat
           <View style={styles.off}><Shape kind="large" color={ink} /></View>
         </View>
         <View style={[styles.line, { backgroundColor: ink }]} />
-        <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>Edit Home Screen</Text>
+        <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>{tr('Edit Home Screen')}</Text>
       </Animated.View>
       <Landed kind="fuel" clock={clock} data={data} from={0.68} top={74} width={290} />
       <Animated.View style={[styles.finger, mode === 'light' && styles.fingerOnLight, finger]} />
@@ -186,12 +187,12 @@ function AddWay({ kind, clock, data }: { kind: WidgetKind; clock: SharedValue<nu
         <Image source={require('@/assets/icon.png')} style={styles.app} />
       </Animated.View>
       <Animated.View style={[styles.edit, { backgroundColor: paper }, edit]}>
-        <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>Edit</Text>
+        <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>{tr('Edit')}</Text>
       </Animated.View>
       <Animated.View style={[styles.addList, { backgroundColor: paper }, list]}>
-        <Text allowFontScaling={false} style={[styles.menuText, { color: ink, fontWeight: '700' }]}>Add Widget</Text>
+        <Text allowFontScaling={false} style={[styles.menuText, { color: ink, fontWeight: '700' }]}>{tr('Add Widget')}</Text>
         <View style={[styles.line, { backgroundColor: ink, marginVertical: 12 }]} />
-        <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>Customize</Text>
+        <Text allowFontScaling={false} style={[styles.menuText, { color: ink }]}>{tr('Customize')}</Text>
       </Animated.View>
       <Landed kind={kind} clock={clock} data={data} from={0.7} top={top} width={width} />
       <Animated.View style={[styles.finger, mode === 'light' && styles.fingerOnLight, finger]} />
@@ -238,13 +239,13 @@ function AndroidWay({ kind, clock, data }: { kind: WidgetKind; clock: SharedValu
         <View style={styles.app} />
       </Animated.View>
       <Animated.View style={[styles.androidMenu, { backgroundColor: paper }, menu]}>
-        <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>Wallpaper</Text>
+        <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>{tr('Wallpaper')}</Text>
         <View>
           <Animated.View style={[StyleSheet.absoluteFill, styles.picked, { backgroundColor: C.accent }, pick]} />
-          <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>Widgets</Text>
-          <Animated.Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, StyleSheet.absoluteFill, { color: C.accentFg }, pick]}>Widgets</Animated.Text>
+          <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>{tr('Widgets')}</Text>
+          <Animated.Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, StyleSheet.absoluteFill, { color: C.accentFg }, pick]}>{tr('Widgets')}</Animated.Text>
         </View>
-        <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>Settings</Text>
+        <Text allowFontScaling={false} style={[styles.menuText, styles.androidRow, { color: ink }]}>{tr('Settings')}</Text>
       </Animated.View>
       <Animated.View style={[styles.sheet, { backgroundColor: paper }, list]}>
         <Text allowFontScaling={false} style={[styles.menuText, { color: ink, fontWeight: '700', marginBottom: 12 }]}>Overload</Text>

@@ -128,7 +128,8 @@ const singular = (w: string) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -
 export function readFoodQuery(text: string): FoodQuery {
   const raw = text.trim().replace(/\s+/g, ' ');
   const plain: FoodQuery = { raw, words: raw, amount: null, phrase: false };
-  const t = raw.toLowerCase().replace(/[½¼¾⅓⅔]/g, (c) => ` ${SIGNS[c]}`).replace(/ +/g, ' ').trim();
+  // "1,5 cup" is how half the world types 1.5. "1,000" is left alone.
+  const t = raw.toLowerCase().replace(/(\d),(\d{1,2})(?![\d,])/g, '$1.$2').replace(/[½¼¾⅓⅔]/g, (c) => ` ${SIGNS[c]}`).replace(/ +/g, ' ').trim();
   if (MANY.test(` ${t} `)) return plain;
 
   const made = (num: string, unit: string | null, words: string, phrase: boolean): FoodQuery => {

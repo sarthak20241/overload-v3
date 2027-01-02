@@ -15,6 +15,7 @@ import { track } from '@/lib/analytics';
 import { Spacing, FontSize, FontWeight } from '@/constants/theme';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -47,10 +48,10 @@ export function ShareSheet({ visible, onClose, card, source, options }: Props) {
     try {
       const ok = await captureAndShare(captureRef);
       track(ok ? 'share_completed' : 'share_failed', { source, reason: ok ? null : 'unavailable' });
-      if (!ok) Alert.alert('Sharing unavailable', 'This device does not support sharing.');
+      if (!ok) Alert.alert(tr('Sharing unavailable'), tr('This device does not support sharing.'));
     } catch {
       track('share_failed', { source, reason: 'error' });
-      Alert.alert('Share failed', 'Something went wrong while sharing.');
+      Alert.alert(tr('Share failed'), tr('Something went wrong while sharing.'));
     } finally {
       setSharing(false);
     }
@@ -80,12 +81,12 @@ export function ShareSheet({ visible, onClose, card, source, options }: Props) {
         >
           <SheetHandle style={[styles.handle, { backgroundColor: C.handle }]} onClose={onClose} />
           <View style={styles.sheetHeader}>
-            <Text style={[styles.sheetTitle, { color: C.foreground }]}>Share</Text>
+            <Text style={[styles.sheetTitle, { color: C.foreground }]}>{tr('Share')}</Text>
             <TouchableOpacity
               onPress={onClose}
               style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}
               accessibilityRole="button"
-              accessibilityLabel="Close share sheet"
+              accessibilityLabel={tr('Close share sheet')}
             >
               <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
@@ -134,7 +135,7 @@ export function ShareSheet({ visible, onClose, card, source, options }: Props) {
             ) : (
               <>
                 <Icon name="share" size={16} color="#0a0a0a" />
-                <Text style={styles.shareBtnText}>Share to Stories</Text>
+                <Text style={styles.shareBtnText}>{tr('Share to Stories')}</Text>
               </>
             )}
           </TouchableOpacity>

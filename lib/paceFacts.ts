@@ -12,6 +12,7 @@
  */
 
 /** The lowest daily calorie target the app sets. lib/onboarding imports it. */
+import { locale, tr } from './i18n.ts';
 export const CALORIE_FLOOR = 1200;
 /** Energy in one kg of body weight change. lib/onboarding imports it. */
 export const KCAL_PER_KG = 7700;
@@ -85,22 +86,22 @@ export function paceFacts(input: PaceInput): PaceFacts {
   const bmi = input.heightCm && input.heightCm > 0 ? weightKg / (input.heightCm / 100) ** 2 : null;
 
   if (level !== 'steady') {
-    if (direction === 'gain') facts.push('More of the gain may be fat.');
-    else if (bmi != null && bmi >= 30) facts.push('With more to lose, you keep muscle better.');
-    else if (bmi != null && bmi < 25) facts.push('Leaner people lose more muscle at this pace.');
-    else facts.push('More of the loss can be muscle at this pace.');
+    if (direction === 'gain') facts.push(tr('More of the gain may be fat.'));
+    else if (bmi != null && bmi >= 30) facts.push(tr('With more to lose, you keep muscle better.'));
+    else if (bmi != null && bmi < 25) facts.push(tr('Leaner people lose more muscle at this pace.'));
+    else facts.push(tr('More of the loss can be muscle at this pace.'));
   }
 
   if (floored) {
     facts.push(realRateKg != null
-      ? `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so expect ${kgText(realRateKg)} a week.`
-      : `Calories stop at ${CALORIE_FLOOR.toLocaleString()}, so there is no goal date yet.`);
+      ? tr('Calories stop at {CALORIE_FLOOR}, so expect {realRateKg} a week.', { CALORIE_FLOOR: CALORIE_FLOOR.toLocaleString(locale()), realRateKg: kgText(realRateKg) })
+      : tr('Calories stop at {CALORIE_FLOOR}, so there is no goal date yet.', { CALORIE_FLOOR: CALORIE_FLOOR.toLocaleString(locale()) }));
   }
 
   const tone = level === 'very_fast' || floored ? 'danger' : level === 'fast' ? 'caution' : null;
   const headline = level !== 'steady'
-    ? `${pctText(pct)} of your body weight a week`
-    : floored ? 'Calorie floor reached' : null;
+    ? tr('{pct} of your body weight a week', { pct: pctText(pct) })
+    : floored ? tr('Calorie floor reached') : null;
   return { level, headline, facts, tone, floored, realRateKg };
 }
 

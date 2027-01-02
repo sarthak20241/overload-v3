@@ -13,10 +13,11 @@ import { useTheme } from '@/hooks/useTheme';
 import { useBasicInfo } from '@/hooks/useBasicInfo';
 import { haptics } from '@/lib/haptics';
 import { UNIT_OPTIONS, type UnitKind, type Units } from '@/lib/unitPrefs';
+import { tr } from '@/lib/i18n';
 
 const SPOKEN: Record<string, string> = {
-  kg: 'kilograms', lbs: 'pounds', cm: 'centimeters', ft: 'feet and inches', km: 'kilometers', mi: 'miles',
-  g: 'grams', oz: 'ounces',
+  kg: tr('kilograms'), lbs: tr('pounds'), cm: tr('centimeters'), ft: tr('feet and inches'), km: tr('kilometers'), mi: tr('miles'),
+  g: tr('grams'), oz: tr('ounces'),
 };
 
 interface Props {
@@ -42,7 +43,7 @@ export function UnitSwitch({ kind, surface, plain = false, label, style, textSty
       onPress={() => { haptics.selection(); setUnit(kind, other as Units[typeof kind], surface); }}
       hitSlop={12}
       accessibilityRole="button"
-      accessibilityLabel={`Unit: ${SPOKEN[now]}. Change to ${SPOKEN[other]}`}
+      accessibilityLabel={tr('Unit: {x}. Change to {x2}', { x: SPOKEN[now], x2: SPOKEN[other] })}
       style={({ pressed }) => [s.row, !plain && [s.pill, { backgroundColor: C.muted }], style, pressed && s.pressed]}
     >
       <Text

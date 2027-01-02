@@ -16,6 +16,7 @@ import { useBodyPause } from '@/hooks/useBodyPause';
 import { useNativeSheet } from '@/hooks/useNativeSheet';
 import { useTheme } from '@/hooks/useTheme';
 import type { WarmupMove } from '@/lib/warmup';
+import { tr } from '@/lib/i18n';
 
 export interface ExtraRow {
   key: string;
@@ -55,7 +56,7 @@ export function TodayExtrasSheet({ visible, title, rows, onClose }: {
             <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
             <View style={s.header}>
               <Text style={[s.title, { color: C.foreground }]} maxFontSizeMultiplier={1.4}>{title}</Text>
-              <TouchableOpacity onPress={onClose} style={[s.close, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+              <TouchableOpacity onPress={onClose} style={[s.close, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                 <Icon name="x" size={16} color={C.foreground} />
               </TouchableOpacity>
             </View>
@@ -89,11 +90,11 @@ export function TodayExtrasSheet({ visible, title, rows, onClose }: {
                             onPress={() => openExerciseDetails({ name: m.name }, { from: 'warmup' })}
                             style={({ pressed }) => [s.words, pressed && { opacity: 0.6 }]}
                             accessibilityRole="button"
-                            accessibilityLabel={`${m.name}, ${m.dose}`}
-                            accessibilityHint="Shows how to do it"
+                            accessibilityLabel={`${tr(m.name)}, ${tr(m.dose)}`}
+                            accessibilityHint={tr('Shows how to do it')}
                           >
-                            <Text style={[s.moveName, { color: C.foreground }]}>{m.name}</Text>
-                            <Text style={[s.dose, { color: C.textMuted }]}>{m.dose}</Text>
+                            <Text style={[s.moveName, { color: C.foreground }]}>{tr(m.name)}</Text>
+                            <Text style={[s.dose, { color: C.textMuted }]}>{tr(m.dose)}</Text>
                           </Pressable>
                         </>
                       )}

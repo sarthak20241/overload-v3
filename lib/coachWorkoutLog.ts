@@ -19,6 +19,7 @@
  */
 import { weightsHeld } from '../supabase/functions/_shared/handWeights.ts';
 import { distanceNum, weightText, type Units } from './unitPrefs.ts';
+import { tr } from './i18n.ts';
 
 /** How far back a session can be added. */
 export const OUTSIDE_DAYS_BACK = 30;
@@ -159,10 +160,10 @@ export function parseCoachWorkoutLog(
   const rawDay = text(input.date, 10);
   const day = isDay(rawDay) ? rawDay : today;
   let problem: string | null = null;
-  if (day > today) problem = 'That day has not happened yet. Log a session once it is done.';
-  else if (day < addDays(today, -OUTSIDE_DAYS_BACK)) problem = `Drona can add sessions from the last ${OUTSIDE_DAYS_BACK} days.`;
+  if (day > today) problem = tr('That day has not happened yet. Log a session once it is done.');
+  else if (day < addDays(today, -OUTSIDE_DAYS_BACK)) problem = tr('Drona can add sessions from the last {OUTSIDE_DAYS_BACK} days.', { OUTSIDE_DAYS_BACK });
   else if (workingVolume(exercises) > OUTSIDE_MAX_VOLUME_KG) {
-    problem = 'Those weights and reps add up to more than one session holds. Check the numbers and ask Drona again.';
+    problem = tr('Those weights and reps add up to more than one session holds. Check the numbers and ask Drona again.');
   }
 
   const minutesGiven = num(input.duration_minutes);
@@ -228,7 +229,7 @@ export function startedAtFor(log: CoachWorkoutLog, now: Date): Date {
 
 /** The note saved on the workout, so History says where it came from. */
 export function outsideNote(log: CoachWorkoutLog): string {
-  return log.sourceApp ? `Added with Drona from ${log.sourceApp}.` : 'Added with Drona.';
+  return log.sourceApp ? tr('Added with Drona from {sourceApp}.', { sourceApp: log.sourceApp }) : tr('Added with Drona.');
 }
 
 export interface OutsideEntryInput {
@@ -311,7 +312,7 @@ export function outsideSessionKey(log: CoachWorkoutLog): string {
 /** One set as the card writes it: "80 kg x 8", "12 reps", "1.2 km in 6:00". */
 export function setLabel(s: OutsideSet, units: Pick<Units, 'lift' | 'distance'>): string {
   const parts: string[] = [];
-  if (s.reps > 0) parts.push(s.weightKg > 0 ? `${weightText(s.weightKg, units.lift, ' ')} x ${s.reps}` : `${s.reps} reps`);
+  if (s.reps > 0) parts.push(s.weightKg > 0 ? `${weightText(s.weightKg, units.lift, ' ')} x ${s.reps}` : tr('{reps} reps', { reps: s.reps }));
   if ((s.distanceM ?? 0) > 0) parts.push(s.distanceM! >= 1000 ? `${distanceNum(s.distanceM, units.distance)} ${units.distance}` : `${s.distanceM} m`);
   if ((s.durationSeconds ?? 0) > 0) {
     const t = s.durationSeconds!;

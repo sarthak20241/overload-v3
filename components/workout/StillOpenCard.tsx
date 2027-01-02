@@ -14,6 +14,7 @@ import { track } from '@/lib/analytics';
 import type { SavedDronaCard } from '@/lib/dronaCard';
 import { haptics } from '@/lib/haptics';
 import { showStillOpen, stillOpenWords, type StillOpen, type StillOpenSeen } from '@/lib/stillOpen';
+import { tr } from '@/lib/i18n';
 
 const key = (userId: string) => `still_open_v1::${userId}`;
 const noop = () => {};
@@ -105,8 +106,8 @@ export function StillOpenCard({ userId, open, name, today, allowed, focused, wai
   return (
     <DronaCardPopup
       card={card}
-      primaryLabel="Do it today"
-      secondary={{ label: 'Replan my week', press: () => answer('replan') }}
+      primaryLabel={tr('Do it today')}
+      secondary={{ label: tr('Replan my week'), press: () => answer('replan') }}
       flyToBell={false}
       onAct={() => answer('today')}
       onDismiss={noop}

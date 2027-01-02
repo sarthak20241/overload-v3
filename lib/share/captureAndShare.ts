@@ -1,5 +1,6 @@
 import { RefObject } from 'react';
 import { View, InteractionManager } from 'react-native';
+import { tr } from '../i18n.ts';
 
 let viewShot: typeof import('react-native-view-shot') | null = null;
 let sharing: typeof import('expo-sharing') | null = null;
@@ -31,7 +32,7 @@ export async function captureAndShare(ref: RefObject<View | null>): Promise<bool
 
   await sharing.shareAsync(uri, {
     mimeType: 'image/png',
-    dialogTitle: 'Share',
+    dialogTitle: tr('Share'),
   });
 
   return true;

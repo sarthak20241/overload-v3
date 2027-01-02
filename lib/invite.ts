@@ -8,6 +8,7 @@
 // overload://invite?code=CODE. Someone who opens it signed out keeps the code
 // here, so the invite screen can fill it in once they have an account.
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { tr } from './i18n.ts';
 
 const PENDING_KEY = 'overload.pendingInvite';
 
@@ -64,26 +65,26 @@ export function readRedeemResult(data: unknown, error: unknown): RedeemResult {
 export function redeemFailureCopy(reason: string): string {
   switch (reason) {
     case 'invalid_code':
-      return "I can't find that code. Check the letters and try again.";
+      return tr("I can't find that code. Check the letters and try again.");
     case 'own_code':
-      return "That's your own code. Send it to a friend instead.";
+      return tr("That's your own code. Send it to a friend instead.");
     case 'expired':
-      return 'This code has ended.';
+      return tr('This code has ended.');
     case 'store_only':
-      return 'This code is used in the App Store. Opening it now.';
+      return tr('This code is used in the App Store. Opening it now.');
     case 'too_many_tries':
-      return "Too many codes that didn't work here. Try again in an hour. A store discount code goes in the App Store or Google Play.";
+      return tr("Too many codes that didn't work here. Try again in an hour. A store discount code goes in the App Store or Google Play.");
     case 'already_redeemed':
-      return "You've already used a code on this account. It's one per account.";
+      return tr("You've already used a code on this account. It's one per account.");
     case 'already_pro':
-      return "You're already on Pro, so you don't need this one. Pass the link to a friend.";
+      return tr("You're already on Pro, so you don't need this one. Pass the link to a friend.");
     case 'code_full':
-      return 'This link is full. It has already given away all of its free months.';
+      return tr('This link is full. It has already given away all of its free months.');
     case 'unauthenticated':
     case 'no_profile':
-      return 'Sign in first, then try the code again.';
+      return tr('Sign in first, then try the code again.');
     default:
-      return "That didn't go through. Check your connection and try again.";
+      return tr("That didn't go through. Check your connection and try again.");
   }
 }
 
@@ -91,9 +92,9 @@ export function redeemFailureCopy(reason: string): string {
 export function redeemSuccessCopy(days: number): string {
   const months = days / 30;
   const span = Number.isInteger(months)
-    ? months === 1 ? '1 month' : `${months} months`
-    : `${days} days`;
-  return `You have ${span} of Pro, free. No card, and nothing renews.`;
+    ? months === 1 ? tr('1 month') : tr('{months} months', { months })
+    : tr('{days} days', { days });
+  return tr('You have {span} of Pro, free. No card, and nothing renews.', { span });
 }
 
 /** The App Store's (numeric) id for Overload, from eas.json's ascAppId. */
@@ -121,8 +122,8 @@ export function referralLink(code: string): string {
  * month.
  */
 export function referralShareMessage(code: string, paying = false): string {
-  const offer = paying ? 'you get a month of Pro free' : 'we both get a month of Pro free';
-  return `I'm training with Overload. Use my link and ${offer}: ${referralLink(code)}`;
+  const offer = paying ? tr('you get a month of Pro free') : tr('we both get a month of Pro free');
+  return tr("I'm training with Overload. Use my link and {offer}: {code}", { offer, code: referralLink(code) });
 }
 
 export type MyReferral =
@@ -141,9 +142,9 @@ export function readMyReferral(data: unknown, error: unknown): MyReferral {
 
 /** Why the share screen has no code, in words the person can act on. */
 export function referralLoadError(reason: string): string {
-  if (reason === 'no_profile') return 'Finish setting up your account first, then come back here.';
-  if (reason === 'unauthenticated') return 'Sign in first, then come back here.';
-  return "I couldn't load your code. Check your connection.";
+  if (reason === 'no_profile') return tr('Finish setting up your account first, then come back here.');
+  if (reason === 'unauthenticated') return tr('Sign in first, then come back here.');
+  return tr("I couldn't load your code. Check your connection.");
 }
 
 /**
@@ -152,19 +153,19 @@ export function referralLoadError(reason: string): string {
  * count.
  */
 export function referralTally(friends: number, monthsEarned: number): string {
-  if (friends === 0) return 'No friends have joined yet.';
-  const who = friends === 1 ? '1 friend has joined' : `${friends} friends have joined`;
-  if (monthsEarned === 0) return `${who}. Thank you.`;
-  return `${who}. You earned ${monthsEarned === 1 ? '1 free month' : `${monthsEarned} free months`}.`;
+  if (friends === 0) return tr('No friends have joined yet.');
+  const who = friends === 1 ? tr('1 friend has joined') : tr('{friends} friends have joined', { friends });
+  if (monthsEarned === 0) return tr('{who}. Thank you.', { who });
+  return tr('{who}. You earned {x}.', { who, x: monthsEarned === 1 ? tr('1 free month') : tr('{n} free months', { n: monthsEarned }) });
 }
 
 /** "1 month", "3 months", "45 days": whole months when they are whole. */
 export function grantSpan(days: number): string {
   // Admin Coupons makes a year as 365 days (366 covers a leap year).
-  if (days === 365 || days === 366) return '1 year';
+  if (days === 365 || days === 366) return tr('1 year');
   const months = days / 30;
-  if (Number.isInteger(months)) return months === 1 ? '1 month' : `${months} months`;
-  return `${days} days`;
+  if (Number.isInteger(months)) return months === 1 ? tr('1 month') : tr('{months} months', { months });
+  return tr('{days} days', { days });
 }
 
 /** What the "code applied" screen shows, so the person sees exactly what they got. */
@@ -184,16 +185,16 @@ export function appliedSummary(
     ? until.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
   const rows = [
-    { label: 'Code', value: normalizeCode(code) },
-    { label: 'You got', value: `${grantSpan(result.days)} of Pro, free` },
-    ...(untilText ? [{ label: 'Pro until', value: untilText }] : []),
-    { label: 'Card', value: 'Not needed. Nothing renews.' },
+    { label: tr('Code'), value: normalizeCode(code) },
+    { label: tr('You got'), value: tr('{days} of Pro, free', { days: grantSpan(result.days) }) },
+    ...(untilText ? [{ label: tr('Pro until'), value: untilText }] : []),
+    { label: tr('Card'), value: tr('Not needed. Nothing renews.') },
   ];
   return {
-    title: 'Code applied.',
+    title: tr('Code applied.'),
     rows,
     friendLine: result.source === 'referral' && result.ownerRewarded
-      ? 'Your friend got a free month too.'
+      ? tr('Your friend got a free month too.')
       : null,
   };
 }
@@ -223,8 +224,8 @@ export function friendMonthFromStore(os: string): boolean {
  */
 export function inviteIntroCopy(os: string): string {
   return friendMonthFromStore(os)
-    ? 'A code from a friend gives you a month of Pro, free.'
-    : 'Enter your code to get Pro, free. No card needed.';
+    ? tr('A code from a friend gives you a month of Pro, free.')
+    : tr('Enter your code to get Pro, free. No card needed.');
 }
 
 /** iPhone: the friend's code is saved; the month itself comes from Apple next. */
@@ -240,15 +241,15 @@ export function appleLinkedSummary(
     ? until.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })
     : null;
   return {
-    title: 'Code saved.',
+    title: tr('Code saved.'),
     rows: [
-      { label: 'Code', value: normalizeCode(code) },
+      { label: tr('Code'), value: normalizeCode(code) },
       ...(earned && earned.days > 0
-        ? [{ label: 'From your friends', value: `${grantSpan(earned.days)} of Pro` }]
+        ? [{ label: tr('From your friends'), value: tr('{days} of Pro', { days: grantSpan(earned.days) }) }]
         : []),
-      ...(earned && earned.days > 0 && untilText ? [{ label: 'Pro until', value: untilText }] : []),
-      { label: 'Your free month', value: 'From Apple, next step' },
+      ...(earned && earned.days > 0 && untilText ? [{ label: tr('Pro until'), value: untilText }] : []),
+      { label: tr('Your free month'), value: tr('From Apple, next step') },
     ],
-    friendLine: ownerRewarded ? 'Your friend got a free month too.' : null,
+    friendLine: ownerRewarded ? tr('Your friend got a free month too.') : null,
   };
 }

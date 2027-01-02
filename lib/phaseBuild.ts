@@ -15,6 +15,7 @@ import { writePhaseDraft } from '@/lib/phaseDraft';
 import { announceReady } from '@/lib/readyNotice';
 import { withBackgroundTime } from '@/lib/backgroundTime';
 import { phaseBuildPrompt, phaseBuildSeed, type PhaseBuildSeed } from '@/lib/phaseBuildPrompt';
+import { languageField, tr } from './i18n.ts';
 
 export { phaseBuildPrompt, phaseBuildSeed, type PhaseBuildSeed };
 
@@ -48,6 +49,7 @@ async function buildPhasePlan(args: Parameters<typeof requestPhasePlan>[0]): Pro
       body: JSON.stringify({
         messages: [{ role: 'user', content: phaseBuildPrompt(seed.note ?? '') }],
         force_tool: 'generate_plan',
+        ...languageField(),
         phase_id: args.phase.id,
       }),
     });
@@ -69,8 +71,8 @@ async function buildPhasePlan(args: Parameters<typeof requestPhasePlan>[0]): Pro
     // notification when the app is in the background. The route is the
     // dashboard card's Review.
     announceReady({
-      title: `Your phase ${args.phase.seq + 1} split is ready.`,
-      body: 'Tap to look it over and save it.',
+      title: tr('Your phase {seq} split is ready.', { seq: args.phase.seq + 1 }),
+      body: tr('Tap to look it over and save it.'),
       target: { route: `/goal-plan?build=phase&seq=${args.phase.seq}&auto=1` },
       // The dashboard's ready popup files it behind the bell, after the user
       // has seen it, so the card can fly in (components/program/NextPhaseCard).

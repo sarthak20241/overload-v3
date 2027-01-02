@@ -26,6 +26,7 @@ import {
   type StartStepId,
 } from '@/lib/startGuide';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { tr } from '@/lib/i18n';
 
 // lib/parseSpeed.ts keeps the chosen food logging mode under this key; it is
 // only written when the user picks one.
@@ -130,11 +131,11 @@ export function StartGuideCard({ containerStyle, supabase, userId, createdAtMs, 
         <View style={[s.mark, { backgroundColor: C.muted }]}>
           <DronaMark size={11} state="static" />
         </View>
-        <Text style={[s.title, { color: C.foreground }]}>Get started</Text>
-        <Text style={[s.count, { color: C.mutedFg }]}>{view.doneCount} of {view.steps.length}</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Get started')}</Text>
+        <Text style={[s.count, { color: C.mutedFg }]}>{tr('{doneCount} of {n}', { doneCount: view.doneCount, n: view.steps.length })}</Text>
         <View style={{ flex: 1 }} />
-        <Pressable onPress={hide} hitSlop={10} accessibilityRole="button" accessibilityLabel="Hide the getting started list">
-          <Text style={[s.hide, { color: C.textDim }]}>Hide</Text>
+        <Pressable onPress={hide} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Hide the getting started list')}>
+          <Text style={[s.hide, { color: C.textDim }]}>{tr('Hide')}</Text>
         </Pressable>
       </View>
       <View style={[s.bar, { backgroundColor: C.muted }]}>

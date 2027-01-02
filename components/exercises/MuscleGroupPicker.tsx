@@ -23,6 +23,7 @@ import {
   MUSCLE_GROUP_REFINEMENTS,
   muscleParentOf,
 } from '@/lib/exercises';
+import { tr, trMuscle } from '@/lib/i18n';
 
 interface Props {
   value: string;
@@ -79,7 +80,7 @@ export function MuscleGroupPicker({ value, onChange }: Props) {
               <Text style={[styles.chipText, {
                 color: active ? C.primaryFg : familyActive ? C.foreground : C.textMuted,
               }]}>
-                {mg}
+                {trMuscle(mg)}
               </Text>
             </TouchableOpacity>
           );
@@ -89,7 +90,7 @@ export function MuscleGroupPicker({ value, onChange }: Props) {
       {heads.length > 0 && (
         <View style={[styles.refine, { borderLeftColor: C.primary }]}>
           <Text style={[styles.refineLabel, { color: C.textDim }]}>
-            DIAL IT IN (OPTIONAL)
+            {tr('DIAL IT IN (OPTIONAL)')}
           </Text>
           <View style={styles.chipRow}>
             {heads.map((mg) => {
@@ -110,7 +111,7 @@ export function MuscleGroupPicker({ value, onChange }: Props) {
                   }]}
                 >
                   <Text style={[styles.chipText, { color: active ? C.primaryFg : C.textMuted }]}>
-                    {label}
+                    {trMuscle(label)}
                   </Text>
                 </TouchableOpacity>
               );

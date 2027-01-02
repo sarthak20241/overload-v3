@@ -13,12 +13,13 @@
  * Same three values as the goal intake's place step (lib/goalIntake.ts).
  * Pure: no React, no storage. Covered by lib/trainingPlace.test.ts.
  */
+import { tr } from './i18n.ts';
 export type TrainingPlace = 'gym' | 'home' | 'bodyweight';
 
 export const PLACE_OPTIONS: { value: TrainingPlace; icon: 'grid' | 'home' | 'user'; title: string; sub: string }[] = [
-  { value: 'gym', icon: 'grid', title: 'Full gym', sub: 'Machines, cables, barbells' },
-  { value: 'home', icon: 'home', title: 'Some weights at home', sub: 'Dumbbells or similar' },
-  { value: 'bodyweight', icon: 'user', title: 'No equipment', sub: 'Just my body and the floor' },
+  { value: 'gym', icon: 'grid', title: tr('Full gym'), sub: tr('Machines, cables, barbells') },
+  { value: 'home', icon: 'home', title: tr('Some weights at home'), sub: tr('Dumbbells or similar') },
+  { value: 'bodyweight', icon: 'user', title: tr('No equipment'), sub: tr('Just my body and the floor') },
 ];
 
 /** The sentence Drona reads. Short: the no-account build keeps 200 characters. */

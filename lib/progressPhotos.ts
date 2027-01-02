@@ -13,9 +13,10 @@
  * does that). Tested in progressPhotos.test.ts.
  */
 
+import { tr } from './i18n.ts';
 export type Pose = 'front' | 'side' | 'back';
 export const POSES: readonly Pose[] = ['front', 'side', 'back'];
-export const POSE_LABEL: Record<Pose, string> = { front: 'Front', side: 'Side', back: 'Back' };
+export const POSE_LABEL: Record<Pose, string> = { front: tr('Front'), side: tr('Side'), back: tr('Back||side') };
 
 /** How the photo sits in its frame. x and y are parts of the frame's width and
  *  height, so the same numbers work at every size (screen, share picture). */
@@ -107,7 +108,7 @@ export function weightNear(log: { day: string; kg: number }[], day: string): { d
   return best ? { day: best.day, kg: best.kg } : null;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
 export function dayText(day: string): string {
   const m = DAY.exec(day);
   return m ? `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}` : day;
@@ -117,12 +118,14 @@ export function dayText(day: string): string {
 export function gapText(a: string, b: string): string {
   const days = Math.abs(dayNumber(b) - dayNumber(a));
   if (!Number.isFinite(days)) return '';
-  if (days === 0) return 'Same day';
-  const say = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
-  if (days < 14) return say(days, 'day');
-  if (days < 182) return say(Math.round(days / 7), 'week');
+  if (days === 0) return tr('Same day');
+  if (days < 14) return days === 1 ? tr('1 day') : tr('{days} days', { days });
+  const weeks = Math.round(days / 7);
+  if (days < 182) return weeks === 1 ? tr('1 week') : tr('{weeks} weeks', { weeks });
   const months = Math.round(days / 30.44);
-  return months < 24 ? say(months, 'month') : say(Math.round(months / 12), 'year');
+  if (months < 24) return months === 1 ? tr('1 month') : tr('{months} months', { months });
+  const years = Math.round(months / 12);
+  return years === 1 ? tr('1 year') : tr('{years} years', { years });
 }
 
 // ─── Which two ───────────────────────────────────────────────────────────────

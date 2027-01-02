@@ -38,6 +38,7 @@ import {
   parseAutoBuildRecord,
   startsInText,
 } from '@/lib/phaseBuildRules';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   /** Spacing around the card; nothing is drawn (or spaced) when it hides. */
@@ -63,8 +64,8 @@ const readyPoppedKey = (phaseId: string) => `phase_ready_popped_v1:${phaseId}`;
 function filePhaseInBell(phase: { id: string; seq: number; name: string }) {
   readyInbox.add({
     id: `phase:${phase.id}`,
-    title: `Phase ${phase.seq + 1} is ready`,
-    body: `${phase.name}. I built its workouts. Look them over, change anything with me, then save.`,
+    title: tr('Phase {seq} is ready', { seq: phase.seq + 1 }),
+    body: tr('{name}. I built its workouts. Look them over, change anything with me, then save.', { name: phase.name }),
     target: { route: `/goal-plan?build=phase&seq=${phase.seq}&auto=1` },
     // Opening it and backing out unsaved must not lose it.
     keepUntilDone: true,
@@ -183,7 +184,7 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
 
   if (action.kind === 'review') {
     if (!ready || ready.id !== action.phase.id || ready.popped || !popupAllowed) return null;
-    const label = `Phase ${action.phase.seq + 1}`;
+    const label = tr('Phase {seq}', { seq: action.phase.seq + 1 });
     const days = action.startsInDays;
     // Put in the bell, and the popup is spent: Review and Later both do it.
     const file = () => {
@@ -197,13 +198,13 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
       slot: 'moment',
       kind: 'act',
       topic: 'phase_ready',
-      title: `${label} is ready`,
-      body: `${name} ${startsInText(days, action.running)}. I built its workouts. Look them over, change anything with me, then save.`,
+      title: tr('{label} is ready', { label }),
+      body: tr('{name} {days}. I built its workouts. Look them over, change anything with me, then save.', { name, days: startsInText(days, action.running) }),
       evidence: [
-        ...(ready.workouts > 0 ? [{ label: ready.workouts === 1 ? 'workout' : 'workouts', value: String(ready.workouts) }] : []),
+        ...(ready.workouts > 0 ? [{ label: ready.workouts === 1 ? tr('workout') : tr('workouts'), value: String(ready.workouts) }] : []),
         action.running || days <= 0
-          ? { label: action.running ? 'under way' : 'starts today', value: 'Now' }
-          : { label: days === 1 ? 'day to go' : 'days to go', value: String(days) },
+          ? { label: action.running ? tr('under way') : tr('starts today'), value: tr('Now') }
+          : { label: days === 1 ? tr('day to go') : tr('days to go'), value: String(days) },
       ],
       payload: {},
       status: 'pending',
@@ -215,8 +216,8 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
     return (
       <DronaCardPopup
         card={card}
-        kicker="DRONA BUILT"
-        primaryLabel="Review and save"
+        kicker={tr('DRONA BUILT')}
+        primaryLabel={tr('Review and save')}
         secondary={null}
         onAct={() => {
           haptics.tap();
@@ -236,7 +237,7 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
 
   if (!shown) return null;
   const when = startsInText(action.startsInDays, action.running);
-  const label = `Phase ${action.phase.seq + 1}`;
+  const label = tr('Phase {seq}', { seq: action.phase.seq + 1 });
 
   let title: string;
   let body: string;
@@ -244,20 +245,20 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
   let onPress: (() => void) | null;
   if (action.kind === 'auto_build') {
     if (building || !buildFailed) {
-      title = `Building ${label}`;
-      body = `${name} ${when}. I am putting its workouts together now.`;
+      title = tr('Building {label}', { label });
+      body = tr('{name} {when}. I am putting its workouts together now.', { name, when });
       cta = null;
       onPress = null;
     } else {
-      title = action.running ? `${label} has no workouts` : `${label} ${when}`;
-      body = `${name} ${when}. Build its workouts with me in a minute.`;
-      cta = 'Build it';
+      title = action.running ? tr('{label} has no workouts', { label }) : `${label} ${when}`;
+      body = tr('{name} {when}. Build its workouts with me in a minute.', { name, when });
+      cta = tr('Build it');
       onPress = () => onReview(action.phase.seq);
     }
   } else {
-    title = action.running ? `${label} has no workouts` : `${label} ${when}`;
-    body = `${name} ${when}. Pro builds its workouts for you, fitted to how phase ${action.phase.seq} went.`;
-    cta = 'See Pro';
+    title = action.running ? tr('{label} has no workouts', { label }) : `${label} ${when}`;
+    body = tr('{name} {when}. Pro builds its workouts for you, fitted to how phase {seq} went.', { name, when, seq: action.phase.seq });
+    cta = tr('See Pro');
     onPress = onUpgrade;
   }
 
@@ -287,8 +288,8 @@ export function NextPhaseCard({ containerStyle, program, isPro, accessKnown, get
           >
             <Text style={[s.primaryText, { color: C.primaryFg }]}>{cta}</Text>
           </Pressable>
-          <Pressable onPress={later} hitSlop={8} accessibilityRole="button" accessibilityLabel="Not now">
-            <Text style={[s.later, { color: C.mutedFg }]}>Not now</Text>
+          <Pressable onPress={later} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Not now')}>
+            <Text style={[s.later, { color: C.mutedFg }]}>{tr('Not now')}</Text>
           </Pressable>
         </View>
       )}

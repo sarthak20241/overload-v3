@@ -14,6 +14,7 @@ import { getPendingEdit } from '@/lib/editQueue';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { describeCoachAppAction, type CoachAppAction } from '@/lib/coachAppAction';
 import { applyCoachAppAction, coachAppActionRoute, loadAppActionTarget, type AppActionTarget } from '@/lib/coachAppActionApply';
+import { tr } from '@/lib/i18n';
 
 type Preview = { status: 'loading' } | { status: 'ready'; target: AppActionTarget | null } | { status: 'error'; message: string };
 
@@ -67,7 +68,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
     loadAppActionTarget(db, userId, action).then(
       (target) => { if (current) setPreview({ status: 'ready', target }); },
       (error: unknown) => { if (current) setPreview({ status: 'error',
-        message: error instanceof Error ? error.message : 'Couldn’t find this item in your account.' }); },
+        message: error instanceof Error ? error.message : tr('Couldn’t find this item in your account.') }); },
     );
     return () => { current = false; };
   }, [db, userId, action, attempt]);
@@ -118,7 +119,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
       setStatus(result === 'queued' ? 'queued' : 'done');
       if (result === 'queued') void flushNow();
     } catch (error) {
-      setApplyMessage(error instanceof Error ? error.message : 'Couldn’t confirm the change. Check Overload before trying again.');
+      setApplyMessage(error instanceof Error ? error.message : tr('Couldn’t confirm the change. Check Overload before trying again.'));
       setStatus('error');
     } finally {
       inFlight.current = false;
@@ -138,30 +139,30 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
         <Text style={[styles.title, { color: C.accentText }]}>{description.title}</Text>
       </View>
       {preview.status === 'ready' && <Text style={[styles.detail, { color: C.foreground }]}>{description.detail}</Text>}
-      {preview.status === 'loading' && <Text style={{ color: C.textMuted }}>Checking the details…</Text>}
+      {preview.status === 'loading' && <Text style={{ color: C.textMuted }}>{tr('Checking the details…')}</Text>}
       {preview.status === 'error' && (
         <>
           <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{preview.message}</Text>
           <TouchableOpacity accessibilityRole="button" onPress={() => setAttempt((n) => n + 1)} style={styles.secondary}>
-            <Text style={{ color: C.foreground }}>Check again</Text>
+            <Text style={{ color: C.foreground }}>{tr('Check again')}</Text>
           </TouchableOpacity>
         </>
       )}
-      {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{applyMessage || (coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? 'Opened' : automatic ? 'Applied automatically' : 'Applied')}</Text>}
-      {status === 'queued' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{automatic ? 'Applied automatically · Syncing' : 'Saved on this device · Syncing'}</Text>}
-      {status === 'dismissed' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>Dismissed</Text>}
+      {status === 'done' && <Text accessibilityLiveRegion="polite" style={{ color: C.accentText }}>{applyMessage || (coachAppActionRoute(action, preview.status === 'ready' ? preview.target : null) ? tr('Opened') : automatic ? tr('Applied automatically') : tr('Applied'))}</Text>}
+      {status === 'queued' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{automatic ? tr('Applied automatically · Syncing') : tr('Saved on this device · Syncing')}</Text>}
+      {status === 'dismissed' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{tr('Dismissed')}</Text>}
       {status === 'error' && <Text accessibilityLiveRegion="polite" style={{ color: C.textMuted }}>{applyMessage}</Text>}
       {showSettings && (
         <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => {
-          void Linking.openSettings().catch(() => setApplyMessage('Open Settings on your device to change access.'));
+          void Linking.openSettings().catch(() => setApplyMessage(tr('Open Settings on your device to change access.')));
         }}>
-          <Text style={{ color: C.accentText }}>Open Settings</Text>
+          <Text style={{ color: C.accentText }}>{tr('Open Settings')}</Text>
         </TouchableOpacity>
       )}
       {importHevy && preview.status === 'ready' && <HevyImportFlow userId={userId} compact />}
       {action.kind === 'device_action' && status === 'error' && (
         <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => setStatus('pending')}>
-          <Text style={{ color: C.accentText }}>Try again</Text>
+          <Text style={{ color: C.accentText }}>{tr('Try again')}</Text>
         </TouchableOpacity>
       )}
       {!importHevy && preview.status === 'ready' && (status === 'pending' || status === 'saving') && (
@@ -182,7 +183,7 @@ export function AppActionCard({ action, db, userId, onOpen, claimAutomatic, init
             style={styles.secondary}
             onPress={() => setStatus('dismissed')}
           >
-            <Text style={{ color: C.textMuted }}>Dismiss</Text>
+            <Text style={{ color: C.textMuted }}>{tr('Dismiss')}</Text>
           </TouchableOpacity>
         </View>
       )}

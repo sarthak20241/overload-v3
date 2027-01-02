@@ -8,6 +8,7 @@
 import { View, Text, StyleSheet } from 'react-native';
 import { Colors, Radius, FontWeight, colorWithAlpha } from '@/constants/theme';
 import type { SetType } from '@/lib/types';
+import { tr } from '@/lib/i18n';
 
 export interface SetTypeMeta {
   label: string;
@@ -20,13 +21,13 @@ export interface SetTypeMeta {
 }
 
 export const SET_TYPE_META: Record<SetType, SetTypeMeta> = {
-  normal:   { label: 'Normal',     letter: '',  color: '',                  tier: 'common', explainer: 'Your standard working set. Bring it.' },
-  warmup:   { label: 'Warm up',    letter: 'W', color: Colors.paused,       tier: 'common', explainer: 'Priming reps that prep the lift, so they stay out of your volume and PRs.' },
-  dropset:  { label: 'Drop set',   letter: 'D', color: Colors.stat.volume,  tier: 'common', explainer: 'Strip the weight and keep going right after you hit failure.' },
-  failure:  { label: 'To failure', letter: 'F', color: Colors.danger,       tier: 'common', explainer: 'You pushed until the rep would not move. Nothing left in the tank.' },
-  negative: { label: 'Negative',   letter: 'N', color: Colors.warning,      tier: 'more',   explainer: 'Slow the lowering phase and fight the weight all the way down.' },
-  left:     { label: 'Left side',  letter: 'L', color: Colors.success,      tier: 'more',   explainer: 'Logged for your left side when you train one limb at a time.' },
-  right:    { label: 'Right side', letter: 'R', color: Colors.stat.muscles, tier: 'more',   explainer: 'Logged for your right side when you train one limb at a time.' },
+  normal:   { label: tr('Normal'),     letter: '',  color: '',                  tier: 'common', explainer: tr('Your standard working set. Bring it.') },
+  warmup:   { label: tr('Warm up'),    letter: 'W', color: Colors.paused,       tier: 'common', explainer: tr('Priming reps that prep the lift, so they stay out of your volume and PRs.') },
+  dropset:  { label: tr('Drop set'),   letter: 'D', color: Colors.stat.volume,  tier: 'common', explainer: tr('Strip the weight and keep going right after you hit failure.') },
+  failure:  { label: tr('To failure'), letter: 'F', color: Colors.danger,       tier: 'common', explainer: tr('You pushed until the rep would not move. Nothing left in the tank.') },
+  negative: { label: tr('Negative'),   letter: 'N', color: Colors.warning,      tier: 'more',   explainer: tr('Slow the lowering phase and fight the weight all the way down.') },
+  left:     { label: tr('Left side'),  letter: 'L', color: Colors.success,      tier: 'more',   explainer: tr('Logged for your left side when you train one limb at a time.') },
+  right:    { label: tr('Right side'), letter: 'R', color: Colors.stat.muscles, tier: 'more',   explainer: tr('Logged for your right side when you train one limb at a time.') },
 };
 
 /**

@@ -9,6 +9,7 @@
  */
 import type { AutoLogSkipped, ParseMealResult } from '@/lib/dietData';
 import { localIso, type WidgetFuel, type WidgetMacros, type WidgetNote } from '@/lib/widgetData';
+import { tr } from './i18n.ts';
 
 /** The rows to take off, and what they counted for in today's numbers. */
 export interface FoodUndo extends WidgetMacros { ids: string[] }
@@ -24,22 +25,22 @@ export const failedNote = (text: string, sub: string, nowMs: number): WidgetNote
 /** Why a clip gave no words (lib/voiceInput TranscribeOutcome), in widget size. */
 export function heardNothing(kind: string, nowMs: number): WidgetNote {
   switch (kind) {
-    case 'nothing_heard': return failedNote("I didn't catch that", 'Tap the mic to try again', nowMs);
-    case 'offline': return failedNote('No connection', 'Try again in a moment', nowMs);
-    case 'signed_out': return failedNote('You are signed out', 'Tap to sign in', nowMs);
+    case 'nothing_heard': return failedNote(tr("I didn't catch that"), tr('Tap the mic to try again'), nowMs);
+    case 'offline': return failedNote(tr('No connection'), tr('Try again in a moment'), nowMs);
+    case 'signed_out': return failedNote(tr('You are signed out'), tr('Tap to sign in'), nowMs);
     case 'rate_limited':
-    case 'busy': return failedNote('Voice is busy', 'Try again later, or type it', nowMs);
-    default: return failedNote('That did not work', 'Tap to type it', nowMs);
+    case 'busy': return failedNote(tr('Voice is busy'), tr('Try again later, or type it'), nowMs);
+    default: return failedNote(tr('That did not work'), tr('Tap to type it'), nowMs);
   }
 }
 
 const title = (names: string[]) => {
   const list = names.map((n) => n.trim()).filter(Boolean);
-  const s = list.length > 3 ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} more` : list.join(', ');
-  return s ? s[0].toUpperCase() + s.slice(1) : 'Your food';
+  const s = list.length > 3 ? tr('{join} and {n} more', { join: list.slice(0, 2).join(', '), n: list.length - 2 }) : list.join(', ');
+  return s ? s[0].toUpperCase() + s.slice(1) : tr('Your food');
 };
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS = [tr('Sunday'), tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday')];
 
 export interface VoiceAnswer {
   note: WidgetNote;
@@ -56,8 +57,8 @@ export function voiceAnswer(res: ParseMealResult, day: Date, now: Date): VoiceAn
     case 'parsed': {
       const { items } = res.meal;
       if (!res.logged) {
-        const why: Partial<Record<AutoLogSkipped, string>> = { implausible: 'One number looks off' };
-        return ask(why[res.autoLogSkipped ?? 'declined'] ?? 'Check it first', 'Tap to see it and add it');
+        const why: Partial<Record<AutoLogSkipped, string>> = { implausible: tr('One number looks off') };
+        return ask(why[res.autoLogSkipped ?? 'declined'] ?? tr('Check it first'), tr('Tap to see it and add it'));
       }
       const isToday = localIso(day) === localIso(now);
       const sum = (pick: (i: (typeof items)[number]) => number) => Math.round(items.reduce((t, i) => t + (pick(i) || 0), 0));
@@ -72,20 +73,20 @@ export function voiceAnswer(res: ParseMealResult, day: Date, now: Date): VoiceAn
       return {
         note: {
           kind: 'added', text: title(items.map((i) => i.food_name)),
-          sub: isToday ? `+${kcal} kcal` : `${kcal} kcal for ${WEEKDAYS[day.getDay()]}`,
+          sub: isToday ? tr('+{kcal} kcal', { kcal }) : tr('{kcal} kcal for {x}', { kcal, x: WEEKDAYS[day.getDay()] }),
           undo: JSON.stringify(undo), until: nowMs / 1000 + ADDED_SECONDS,
         },
         keepWords: false,
       };
     }
-    case 'declined': return ask('I have a question', 'Tap to answer it');
-    case 'create': return ask('Save this food?', 'Tap to check it');
-    case 'cap': return { note: failedNote(res.scope === 'pro' ? 'This needs Pro' : 'Free logs used up', 'Tap to open the app', nowMs), keepWords: false };
+    case 'declined': return ask(tr('I have a question'), tr('Tap to answer it'));
+    case 'create': return ask(tr('Save this food?'), tr('Tap to check it'));
+    case 'cap': return { note: failedNote(res.scope === 'pro' ? tr('This needs Pro') : tr('Free logs used up'), tr('Tap to open the app'), nowMs), keepWords: false };
     // The server may still be writing it, so the words are not sent again here: that could log
     // them twice. They are on the list of sends (lib/autoLog addPending): Nutrition looks in the
     // diary, and shows the words with a Retry when they never arrived.
     case 'sent':
-    case 'error': return { note: failedNote('Not sure it went in', 'Tap to check your log', nowMs), keepWords: false };
+    case 'error': return { note: failedNote(tr('Not sure it went in'), tr('Tap to check your log'), nowMs), keepWords: false };
   }
 }
 

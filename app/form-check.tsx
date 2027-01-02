@@ -43,6 +43,7 @@ import {
 import { isPersistableId, resolveFormRules, type RuleResolution } from '@/lib/form/resolve';
 import { summarize, unusableMessage, type FormSummary } from '@/lib/form/summarize';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 type Phase = 'resolving' | 'unsupported' | 'setup' | 'recording' | 'analyzing' | 'result';
 
@@ -55,7 +56,7 @@ export default function FormCheckScreen() {
   const params = useLocalSearchParams<{ exerciseId?: string; name?: string; dronaSession?: string }>();
   useReturnToDrona(params.dronaSession);
   const exerciseId = typeof params.exerciseId === 'string' ? params.exerciseId : null;
-  const exerciseName = typeof params.name === 'string' ? params.name : 'this lift';
+  const exerciseName = typeof params.name === 'string' ? params.name : tr('this lift');
 
   const { hasPermission, requestPermission } = useCameraPermission();
   const cameraDevice = useCameraDevice('back');
@@ -90,7 +91,7 @@ export default function FormCheckScreen() {
     let cancelled = false;
     (async () => {
       if (!exerciseId) {
-        setProblem('I do not know which lift to watch.');
+        setProblem(tr('I do not know which lift to watch.'));
         setPhase('unsupported');
         return;
       }
@@ -105,8 +106,8 @@ export default function FormCheckScreen() {
         if (!resolution.spec) {
           setProblem(
             resolution.unsupported
-              ? `I cannot judge ${exerciseName} from a phone camera. Pick a big compound lift and I will watch that instead.`
-              : `I do not have rules for ${exerciseName} yet.`
+              ? tr('I cannot judge {exerciseName} from a phone camera. Pick a big compound lift and I will watch that instead.', { exerciseName })
+              : tr('I do not have rules for {exerciseName} yet.', { exerciseName })
           );
           setPhase('unsupported');
           return;
@@ -119,7 +120,7 @@ export default function FormCheckScreen() {
         setProblem(
           isCapError(e)
             ? capMessage(e.result)
-            : 'Something went wrong setting that up. Try again in a moment.'
+            : tr('Something went wrong setting that up. Try again in a moment.')
         );
         setPhase('unsupported');
       }
@@ -152,7 +153,7 @@ export default function FormCheckScreen() {
   const handleCameraError = useCallback((e: { message?: string }) => {
     console.warn('[form] camera error', e?.message);
     if (!aliveRef.current) return;
-    setProblem(`I could not start the camera. ${e?.message ?? 'Try again in a moment.'}`);
+    setProblem(tr('I could not start the camera. {message}', { message: e?.message ?? 'Try again in a moment.' }));
     setPhase('unsupported');
   }, []);
 
@@ -173,7 +174,7 @@ export default function FormCheckScreen() {
         // `recording` with a Done button that visibly does nothing.
         setNote(null);
         setSummary(null);
-        setProblem('I did not get a usable read on that set. Try another one.');
+        setProblem(tr('I did not get a usable read on that set. Try another one.'));
         setPhase('result');
         return;
       }
@@ -223,8 +224,8 @@ export default function FormCheckScreen() {
       setNote(null);
       // Not every throw is an Error; a bare string or object would otherwise
       // render as "That did not go through. undefined".
-      const why = e instanceof Error && e.message ? e.message : 'Try again in a moment.';
-      setProblem(`That did not go through. ${why}`);
+      const why = e instanceof Error && e.message ? e.message : tr('Try again in a moment.');
+      setProblem(tr('That did not go through. {why}', { why }));
       setPhase('result');
     } finally {
       // Released on every path, including the early returns above: otherwise
@@ -280,9 +281,9 @@ export default function FormCheckScreen() {
         <Centered>
           <Icon name="camera-off" size={28} color={C.textMuted} />
           <Text style={[styles.body, { color: C.textSecondary }]}>
-            No back camera found. This needs a real device.
+            {tr('No back camera found. This needs a real device.')}
           </Text>
-          <PrimaryButton label="Back" onPress={close} />
+          <PrimaryButton label={tr('Back')} onPress={close} />
         </Centered>
       )}
 
@@ -305,7 +306,7 @@ export default function FormCheckScreen() {
         <Centered>
           <Icon name="eye-off" size={28} color={C.textMuted} />
           <Text style={[styles.body, { color: C.textSecondary }]}>{problem}</Text>
-          <PrimaryButton label="Back" onPress={close} />
+          <PrimaryButton label={tr('Back')} onPress={close} />
         </Centered>
       )}
 
@@ -335,7 +336,7 @@ export default function FormCheckScreen() {
         <Centered>
           <OrbLoader size="large" />
           <Text style={[styles.body, { color: C.textSecondary }]}>
-            Give me a second, I&apos;m looking at that.
+            {tr("Give me a second, I'm looking at that.")}
           </Text>
         </Centered>
       )}
@@ -370,12 +371,12 @@ function openAppSettings(): void {
  */
 function capMessage(res: FormNoteResult): string {
   if (res.kind === 'no_access') {
-    return 'Form checks come with Drona AI. Start a plan to have me watch your sets.';
+    return tr('Form checks come with Drona AI. Start a plan to have me watch your sets.');
   }
   if (res.kind === 'cap' && res.scope === 'free') {
-    return 'That is your form checks for today. Come back tomorrow, or go Pro for more.';
+    return tr('That is your form checks for today. Come back tomorrow, or go Pro for more.');
   }
-  return "You have used all of today's form checks. They reset in a day.";
+  return tr("You have used all of today's form checks. They reset in a day.");
 }
 
 // ── panels ──────────────────────────────────────────────────────────────────
@@ -407,14 +408,14 @@ function SetupPanel({
     // that silently does nothing.
     return (
       <Sheet bottomInset={bottomInset}>
-        <Text style={styles.sheetLead}>I need the camera to watch your set.</Text>
+        <Text style={styles.sheetLead}>{tr('I need the camera to watch your set.')}</Text>
         <Text style={styles.sheetSub}>
           {permissionBlocked
-            ? 'Camera access is turned off for Overload. Open Settings to switch it on, then come back.'
-            : 'Everything is worked out on your phone. Your video is never uploaded.'}
+            ? tr('Camera access is turned off for Overload. Open Settings to switch it on, then come back.')
+            : tr('Everything is worked out on your phone. Your video is never uploaded.')}
         </Text>
         <PrimaryButton
-          label={permissionBlocked ? 'Open Settings' : 'Allow camera'}
+          label={permissionBlocked ? tr('Open Settings') : tr('Allow camera')}
           onPress={permissionBlocked ? onOpenSettings : onRequestPermission}
         />
       </Sheet>
@@ -427,13 +428,13 @@ function SetupPanel({
       {status === 'error' ? (
         <Text style={styles.sheetError}>{error}</Text>
       ) : status === 'loading' ? (
-        <Text style={styles.sheetSub}>Warming up.</Text>
+        <Text style={styles.sheetSub}>{tr('Warming up.')}</Text>
       ) : (
         <Text style={styles.sheetSub}>
-          When you are set, start your work set. I will count and watch.
+          {tr('When you are set, start your work set. I will count and watch.')}
         </Text>
       )}
-      <PrimaryButton label="I'm ready" onPress={onStart} disabled={status !== 'ready'} />
+      <PrimaryButton label={tr("I'm ready")} onPress={onStart} disabled={status !== 'ready'} />
     </Sheet>
   );
 }
@@ -461,12 +462,12 @@ function RecordingPanel({
     <>
       <View style={styles.repBadge}>
         <Text style={styles.repCount}>{live.reps}</Text>
-        <Text style={styles.repLabel}>{live.reps === 1 ? 'rep' : 'reps'}</Text>
+        <Text style={styles.repLabel}>{live.reps === 1 ? tr('rep') : tr('reps')}</Text>
       </View>
 
-      {live.wrongView && <Banner text="Turn the phone. I need your side." tone="warn" />}
+      {live.wrongView && <Banner text={tr('Turn the phone. I need your side.')} tone="warn" />}
       {!live.wrongView && live.lowConfidence && (
-        <Banner text="Step back so I can see all of you." tone="warn" />
+        <Banner text={tr('Step back so I can see all of you.')} tone="warn" />
       )}
       {!live.wrongView && !live.lowConfidence && live.cues.length > 0 && (
         <Banner text={live.cues[0].live} tone={live.cues[0].severity === 'bad' ? 'bad' : 'warn'} />
@@ -476,7 +477,7 @@ function RecordingPanel({
         <View style={styles.depthTrack}>
           <View style={[[styles.depthFill, { backgroundColor: C.primary }], { width: `${Math.round(live.depth * 100)}%` }]} />
         </View>
-        <PrimaryButton label="Done" onPress={onDone} />
+        <PrimaryButton label={tr('Done')} onPress={onDone} />
       </Sheet>
     </>
   );
@@ -507,7 +508,7 @@ function ResultPanel({
         <>
           <View style={styles.scoreRing}>
             <Text style={[styles.scoreValue, { color: C.primary }]}>{note.score}</Text>
-            <Text style={styles.scoreOutOf}>out of 100</Text>
+            <Text style={styles.scoreOutOf}>{tr('out of 100')}</Text>
           </View>
           {note.headline && (
             <Text style={[styles.resultHeadline, { color: C.foreground }]}>{note.headline}</Text>
@@ -529,7 +530,7 @@ function ResultPanel({
                     <Text style={[styles.cueDetail, { color: C.textMuted }]}>{cue.detail}</Text>
                   </View>
                   <Text style={[styles.cueCount, { color: C.textDim }]}>
-                    {cue.count} {cue.count === 1 ? 'rep' : 'reps'}
+                    {cue.count} {cue.count === 1 ? tr('rep') : tr('reps')}
                   </Text>
                 </View>
               ))}
@@ -538,7 +539,7 @@ function ResultPanel({
 
           {summary && (
             <Text style={[styles.resultMeta, { color: C.textDim }]}>
-              {summary.repCount} {summary.repCount === 1 ? 'rep' : 'reps'} counted
+              {summary.repCount === 1 ? tr('{repCount} rep counted', { repCount: summary.repCount }) : tr('{repCount} reps counted', { repCount: summary.repCount })}
             </Text>
           )}
         </>
@@ -549,9 +550,9 @@ function ResultPanel({
         </View>
       )}
 
-      <PrimaryButton label="Check another set" onPress={onAgain} />
+      <PrimaryButton label={tr('Check another set')} onPress={onAgain} />
       <Pressable onPress={onClose} style={styles.secondaryBtn}>
-        <Text style={[styles.secondaryLabel, { color: C.textMuted }]}>Done for now</Text>
+        <Text style={[styles.secondaryLabel, { color: C.textMuted }]}>{tr('Done for now')}</Text>
       </Pressable>
     </ScrollView>
   );

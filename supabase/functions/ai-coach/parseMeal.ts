@@ -94,6 +94,7 @@ export const SHADOW_GRACE_MS = 1500;
 import type { ExaDeps } from "./exa.ts";
 import { countryCode } from "./searchCountry.ts";
 import { asNoul, askJev, type JevDeps } from "./jev.ts";
+import { withLanguage } from "./userLanguage.ts";
 import {
   type CopiedFrom,
   type FoodOrigin,
@@ -1208,6 +1209,9 @@ export interface ParseMealDeps {
     originTrust?: OriginTrustMode;
   };
   anthropicApiKey: string;
+  /** The app's language when it is not English (userLanguage.ts): only the
+   *  calls that write Drona's line get it, never a lookup. */
+  language?: string | null;
   model: string;
   maxTokens: number;
   timeoutMs: number;
@@ -7462,7 +7466,7 @@ async function runParseMealCore(
     // out of the prompt otherwise (smaller prompt, no behaviour to misfire).
     // fastMode is defined as mode === "fast" && !hasPrevious, so these three
     // branches are exclusive by construction.
-    system: cacheableSystem(
+    system: withLanguage(cacheableSystem(
       (fastMode
         ? FAST_EXTRACT_SYSTEM
         : preciseExtractSystem(hasPrevious, regionRules)) + (input.pendingMeal
@@ -7471,7 +7475,7 @@ async function runParseMealCore(
           : input.mustLog
           ? "\n" + PENDING_MUST_LOG
           : "") + (photoIn ? PHOTO_EXTRACT_NOTE : "") + note,
-    ),
+    ), fastMode ? deps.language ?? null : null),
     tools: withToolCache([extractTool]),
     tool_choice: { type: "tool", name: fastMode ? "estimate_meal" : "extract_meal" },
     messages: [{
@@ -8922,7 +8926,7 @@ async function runParseMealCore(
   const result = await callAnthropicOnce(deps, {
     model: deps.model,
     max_tokens: deps.maxTokens,
-    system: cacheableSystem(decideSystem),
+    system: withLanguage(cacheableSystem(decideSystem), deps.language ?? null),
     tools: withToolCache([LOG_MEAL_TOOL]),
     tool_choice: { type: "tool", name: PARSE_TERMINAL_TOOL },
     messages: [{ role: "user", content: JSON.stringify(decidePayload) }],
@@ -9009,7 +9013,7 @@ async function runParseMealCore(
     const retry = await callAnthropicOnce(deps, {
       model: deps.model,
       max_tokens: deps.maxTokens,
-      system: cacheableSystem(decideSystem),
+      system: withLanguage(cacheableSystem(decideSystem), deps.language ?? null),
       tools: withToolCache([LOG_MEAL_TOOL]),
       tool_choice: { type: "tool", name: PARSE_TERMINAL_TOOL },
       messages: [{

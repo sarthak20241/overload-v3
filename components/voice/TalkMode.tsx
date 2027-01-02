@@ -34,6 +34,7 @@ import { MIC_FAILS_BEFORE_CLOSE, REPLY_START_TIMEOUT_MS, TALK_COPY, vadStart, va
 import { useToast } from '@/components/ui/Toast';
 import { loadAudio, releaseSession } from '@/components/voice/MicButton';
 import { loadSpeech, setMicActive } from '@/components/voice/ReadAloudToggle';
+import { tr } from '@/lib/i18n';
 
 type ExpoAudio = typeof import('expo-audio');
 type Phase = 'starting' | 'listening' | 'hearing' | 'thinking' | 'speaking';
@@ -337,7 +338,7 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
           onPress={cutIn}
           style={s.orbWrap}
           accessibilityRole="button"
-          accessibilityLabel={phase === 'speaking' || phase === 'thinking' ? 'Cut in and talk' : phase === 'listening' ? 'Send now' : status}
+          accessibilityLabel={phase === 'speaking' || phase === 'thinking' ? tr('Cut in and talk') : phase === 'listening' ? tr('Send now') : status}
         >
           <Animated.View pointerEvents="none" style={[s.ring, { backgroundColor: C.accentText }, ring]} />
           <Animated.View style={[s.orb, { backgroundColor: phase === 'listening' ? C.accentText : C.card, borderColor: C.accentText }, orb]}>
@@ -352,7 +353,7 @@ function TalkModeLive({ onClose, onUtterance, reply, replyDone, replyFailed, onC
         <Text style={[s.hint, { color: C.textMuted }]}>{hint ?? ' '}</Text>
         <View style={{ flex: 1 }} />
         <Text style={[s.privacy, { color: C.textDim }]}>{TALK_COPY.privacy}</Text>
-        <Pressable onPress={onClose} style={[s.end, { backgroundColor: C.card, borderColor: C.border }]} accessibilityRole="button" accessibilityLabel="End talk mode">
+        <Pressable onPress={onClose} style={[s.end, { backgroundColor: C.card, borderColor: C.border }]} accessibilityRole="button" accessibilityLabel={tr('End talk mode')}>
           <Icon name="x" size={14} color={C.foreground} />
           <Text style={[s.endText, { color: C.foreground }]}>{TALK_COPY.end}</Text>
         </Pressable>

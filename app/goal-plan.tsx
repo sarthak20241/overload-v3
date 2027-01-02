@@ -72,10 +72,11 @@ import { SignupTour } from '@/components/onboarding/SignupTour';
 import { phaseLineFor } from '@/lib/signupTour';
 import { clearPhaseOwed, markOwedBuildSent } from '@/lib/phaseOwed';
 import { isSignupBuildVisit, onSignupBuild, type SignupBuildState } from '@/lib/signupBuild';
+import { locale, tr } from '@/lib/i18n';
 
 function fmtShortISO(iso: string): string {
   const [y, m, d] = iso.split('-').map((n) => parseInt(n, 10));
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' });
 }
 
 function addDaysISO(iso: string, delta: number): string {
@@ -374,8 +375,8 @@ export default function GoalPlanScreen() {
     const raw = parseInt(kcalParam ?? '', 10);
     const n = Number.isFinite(raw) ? Math.min(8000, Math.max(800, raw)) : NaN;
     setProgramDraft(Number.isFinite(n)
-      ? `I want my daily calories at ${n}. Update my plan to match.`
-      : 'I want to change my daily calories. Update my plan to match.');
+      ? tr('I want my daily calories at {n}. Update my plan to match.', { n })
+      : tr('I want to change my daily calories. Update my plan to match.'));
     setBuildSeed(null);
     setBuildPhaseId(null);
     track('program_calories_from_goal_sheet', { kcal: Number.isFinite(n) ? n : null });
@@ -387,12 +388,12 @@ export default function GoalPlanScreen() {
   // left exactly where they are, so nothing about today's food changes.
   const confirmEnd = useCallback(() => {
     Alert.alert(
-      'End this program?',
-      'Your daily goal stays exactly where it is now. Drona AI stops changing it, and the plan moves to your history.',
+      tr('End this program?'),
+      tr('Your daily goal stays exactly where it is now. Drona AI stops changing it, and the plan moves to your history.'),
       [
-        { text: 'Keep it', style: 'cancel' },
+        { text: tr('Keep it'), style: 'cancel' },
         {
-          text: 'End program',
+          text: tr('End program'),
           style: 'destructive',
           onPress: async () => {
             if (!supabase || !clerkId || ending) return;
@@ -402,7 +403,7 @@ export default function GoalPlanScreen() {
               track('program_ended', { phases: program?.phases.length ?? null, current_phase_seq: program?.currentPhaseSeq ?? null });
               await load();
             } catch {
-              Alert.alert('That did not go through', 'Check your connection and try again.');
+              Alert.alert(tr('That did not go through'), tr('Check your connection and try again.'));
             } finally {
               setEnding(false);
             }
@@ -417,12 +418,12 @@ export default function GoalPlanScreen() {
   // The rare actions, behind the header's menu.
   const openMenu = () => {
     haptics.selection();
-    Alert.alert('Goal & Plan', undefined, [
+    Alert.alert(tr('Goal & Plan'), undefined, [
       // The objective lives here: the main screen shows only what the reference shows.
-      ...(program?.objective?.trim() ? [{ text: 'About this goal', onPress: () => setAboutOpen(true) }] : []),
-      { text: dronaWaiting > 0 ? `From Drona AI · ${dronaWaiting} waiting` : 'From Drona AI', onPress: openFromDrona },
-      ...(program ? [{ text: 'End this program', style: 'destructive' as const, onPress: confirmEnd }] : []),
-      { text: 'Cancel', style: 'cancel' as const },
+      ...(program?.objective?.trim() ? [{ text: tr('About this goal'), onPress: () => setAboutOpen(true) }] : []),
+      { text: dronaWaiting > 0 ? tr('From Drona AI · {dronaWaiting} waiting', { dronaWaiting }) : tr('From Drona AI'), onPress: openFromDrona },
+      ...(program ? [{ text: tr('End this program'), style: 'destructive' as const, onPress: confirmEnd }] : []),
+      { text: tr('Cancel'), style: 'cancel' as const },
     ]);
   };
 
@@ -443,12 +444,12 @@ export default function GoalPlanScreen() {
       setLogOpen(false);
       // The log is saved whatever the reload does (load() keeps the last
       // good program on a failed read), so say so.
-      toast.success('Logged.');
+      toast.success(tr('Logged.'));
       await load();
       setSeriesTick((t) => t + 1);
     } catch (e) {
       console.warn('[programs] metric log failed', e);
-      toast.error('Could not log that. Check your connection and try again.');
+      toast.error(tr('Could not log that. Check your connection and try again.'));
     } finally {
       setLogging(false);
     }
@@ -468,16 +469,16 @@ export default function GoalPlanScreen() {
         <View style={styles.heroBlock}>
           <View style={styles.heroRow}>
             <View style={{ flex: 1 }}>
-              <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>Current weight</SectionLabel>
+              <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>{tr('Current weight')}</SectionLabel>
               <View style={styles.heroNumWrap}>
                 <Text style={[styles.heroNum, { color: C.foreground }]}>{weightKg == null ? '–' : formatMetricValue('bodyweight', weightIn(weightKg, units.body))}</Text>
                 <Text style={[styles.heroUnit, { color: pal.muted }]}>{units.body}</Text>
               </View>
-              {weightKg == null && <Text style={[T.meta, { color: C.mutedFg, marginTop: S.xs }]}>Weigh in and your number shows here.</Text>}
+              {weightKg == null && <Text style={[T.meta, { color: C.mutedFg, marginTop: S.xs }]}>{tr('Weigh in and your number shows here.')}</Text>}
             </View>
             {targetWeight != null && (
               <View style={styles.goalCol}>
-                <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>Goal</SectionLabel>
+                <SectionLabel style={[styles.heroLabel, { color: pal.label }]}>{tr('Goal')}</SectionLabel>
                 <Text style={[styles.goalValue, { color: C.foreground }]}>{goalText('bodyweight', targetWeight)} {units.body}</Text>
               </View>
             )}
@@ -486,7 +487,7 @@ export default function GoalPlanScreen() {
       );
     }
     const chart = series && series.id === hero.id ? series.data : null;
-    const goalLabel = goalTarget != null ? 'Goal' : 'Phase goal';
+    const goalLabel = goalTarget != null ? tr('Goal') : tr('Phase goal');
     const goalValue = goalTarget ?? hero.target_value;
     const status = heroStatusLine(hero.status);
     return (
@@ -497,7 +498,7 @@ export default function GoalPlanScreen() {
               <SectionLabel style={[styles.heroLabel, { color: pal.label, flexShrink: 1 }]}>{heroCapsLabel(hero)}</SectionLabel>
               {hero.kind === 'custom' && (
                 <View style={[styles.heroTag, { backgroundColor: C.muted }]}>
-                  <Text style={[T.status, { color: C.mutedFg, fontSize: 11 }]}>You log it</Text>
+                  <Text style={[T.status, { color: C.mutedFg, fontSize: 11 }]}>{tr('You log it')}</Text>
                 </View>
               )}
             </View>
@@ -506,16 +507,16 @@ export default function GoalPlanScreen() {
                 {hero.current_value == null ? '–' : formatMetricValue(hero.kind, hero.current_value, hero.unit)}
               </Text>
               <Text style={[styles.heroUnit, { color: pal.muted }]}>
-                {isWeeklyKind(hero.kind) && hero.current_value != null ? `of ${formatMetricValue(hero.kind, hero.target_value, hero.unit)}` : hero.unit}
+                {isWeeklyKind(hero.kind) && hero.current_value != null ? tr('of {kind}', { kind: formatMetricValue(hero.kind, hero.target_value, hero.unit) }) : hero.unit}
               </Text>
               {hero.kind === 'custom' && (
                 <Pressable
                   onPress={() => { haptics.tap(); setLogOpen(true); }}
                   style={({ pressed }) => [styles.logBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Log ${heroCapsLabel(hero)}`}
+                  accessibilityLabel={tr('Log {hero}', { hero: heroCapsLabel(hero) })}
                 >
-                  <Text style={[T.status, { color: C.primaryFg }]}>+ Log</Text>
+                  <Text style={[T.status, { color: C.primaryFg }]}>{tr('+ Log')}</Text>
                 </Pressable>
               )}
             </View>
@@ -528,7 +529,7 @@ export default function GoalPlanScreen() {
           </View>
         </View>
 
-        <View style={styles.chartWrap} accessibilityLabel={`${heroCapsLabel(hero)} over the program`}>
+        <View style={styles.chartWrap} accessibilityLabel={tr('{hero} over the program', { hero: heroCapsLabel(hero) })}>
           {chart && chartKindOf(hero.kind) === 'line' && (chart.points.length > 0 || hero.current_value != null) && (
             <MetricLineChart
               width={chartWidth}
@@ -545,7 +546,7 @@ export default function GoalPlanScreen() {
               weeks={totalWeeks}
               curWeek={weekOverall}
               target={hero.target_value}
-              targetLabel={hero.kind === 'steps' ? `${formatMetricValue('steps', hero.target_value)} a day` : `${formatMetricValue(hero.kind, hero.target_value, hero.unit)} a week`}
+              targetLabel={hero.kind === 'steps' ? tr('{x} a day', { x: formatMetricValue('steps', hero.target_value) }) : tr('{kind} a week', { kind: formatMetricValue(hero.kind, hero.target_value, hero.unit) })}
             />
           )}
         </View>
@@ -561,18 +562,18 @@ export default function GoalPlanScreen() {
     const isCur = ph.seq === program.currentPhaseSeq;
     const phHero = heroOf(ph.metrics);
     const pct = isCur && phHero ? Math.round(jobFraction(phHero) * 100) : null;
-    const target = phHero ? `Target ${formatMetricValue(phHero.kind, phHero.target_value, phHero.unit)}${phHero.unit ? ` ${phHero.unit}` : ''}` : null;
+    const target = phHero ? tr('Target {kind}{x}', { kind: formatMetricValue(phHero.kind, phHero.target_value, phHero.unit), x: phHero.unit ? ` ${phHero.unit}` : '' }) : null;
     const when = isCur && program.weekInPhase != null
-      ? `Week ${program.weekInPhase} of ${ph.duration_weeks}`
-      : notStarted ? `Starts ${fmtShortISO(program.start_date)}` : ended ? 'Done' : `${ph.duration_weeks} weeks`;
+      ? tr('Week {weekInPhase} of {duration_weeks}', { weekInPhase: program.weekInPhase, duration_weeks: ph.duration_weeks })
+      : notStarted ? tr('Starts {start_date}', { start_date: fmtShortISO(program.start_date) }) : ended ? tr('Done') : tr('{duration_weeks} weeks', { duration_weeks: ph.duration_weeks });
     return (
       <Pressable
         onPress={openPhase}
         style={({ pressed }) => [styles.phaseCard, { backgroundColor: pal.card, opacity: pressed ? 0.85 : 1 }]}
         accessibilityRole="button"
-        accessibilityLabel={`Open the ${ph.name} phase. ${when}${target ? `, ${target}` : ''}${pct != null ? `, ${pct} percent of the phase target` : ''}`}
+        accessibilityLabel={tr('Open the {name} phase. {when}{x}{x2}', { name: ph.name, when, x: target ? `, ${target}` : '', x2: pct != null ? tr(', {pct} percent of the phase target', { pct }) : '' })}
       >
-        <SectionLabel style={styles.phaseLabel}>{isCur ? 'Current phase' : notStarted ? 'First phase' : ended ? 'Last phase' : 'Phase'}</SectionLabel>
+        <SectionLabel style={styles.phaseLabel}>{isCur ? tr('Current phase') : notStarted ? tr('First phase') : ended ? tr('Last phase') : tr('Phase')}</SectionLabel>
         {/* The chevron sits a little below the name's middle, as measured on the reference. */}
         <View style={styles.phaseTitleRow}>
           <View style={{ flex: 1 }}>
@@ -588,7 +589,7 @@ export default function GoalPlanScreen() {
             <View style={[styles.jobBar, { backgroundColor: 'rgba(255,255,255,0.08)' }]}>
               <View style={[styles.jobFill, { width: `${Math.max(2, pct)}%`, backgroundColor: C.primary }]} />
             </View>
-            <Text style={[styles.pctText, { color: pal.muted }]}>{pct}% of phase target</Text>
+            <Text style={[styles.pctText, { color: pal.muted }]}>{tr('{pct}% of phase target', { pct })}</Text>
           </>
         )}
       </Pressable>
@@ -625,11 +626,11 @@ export default function GoalPlanScreen() {
     <View style={[styles.root, { backgroundColor: pal.bg, paddingTop: insets.top }]}>
       <HeroWash />
       <View style={styles.header}>
-        <Pressable onPress={back} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back" style={styles.headerBtn}>
+        <Pressable onPress={back} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('Back')} style={styles.headerBtn}>
           <ChevronLeftIcon size={28} strokeWidth={1.75} color={C.foreground} />
         </Pressable>
-        <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold, fontSize: 17, lineHeight: 22 }]}>Goal & Plan</Text>
-        <Pressable onPress={openMenu} hitSlop={12} accessibilityRole="button" accessibilityLabel="More" style={styles.headerBtn}>
+        <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold, fontSize: 17, lineHeight: 22 }]}>{tr('Goal & Plan')}</Text>
+        <Pressable onPress={openMenu} hitSlop={12} accessibilityRole="button" accessibilityLabel={tr('More')} style={styles.headerBtn}>
           <Icon name="more-horizontal" size={22} color={C.foreground} />
           {dronaWaiting > 0 && <View style={[styles.menuDot, { backgroundColor: C.primary }]} />}
         </Pressable>
@@ -650,21 +651,21 @@ export default function GoalPlanScreen() {
             <View style={[styles.emptyIconWrap, { backgroundColor: C.primarySubtle }]}>
               <Icon name="target" size={24} color={C.accentText} />
             </View>
-            <Text style={[T.cardTitle, { color: C.foreground, marginTop: S.xs }]}>No program yet</Text>
+            <Text style={[T.cardTitle, { color: C.foreground, marginTop: S.xs }]}>{tr('No program yet')}</Text>
             <Text style={[T.body, { color: C.mutedFg, textAlign: 'center' }]}>
-              Tell Drona AI your goal and it will lay out a phased plan, week by week, and keep your targets in step with it.
+              {tr('Tell Drona AI your goal and it will lay out a phased plan, week by week, and keep your targets in step with it.')}
             </Text>
             <Pressable
               onPress={() => { haptics.tap(); setCoachOpen(true); }}
               style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
               accessibilityRole="button"
-              accessibilityLabel="Build a program with Drona AI"
+              accessibilityLabel={tr('Build a program with Drona AI')}
             >
-              <Text style={[T.rowTitle, { color: C.primaryFg, fontWeight: FontWeight.bold }]}>Build a program</Text>
+              <Text style={[T.rowTitle, { color: C.primaryFg, fontWeight: FontWeight.bold }]}>{tr('Build a program')}</Text>
             </Pressable>
             {dronaWaiting > 0 && (
-              <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel="Open From Drona AI">
-                <Text style={[T.meta, { color: C.mutedFg }]}>From Drona AI · {dronaWaiting} waiting</Text>
+              <Pressable onPress={openFromDrona} hitSlop={8} accessibilityRole="button" accessibilityLabel={tr('Open From Drona AI')}>
+                <Text style={[T.meta, { color: C.mutedFg }]}>{tr('From Drona AI · {dronaWaiting} waiting', { dronaWaiting })}</Text>
               </Pressable>
             )}
           </View>
@@ -673,8 +674,8 @@ export default function GoalPlanScreen() {
             <Stagger index={0}>
               <Text style={[T.title, { color: C.foreground }]}>{program.title}</Text>
               <Text style={[T.body, { color: pal.muted, marginTop: S.xs }]}>
-                {notStarted ? `Starts ${fmtShortISO(program.start_date)}` : ended ? 'Program complete' : `Week ${weekOverall} of ${totalWeeks}`}
-                {'  ·  '}{ended ? `Ended ${fmtShortISO(program.target_date ?? endDateISO!)}` : `Ends ${fmtShortISO(program.target_date ?? endDateISO!)}`}
+                {notStarted ? tr('Starts {start_date}', { start_date: fmtShortISO(program.start_date) }) : ended ? tr('Program complete') : tr('Week {weekOverall} of {totalWeeks}', { weekOverall, totalWeeks })}
+                {'  ·  '}{ended ? tr('Ended {target_date}', { target_date: fmtShortISO(program.target_date ?? endDateISO!) }) : tr('Ends {target_date}', { target_date: fmtShortISO(program.target_date ?? endDateISO!) })}
               </Text>
             </Stagger>
             <Stagger index={1}>{renderHero()}</Stagger>
@@ -691,7 +692,7 @@ export default function GoalPlanScreen() {
                 <View style={styles.focus}>
                   <View style={{ marginTop: 0 }}><SparkleIcon size={18} color={C.primary} /></View>
                   <View style={{ flex: 1 }}>
-                    <SectionLabel style={styles.focusLabel}>This week's focus</SectionLabel>
+                    <SectionLabel style={styles.focusLabel}>{tr("This week's focus")}</SectionLabel>
                     <Text style={[styles.focusText, { color: C.foreground }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.9}>{focus}</Text>
                   </View>
                 </View>
@@ -704,7 +705,7 @@ export default function GoalPlanScreen() {
 
             {!hasMetrics && (
               <Text style={[T.meta, { color: C.textDim, textAlign: 'center', marginTop: S.xl, fontSize: 12, lineHeight: 16 }]}>
-                This program was built before phase metrics. Rebuild it with Drona AI to get a hero number and weekly status.
+                {tr('This program was built before phase metrics. Rebuild it with Drona AI to get a hero number and weekly status.')}
               </Text>
             )}
           </>
@@ -714,8 +715,8 @@ export default function GoalPlanScreen() {
       {/* The one action, pinned above the home indicator (FooterAction). */}
       {!loading && program && (
         <FooterAction
-          label={unbuilt ? (draftWaiting ? 'Review and save workouts' : "Build this phase's workouts") : 'Adjust with Drona AI'}
-          accessibilityLabel={unbuilt ? (draftWaiting ? "Review and save this phase's workouts" : "Build this phase's workouts") : 'Adjust this program with Drona AI'}
+          label={unbuilt ? (draftWaiting ? tr('Review and save workouts') : tr("Build this phase's workouts")) : tr('Adjust with Drona AI')}
+          accessibilityLabel={unbuilt ? (draftWaiting ? tr("Review and save this phase's workouts") : tr("Build this phase's workouts")) : tr('Adjust this program with Drona AI')}
           onPress={() => {
             if (unbuilt && currentPhase) buildSplitFor(currentPhase, true);
             else { setBuildSeed(null); setBuildPhaseId(null); setCoachOpen(true); }

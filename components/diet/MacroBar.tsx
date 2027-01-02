@@ -18,6 +18,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { FontSize, FontWeight, colorWithAlpha, mixHex } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   label: string;        // 'P' (compact) or 'Protein' (verbose)
@@ -71,8 +72,8 @@ export function MacroBar({ label, name, value, target, color, verbose = false, a
   const overStyle = useAnimatedStyle(() => ({ width: oFrac.value * trackW }));
 
   const a11yText = over
-    ? `${r(value)} of ${r(target)} grams, ${r(value - target)} over`
-    : `${r(value)} of ${r(target)} grams, ${r(target - value)} left`;
+    ? tr('{value} of {target} grams, {value2} over', { value: r(value), target: r(target), value2: r(value - target) })
+    : tr('{value} of {target} grams, {target2} left', { value: r(value), target: r(target), target2: r(target - value) });
 
   const trackH = verbose ? 6 : 5;
 
@@ -95,7 +96,7 @@ export function MacroBar({ label, name, value, target, color, verbose = false, a
       <Text style={[verbose ? s.valueVerbose : s.valueCompact, valueMinWidth != null && { minWidth: valueMinWidth }]} numberOfLines={1}>
         <Text style={{ color, fontWeight: FontWeight.medium }}>{r(value)}</Text>
         <Text style={{ color: C.textMuted }}>{verbose ? ` / ${r(target)} g` : `/${r(target)}`}</Text>
-        {over && <Text style={{ color, fontWeight: FontWeight.regular }}>{verbose ? ` · +${r(value - target)} over` : ` +${r(value - target)}`}</Text>}
+        {over && <Text style={{ color, fontWeight: FontWeight.regular }}>{verbose ? tr(' · +{value} over', { value: r(value - target) }) : ` +${r(value - target)}`}</Text>}
       </Text>
     </View>
   );

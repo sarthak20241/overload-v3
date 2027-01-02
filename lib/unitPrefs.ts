@@ -18,6 +18,7 @@
  */
 import { CM_PER_IN, fromCm, KG_PER_LB, type LengthUnit, type WeightUnit } from './bodyLog.ts';
 import { MASS_UNITS, VOLUME_UNITS } from './units.ts';
+import { dec, locale, tr } from './i18n.ts';
 
 export type { WeightUnit };
 /** 'ft' means feet and inches for height, and inches for the tape. */
@@ -164,17 +165,17 @@ export function weightNum(kg: number, unit: WeightUnit): string {
 }
 
 /** "60kg" / "132.3lbs". */
-export const weightText = (kg: number, unit: WeightUnit, gap = ''): string => `${weightNum(kg, unit)}${gap}${unit}`;
+export const weightText = (kg: number, unit: WeightUnit, gap = ''): string => `${dec(weightNum(kg, unit))}${gap}${unit}`;
 
 /** "-6.2 kg", the difference between the two numbers as they are shown. */
 const changeText = (from: number, to: number, unit: string, same: string): string => {
   const d = round(to - from, 1);
-  return d === 0 ? same : `${d < 0 ? '\u2212' : '+'}${Math.abs(d)} ${unit}`;
+  return d === 0 ? same : `${d < 0 ? '\u2212' : '+'}${dec(String(Math.abs(d)))} ${unit}`;
 };
 export const weightChangeText = (fromKg: number, toKg: number, unit: WeightUnit): string =>
-  changeText(Number(weightNum(fromKg, unit)), Number(weightNum(toKg, unit)), unit, 'Same weight');
+  changeText(Number(weightNum(fromKg, unit)), Number(weightNum(toKg, unit)), unit, tr('Same weight'));
 export const tapeChangeText = (from: number, to: number, unit: LengthUnit): string =>
-  changeText(fromCm(from, unit), fromCm(to, unit), unit, 'Same');
+  changeText(fromCm(from, unit), fromCm(to, unit), unit, tr('Same'));
 
 /** What a weight box is filled with. kg keeps two decimals, for 1.25 kg plates. */
 export function liftInput(kg: number, unit: WeightUnit): string {
@@ -368,7 +369,7 @@ function swapUnit(text: string, unit: string, to: string, f: (n: number) => numb
   const one = (s: string) => {
     const v = f(Number(s.replace(/,/g, '')));
     // A total that was whole stays whole: "4,915 kg" -> "10,836 lbs".
-    if (v >= 1000) return s.includes(',') ? Math.round(v).toLocaleString('en-US') : String(Math.round(v));
+    if (v >= 1000) return s.includes(',') ? Math.round(v).toLocaleString(locale('en-US')) : String(Math.round(v));
     return String(round(v, 1));
   };
   return text

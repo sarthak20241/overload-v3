@@ -184,3 +184,16 @@ Deno.test("a caller that gives no mode gets Quick: no lookup that costs money un
   await runOneMessage(args({ mode: null }));
   assert(JSON.stringify(bodies[0].messages).includes("Mode: Quick"));
 });
+
+Deno.test("a German app gets one language block after the others; an English app sends what it sent before", async () => {
+  const systemOf = async (language?: string) => {
+    const bodies = configure([[{ name: "log_meal", input: { lines: [guava] } }]]);
+    await runOneMessage({ ...args({}, []), ...(language ? { language } : {}) });
+    return bodies[0].system as { text: string; cache_control?: unknown }[];
+  };
+  const english = await systemOf();
+  const german = await systemOf("de");
+  assertEquals(german.slice(0, english.length), english);
+  assertEquals(german.length, english.length + 1);
+  assert(/German/.test(german[german.length - 1].text));
+});
