@@ -5900,14 +5900,14 @@
  },
  "db91b3e9-ea22-55c5-857e-9fef4fb06691": {
   "name": "Arm Circles",
-  "src": "gen/pairs/y12.mp4",
   "style": "gen",
-  "side": "R",
+  "src": "gen/pairs/p-arm-circles-side_none.mp4",
+  "side": "L",
   "live": [
-   "190",
-   "225",
+   "6",
+   "42",
    "cycle",
-   "2"
+   "1.5"
   ],
   "env": {
    "REPS": "4"
