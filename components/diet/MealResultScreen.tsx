@@ -99,6 +99,7 @@ interface Props {
   tier?: ParseSpeed | null;
   /** "Today", "Yesterday", "Sat, Nov 1": the day it goes to. */
   dayLabel: string;
+  isToday: boolean;
   notice?: string | null;
   proposalLabel?: string | null;
   /** The photos the meal was read from. Any: the photo card. */
@@ -139,7 +140,7 @@ interface Props {
 
 export function MealResultScreen(props: Props) {
   const {
-    open, meal, mealType, words, tier, dayLabel, notice, proposalLabel, photos, name, onName, adding, checkingIndex, updating,
+    open, meal, mealType, words, tier, dayLabel, isToday, notice, proposalLabel, photos, name, onName, adding, checkingIndex, updating,
     onClose, onDiscard, onAdd, onMealTypeChange, onMoveGroup, onPickDay, onEditItem, onRemoveItem, onSwapItem,
     onCheckItem, onStepAmount, onAcceptProposal, onDismissNotice, replyAction, onCorrect, onPhoto, onEditWords, linesRef, addRef,
   } = props;
@@ -710,9 +711,9 @@ export function MealResultScreen(props: Props) {
                 style={({ pressed }) => [s.primary, { opacity: frozen || micBusy ? 0.5 : pressed ? 0.85 : 1 }]}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: frozen || micBusy }}
-                accessibilityLabel={addLabel(destination, dayLabel)}
+                accessibilityLabel={addLabel(destination, dayLabel, isToday)}
               >
-                <Text style={s.primaryText} numberOfLines={1}>{adding ? tr('Adding...') : addLabel(destination, dayLabel)}</Text>
+                <Text style={s.primaryText} numberOfLines={1}>{adding ? tr('Adding...') : addLabel(destination, dayLabel, isToday)}</Text>
               </Pressable>
             </View>
           )}

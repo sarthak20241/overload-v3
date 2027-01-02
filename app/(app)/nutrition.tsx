@@ -3259,6 +3259,7 @@ export default function NutritionScreen() {
         words={shownReview ? shownReview.words ?? shownReview.raw : ''}
         tier={shownReview?.tier ?? null}
         dayLabel={dayLabel(shownReview?.dayIso ? dateFromYmd(shownReview.dayIso) : viewDate)}
+        isToday={(shownReview?.dayIso ?? viewIso) === todayIso}
         notice={flow.status === 'review' ? flow.notice ?? null : null}
         proposalLabel={flow.status === 'review' ? flow.proposal?.note ?? null : null}
         photos={shownReview?.photos}

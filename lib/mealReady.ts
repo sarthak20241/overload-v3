@@ -307,8 +307,8 @@ export function scaleLine<T extends AmountLine>(line: T, quantity: number): T {
 
 /** The Add button. A meal for any day but today says which day, so a meal
  *  restored the morning after is never added to yesterday silently. */
-export function addLabel(destination: string, dayLabel: string): string {
-  return dayLabel === tr('Today') ? tr('Add to {destination}', { destination }) : tr('Add to {destination} · {dayLabel}', { destination, dayLabel });
+export function addLabel(destination: string, dayLabel: string, isToday: boolean): string {
+  return isToday ? tr('Add to {destination}', { destination }) : tr('Add to {destination} · {dayLabel}', { destination, dayLabel });
 }
 
 /** The account a restored meal belongs to, after the signed-in key changes.

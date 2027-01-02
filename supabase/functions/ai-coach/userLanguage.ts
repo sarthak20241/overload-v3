@@ -36,6 +36,7 @@ export function languageRule(language: string): string {
 export function withLanguage<T>(system: T, language: string | null): T {
   if (!language) return system;
   const text = languageRule(language);
+  if (system == null) return text as T;
   if (typeof system === "string") return `${system}\n\n${text}` as T;
   return [...(system as unknown[]), { type: "text", text }] as T;
 }

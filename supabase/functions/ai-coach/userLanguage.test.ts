@@ -16,6 +16,8 @@ Deno.test("German comes after the cached blocks, which stay as they are", () => 
   assertEquals(out.length, 2);
   assertEquals(out[1].cache_control, undefined);
   assertEquals(withLanguage("a", "de"), `a\n\n${languageRule("de")}`);
+  // A call with no system prompt gets the rule alone.
+  assertEquals(withLanguage(undefined as unknown, "de"), languageRule("de"));
 });
 
 Deno.test("the rule keeps what the app looks up in English", () => {
