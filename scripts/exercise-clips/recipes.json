@@ -4568,15 +4568,14 @@
  "ee2671dc-48f8-4ce6-83a0-ebfe8060efb2": {
   "name": "Snatch",
   "style": "gen",
-  "src": "gen/pairs/p-snatch_none.mp4",
+  "src": "gen/pairs/p-snatch-full_none.mp4",
   "side": "L",
-  "env": {
-   "T0": "0",
-   "T1": "147",
-   "EASE": "0.3",
-   "CYCLES": "3",
-   "REPSEC": "5.6"
-  }
+  "live": [
+   "6",
+   "160",
+   "cycle",
+   "6.4"
+  ]
  },
  "f0af6155-7094-4d68-9944-92fddc5150d2": {
   "name": "Kettlebell Thruster",
@@ -5533,8 +5532,15 @@
  },
  "58261afd-41f9-5792-984c-40f7bc05163e": {
   "name": "Leg Circles",
-  "src": "stretch/Hip_Circles_Stretch.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-w-leg-circles_w-leg-circles.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "106",
+   "cycle",
+   "4.2"
+  ]
  },
  "8103fa4f-3638-57f1-8728-2f94751c663b": {
   "name": "Standing Knee Hug",
