@@ -12,6 +12,11 @@
 
 const LANGUAGES: Record<string, { name: string; tone: string }> = {
   de: { name: "German", tone: 'Informal: "du", never "Sie".' },
+  es: { name: "Spanish", tone: 'Informal: "tú", never "usted" or "vos", and words that work in Spain and in Latin America.' },
+  fr: { name: "French", tone: 'Informal: "tu", never "vous" for one person.' },
+  it: { name: "Italian", tone: 'Informal: "tu", never "Lei".' },
+  pt: { name: "Brazilian Portuguese", tone: 'Informal: "você".' },
+  nl: { name: "Dutch", tone: 'Informal: "je", never "u".' },
 };
 
 /** The language of this request, or null for English (or one we do not have). */

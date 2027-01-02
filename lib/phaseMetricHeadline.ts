@@ -200,7 +200,7 @@ export function planRowLine(
   if (pillar === 'eat') {
     const bits = [
       parts.kcal != null ? `${parts.kcal.toLocaleString(locale('en-US'))} kcal` : null,
-      parts.proteinG != null ? `${parts.proteinG} g protein` : null,
+      parts.proteinG != null ? tr('{n} g protein', { n: parts.proteinG }) : null,
     ].filter(Boolean);
     return { text: bits.join(' · ') || tr('Daily targets'), status: null };
   }

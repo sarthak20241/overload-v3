@@ -71,7 +71,7 @@ import {
 } from '@/lib/dronaCard';
 import { useWorkout } from '@/hooks/useWorkout';
 import { actionTarget } from '@/lib/dronaRules';
-import { todayReason } from '@/lib/todayReason';
+import { patternReason, todayReason } from '@/lib/todayReason';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { weightIn } from '@/lib/unitPrefs';
 import { pickToday, pickUpNext, resolveToday, type PickProgram } from '@/lib/todayPick';
@@ -83,7 +83,7 @@ import { armRecommendationStart, recordRecommendationVisit, type RecommendationV
 import { recommendationSnapshot } from '../../supabase/functions/_shared/todayRecommendationHistory';
 import { onTodayPickChanged, onTodayPlanChanged } from '@/lib/todayPickBus';
 import { dayWorkoutRoutine, setDayWorkoutStart, type DayWorkout, type DayWorkoutRoutine } from '@/lib/dayWorkout';
-import { dismissSplitPrompt, patternLine, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
+import { dismissSplitPrompt, readSplitPromptDismissed, saveHistorySplit, splitSignature, type HistorySplit } from '@/lib/historySplit';
 import { mergePendingRoutines } from '@/lib/routineQueue';
 import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { DoneTodaySheet, type DoneWorkout, type UpNext } from '@/components/workout/DoneTodaySheet';
@@ -953,7 +953,7 @@ function DashboardScreen() {
         kind: 'planned' as const,
         routine: historyRoutine(pick.split) as any,
         fromProgram: false,
-        reason: patternLine(pick.why),
+        reason: patternReason(pick.why),
         reasonWhole: true,
         split: pick.split,
       };
@@ -966,7 +966,7 @@ function DashboardScreen() {
       routine: pick.routine,
       fromProgram: pick.fromProgram,
       reason: pick.why
-        ? patternLine(pick.why)
+        ? patternReason(pick.why)
         : todayReason({ routine: pick.routine as any, workouts: workouts as any, unit: units.lift }),
       reasonWhole: !!pick.why,
     };
@@ -980,7 +980,7 @@ function DashboardScreen() {
     const { tomorrow, pick } = pickUpNext({ routines, workouts: workouts as any, program, restDays });
     if (pick.kind === 'new') return { kind: 'new' };
     if (pick.kind === 'history') {
-      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: patternLine(pick.why, 1) };
+      return { kind: 'planned', routine: historyRoutine(pick.split), tomorrow: false, reason: patternReason(pick.why, 1) };
     }
     if (pick.kind === 'rest') {
       const name = pick.next.name?.trim() || tr('Your next session');
@@ -996,7 +996,7 @@ function DashboardScreen() {
       routine: pick.routine,
       tomorrow: pick.scheduled,
       reason: pick.why
-        ? patternLine(pick.why, 1)
+        ? patternReason(pick.why, 1)
         : todayReason({ routine: pick.routine as any, workouts: workouts as any, now: tomorrow, unit: units.lift }),
     };
   }, [todaySuggestion.kind, routines, workouts, program, restDays, historyRoutine, units.lift]);

@@ -17,8 +17,8 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { textInUnits } from '@/lib/unitPrefs';
 import { FontSize, FontWeight, LetterSpacing, Radius, Spacing } from '@/constants/theme';
 import { REST, shortDayLabel, weekPatternFor } from '@/lib/weekPattern';
-import { fuelDaysText } from '@/lib/fuelDays';
-import { activityText } from '@/lib/activityGoals';
+import { fuelDaysShown } from '@/lib/fuelDays';
+import { activityShown } from '@/lib/activityGoals';
 import { haptics } from '@/lib/haptics';
 import type { GeneratedProgram } from '@/lib/programData';
 import type { PlanChange, PlanPart } from '@/lib/planEdit';
@@ -152,9 +152,9 @@ export function ProgramRoad({
       // along when the phase has them.
       const directives = [
         { icon: 'utensils' as const, label: 'DIET', text: ph.diet_directive ?? null },
-        { icon: 'flame' as const, label: 'FUEL DAYS', text: ph.fuel_days && ph.fuel_days.length > 0 ? fuelDaysText(ph.fuel_days) : null },
+        { icon: 'flame' as const, label: 'FUEL DAYS', text: ph.fuel_days && ph.fuel_days.length > 0 ? fuelDaysShown(ph.fuel_days) : null },
         { icon: 'dumbbell' as const, label: 'TRAINING', text: ph.training_directive ?? null },
-        { icon: 'footprints' as const, label: 'MOVEMENT', text: ph.activity ? activityText(ph.activity) : null },
+        { icon: 'footprints' as const, label: 'MOVEMENT', text: ph.activity ? activityShown(ph.activity) : null },
         { icon: 'moon' as const, label: 'RECOVERY', text: ph.readiness_directive ?? null },
       ].filter((d) => !!d.text).map((d) => ({ ...d, text: textInUnits(d.text!, units, d.label === 'TRAINING' ? 'lift' : 'body') })) as Directive[];
       return {

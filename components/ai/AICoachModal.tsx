@@ -3145,9 +3145,9 @@ function ChatScreen({
             <Text style={{ color: C.accentText, fontSize: FontSize.xs, fontWeight: FontWeight.semibold, letterSpacing: 0.3 }}>{tr('NEW TARGETS')}</Text>
           </View>
           <Text style={{ color: C.foreground, fontSize: FontSize.base, fontWeight: FontWeight.semibold }}>
-            {[`${targetProposal.calories} kcal`, `${targetProposal.protein_g}g protein`,
-              targetProposal.carb_g != null ? `${targetProposal.carb_g}g carb` : null,
-              targetProposal.fat_g != null ? `${targetProposal.fat_g}g fat` : null].filter(Boolean).join(' · ')}
+            {[`${targetProposal.calories} kcal`, tr('{n}g protein', { n: targetProposal.protein_g }),
+              targetProposal.carb_g != null ? tr('{n}g carb', { n: targetProposal.carb_g }) : null,
+              targetProposal.fat_g != null ? tr('{n}g fat', { n: targetProposal.fat_g }) : null].filter(Boolean).join(' · ')}
           </Text>
           {targetProposal.rationale && (
             <Text style={{ color: C.mutedFg, fontSize: FontSize.sm, lineHeight: 19 }}>{targetProposal.rationale}</Text>

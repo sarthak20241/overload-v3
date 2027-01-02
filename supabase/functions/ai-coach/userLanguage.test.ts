@@ -20,6 +20,14 @@ Deno.test("German comes after the cached blocks, which stay as they are", () => 
   assertEquals(withLanguage(undefined as unknown, "de"), languageRule("de"));
 });
 
+Deno.test("each language of the app has its own rule, with its name and its informal address", () => {
+  const want = { de: ["German", '"du"'], es: ["Spanish", '"tú"'], fr: ["French", '"tu"'], it: ["Italian", '"tu"'], pt: ["Brazilian Portuguese", '"você"'], nl: ["Dutch", '"je"'] };
+  for (const [lang, words] of Object.entries(want)) {
+    assertEquals(requestLanguage({ language: lang }), lang);
+    for (const word of words) assert(languageRule(lang).includes(word), `${lang} ${word}`);
+  }
+});
+
 Deno.test("the rule keeps what the app looks up in English", () => {
   const rule = languageRule("de");
   for (const word of ["German", "du", "exercise name", "ids", "enum", "muscle groups"]) assert(rule.includes(word), word);

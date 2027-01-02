@@ -12,7 +12,7 @@
  */
 
 /** The lowest daily calorie target the app sets. lib/onboarding imports it. */
-import { locale, tr } from './i18n.ts';
+import { dec, locale, tr } from './i18n.ts';
 export const CALORIE_FLOOR = 1200;
 /** Energy in one kg of body weight change. lib/onboarding imports it. */
 export const KCAL_PER_KG = 7700;
@@ -50,7 +50,7 @@ const LOSS_FAST = 0.75;
 const LOSS_VERY_FAST = 1.25;
 const GAIN_FAST = 0.4;
 
-const pctText = (p: number) => `${Number(p.toFixed(1))}%`;
+const pctText = (p: number) => dec(`${Number(p.toFixed(1))}%`);
 // Down to the 0.05 grid, so a promised pace is never faster than the floor
 // allows (the tiny epsilon keeps an exact 0.7 from flooring to 0.65).
 const floor05 = (v: number) => Math.floor(v / 0.05 + 1e-6) * 0.05;

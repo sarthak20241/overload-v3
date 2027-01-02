@@ -64,10 +64,10 @@ import { warmupLabel } from '@/lib/warmup';
 import { effortWord } from '@/lib/workoutEffort';
 import { ACTIVITY_ICON } from '@/components/workout/ActivityTodayRow';
 import { RouteParam } from '@/components/ui/RouteParam';
-import { locale, tr } from '@/lib/i18n';
+import { locale, tr, weekLetters } from '@/lib/i18n';
 
 
-const WEEK_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEK_LABELS = weekLetters();
 const WORKOUT_NOUN: [string, string] = ['workout', 'workouts'];
 const ACTIVITY_NOUN: [string, string] = ['activity', 'activities'];
 const MONTH_NAMES = [

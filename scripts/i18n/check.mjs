@@ -1,7 +1,8 @@
 /**
- * Does every word people read have a German one?
+ * Does every word people read have one in each language (lib/i18n/<lang>.ts)?
  *
  *   node scripts/i18n/check.mjs            what is missing, wrong or not used any more
+ *   node scripts/i18n/check.mjs es         one language
  *   node scripts/i18n/check.mjs --json     every tr() sentence with the places it is used
  *
  * Wrong = a {value} that is in one language and not in the other: it would show
@@ -45,19 +46,30 @@ if (process.argv.includes('--json')) {
   process.exit(0);
 }
 
-const list = ts.transpileModule(fs.readFileSync('lib/i18n/de.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { de, SHOWN } = await import(`data:text/javascript;base64,${Buffer.from(list).toString('base64')}`);
-const has = (k) => Object.hasOwn(de, k) || Object.hasOwn(de, k.trim());
+const read = async (lang) => {
+  const js = ts.transpileModule(fs.readFileSync(`lib/i18n/${lang}.ts`, 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
+  return import(`data:text/javascript;base64,${Buffer.from(js).toString('base64')}`);
+};
 const vars = (s) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join(' ');
+const all = fs.readdirSync('lib/i18n').filter((f) => /^[a-z]{2}\.ts$/.test(f)).map((f) => f.slice(0, 2));
+const asked = process.argv.slice(2).filter((a) => all.includes(a));
 
-const missing = [...used.keys()].filter((k) => !has(k));
-const wrong = Object.entries(de).filter(([k, v]) => !v || vars(k) !== vars(v));
-const known = new Set([...used.keys()].flatMap((k) => [k, k.trim()]).concat(SHOWN));
-const old = Object.keys(de).filter((k) => !known.has(k));
+// German lists the words that come from data too; every language needs the same ones.
+const { SHOWN } = await read('de');
+const needed = new Map([...used, ...SHOWN.map((k) => [k, ['a word from data (SHOWN in de.ts)']])]);
+const known = new Set([...needed.keys()].flatMap((k) => [k, k.trim()]));
 
 for (const u of unclear) console.log(`NOT CLEAR  ${u}`);
-for (const k of missing) console.log(`MISSING    ${JSON.stringify(k)}  ${used.get(k)[0]}`);
-for (const [k, v] of wrong) console.log(`WRONG      ${JSON.stringify(k)} -> ${JSON.stringify(v)}`);
-if (old.length) console.log(`${old.length} sentences in de.ts are not used any more${process.argv.includes('--old') ? ':\n' + old.join('\n') : ' (--old lists them)'}`);
-console.log(`${used.size} sentences, ${missing.length} missing, ${wrong.length} wrong.`);
-process.exit(missing.length || wrong.length || unclear.length ? 1 : 0);
+let bad = unclear.length;
+for (const lang of asked.length ? asked : all) {
+  const list = (await read(lang))[lang];
+  const missing = [...needed.keys()].filter((k) => !Object.hasOwn(list, k) && !Object.hasOwn(list, k.trim()));
+  const wrong = Object.entries(list).filter(([k, v]) => !v || v.includes('||') || vars(k) !== vars(v));
+  const old = Object.keys(list).filter((k) => !known.has(k));
+  for (const k of missing) console.log(`${lang} MISSING    ${JSON.stringify(k)}  ${needed.get(k)[0]}`);
+  for (const [k, v] of wrong) console.log(`${lang} WRONG      ${JSON.stringify(k)} -> ${JSON.stringify(v)}`);
+  if (old.length) console.log(`${lang} ${old.length} sentences are not used any more${process.argv.includes('--old') ? ':\n' + old.join('\n') : ' (--old lists them)'}`);
+  console.log(`${lang}  ${needed.size} sentences, ${missing.length} missing, ${wrong.length} wrong.`);
+  bad += missing.length + wrong.length;
+}
+process.exit(bad ? 1 : 0);

@@ -15,7 +15,21 @@
  */
 
 import { weightText, type WeightUnit } from './unitPrefs.ts';
-import { tr, trMuscle } from './i18n.ts';
+import { language, tr, trMuscle } from './i18n.ts';
+import { patternLine, type PatternWhy } from '../supabase/functions/_shared/ownPattern.ts';
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Why the day comes next in what they really train (`patternLine`), in the app's language. */
+export function patternReason(why: PatternWhy, daysAhead = 0): string {
+  if (language() === 'en') return patternLine(why, daysAhead);
+  if (why.clue === 'weekday') return tr('{day}: you did this {times} of the last {of} times.', { day: tr(WEEKDAYS[why.weekday]), times: why.times, of: why.of });
+  if (why.clue === 'order') return tr('After {after}: you did this {times} of the last {of} times.', { after: why.after, times: why.times, of: why.of });
+  if (why.clue === 'moved') return tr('{day} is your rest day, so this moved.', { day: tr(WEEKDAYS[why.weekday]) });
+  const days = why.days - daysAhead;
+  const last = days <= 0 ? tr('You last did this today.') : days === 1 ? tr('You last did this yesterday.') : tr('You last did this {days} days ago.', { days });
+  return why.longest ? `${last} ${tr('It has waited longest.')}` : last;
+}
 
 export interface ReasonSet {
   completed?: boolean;
