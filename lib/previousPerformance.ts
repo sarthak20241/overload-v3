@@ -12,6 +12,7 @@
 import { getPendingWorkouts } from '@/lib/syncQueue';
 import { applyEditsToDashboardRows, applyEditsToHistoryRows } from '@/lib/editQueue';
 import { readCache } from '@/lib/localCache';
+import { getGuestWorkouts } from '@/lib/guestStore';
 import { countsAsWorkingSet } from '@/components/workout/SetTypeBadge';
 
 type Sets = { weight_kg: number; reps: number }[];
@@ -207,4 +208,45 @@ export function getLocalAllTimeBestWeight(
     if (best[key] !== undefined) result[name] = best[key];
   }
   return result;
+}
+
+/**
+ * When each exercise was last done, from the workouts on this phone: lower-case
+ * name -> time in ms, newest first. For the exercise search (lib/exerciseSearch)
+ * and the "Recent" rows of the Add Exercise sheet.
+ */
+export function getLocalLastDone(userId: string | null | undefined, isGuest = false): Map<string, number> {
+  const last = new Map<string, number>();
+  const add = (name: unknown, time: number) => {
+    const key = String(name ?? '').trim().toLowerCase();
+    if (key && time > (last.get(key) ?? 0)) last.set(key, time);
+  };
+  const addGrouped = (w: any) => {
+    const time = Date.parse(w.finished_at ?? w.started_at) || 0;
+    for (const ex of w.exercises ?? []) {
+      if ((ex?.sets ?? []).some((s: any) => s?.completed !== false)) add(ex.name, time);
+    }
+  };
+  if (isGuest) {
+    getGuestWorkouts().forEach(addGrouped);
+  } else if (userId) {
+    for (const e of getPendingWorkouts(userId)) {
+      const time = (Date.parse(e.startedAtIso) || 0) + (e.durationSeconds || 0) * 1000;
+      for (const ex of e.exercises) if (ex.sets.length > 0) add(ex.def.name, time);
+    }
+    const seen = new Set<string>();
+    const isNew = (w: any) => !w?.id || (!seen.has(w.id) && !!seen.add(w.id));
+    for (const w of applyEditsToDashboardRows(userId, [
+      ...(readCache<any[]>('analyticsWorkouts', userId) ?? []),
+      ...(readCache<any[]>('dashboardWorkouts', userId) ?? []),
+    ])) {
+      if (!isNew(w)) continue;
+      const time = Date.parse(w.finished_at ?? w.started_at) || 0;
+      for (const s of w.workout_sets ?? w.sets ?? []) if (s?.completed !== false) add(s?.exercises?.name, time);
+    }
+    for (const w of applyEditsToHistoryRows(userId, readCache<any[]>('historyWorkouts', userId) ?? [])) {
+      if (isNew(w)) addGrouped(w);
+    }
+  }
+  return new Map([...last].sort((a, b) => b[1] - a[1]));
 }

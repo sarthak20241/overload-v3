@@ -99,6 +99,10 @@ export interface ExerciseDef {
   /** Demo image URLs (Phase E catalog). Present on DB-backed rows; absent on the
    * static seed + customs. Carried so pickers can show thumbnails later. */
   image_urls?: string[];
+  /** The exact muscle and the equipment it needs, for the search and the
+   * filters (lib/exerciseSearch). Catalog rows only. */
+  target_muscle?: string | null;
+  equipment?: string[] | null;
 }
 
 /**
@@ -232,17 +236,8 @@ export const EXERCISE_LIBRARY: ExerciseDef[] = [
   { name: 'Hanging Leg Raise', muscle_group: 'Core', category: 'Bodyweight', metric_type: 'bodyweight_reps' },
 ];
 
-/** Search exercises by name or muscle group */
-export function searchExercises(query: string, library = EXERCISE_LIBRARY): ExerciseDef[] {
-  const q = query.toLowerCase().trim();
-  if (!q) return library;
-  return library.filter(
-    (e) =>
-      e.name.toLowerCase().includes(q) ||
-      e.muscle_group.toLowerCase().includes(q) ||
-      e.category.toLowerCase().includes(q),
-  );
-}
+/** Well-known names, lower case: they lead in the search and the swap list. */
+export const COMMON_EXERCISE_NAMES: ReadonlySet<string> = new Set(EXERCISE_LIBRARY.map((e) => e.name.toLowerCase()));
 
 /** Get exercises grouped by muscle group */
 export function exercisesByMuscle(library = EXERCISE_LIBRARY) {
