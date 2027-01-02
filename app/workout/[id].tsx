@@ -3648,7 +3648,7 @@ export default function ActiveWorkoutScreen() {
                   </Animated.View>
                 )}
                 <View style={styles.setHeadRow}>
-                  <Text style={[styles.setHeadCell, styles.colSet, { color: C.textDim }]}>{tr('SET')}</Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1.1} style={[styles.setHeadCell, styles.colSet, { color: C.textDim }]}>{tr('SET')}</Text>
                   {showIntensity && (
                     <Text style={[styles.setHeadCell, styles.colRpe, { color: C.textDim }]}>{rpeScale === 'rir' ? 'RIR' : 'RPE'}</Text>
                   )}
