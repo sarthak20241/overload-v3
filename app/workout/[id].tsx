@@ -74,7 +74,7 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { haptics } from '@/lib/haptics';
 import { askForReview, noteWorkoutSaved } from '@/lib/storeReview';
-import { hasSavedPr } from '@/lib/reviewPrompt';
+import { savedPrCount } from '@/lib/reviewPrompt';
 import { roundVolume, abbreviateNumber, formatDuration, parseDuration } from '@/lib/format';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
@@ -248,6 +248,8 @@ interface WorkoutRecap {
   setCount: number;
   exerciseCount: number;
   counts: Record<string, number>;
+  /** Exercises with a new best weight, from the saved sets. */
+  prCount: number;
   /** Drives which body silhouette the card draws; null falls back to male. */
   gender: string | null;
 }
@@ -433,7 +435,7 @@ export default function ActiveWorkoutScreen() {
   // Whether the session just saved earned a store rating ask (lib/storeReview).
   // Asked only after the share card is gone, never on top of it.
   const reviewDueRef = useRef<Promise<boolean> | null>(null);
-  // Whether the workout as saved holds a PR (hasSavedPr), set at save time
+  // Whether the workout as saved holds a PR (savedPrCount), set at save time
   // because finishWorkout() empties the exercises before the review ask runs.
   const savedPrRef = useRef(false);
   // PRs hit this session, reported on workout_completed. Screen-local: the
@@ -2933,7 +2935,7 @@ export default function ActiveWorkoutScreen() {
       // heatmap: completed sets per muscle group, warmups included (they're
       // work the body did, even though they don't count toward volume).
       const savedExercises = exercises.filter(keepInSavedWorkout);
-      savedPrRef.current = hasSavedPr(savedExercises.map((e) => ({
+      const recapPrs = savedPrCount(savedExercises.map((e) => ({
         allTimeBestWeight: e.allTimeBestWeight,
         previousSets: e.previousSets,
         sets: e.sets.map((s) => ({
@@ -2944,6 +2946,7 @@ export default function ActiveWorkoutScreen() {
           weight_kg_right: s.weight_kg_right,
         })),
       })));
+      savedPrRef.current = recapPrs > 0;
       const recapCounts: Record<string, number> = {};
       savedExercises.forEach((e) => {
         const group = e.exercise.muscle_group;
@@ -2961,6 +2964,7 @@ export default function ActiveWorkoutScreen() {
         setCount: allCompleted.length,
         exerciseCount: savedExercises.length,
         counts: recapCounts,
+        prCount: recapPrs,
         gender: readCache<{ profile: { gender?: string | null } | null }>('profile', user?.id)
           ?.profile?.gender ?? null,
       };
@@ -4548,6 +4552,7 @@ export default function ActiveWorkoutScreen() {
               setCount={shareRecap.setCount}
               exerciseCount={shareRecap.exerciseCount}
               counts={shareRecap.counts}
+              prCount={shareRecap.prCount}
               gender={shareRecap.gender}
               photo={recapPhoto}
             />

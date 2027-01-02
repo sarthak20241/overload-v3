@@ -150,6 +150,7 @@ export function KeepPhotoRow({ shot, onShot }: { shot: PickedShot; onShot: RowPr
         )}
         <Pressable onPress={() => onShot(null)} hitSlop={6} accessibilityRole="button" accessibilityLabel={tr('Take the photo out of the picture')} style={[s.out, !userId && s.btn, { borderColor: C.border }]}>
           <Icon name="x" size={16} color={C.textSecondary} />
+          {!userId && <Text style={[s.text, { color: C.textSecondary }]} maxFontSizeMultiplier={1.2}>{tr('Take the photo out of the picture')}</Text>}
         </Pressable>
       </View>
       <PhotoSheet draft={draft} weights={weights} tape={tape.days} saving={saving} onClose={() => setDraft(null)} onSave={save} onDelete={() => {}} />
