@@ -928,8 +928,16 @@
  },
  "335699ab-0295-4617-bf98-27295fe287b0": {
   "name": "Hammer Curl",
-  "src": "gen/hammer-curl.mp4",
-  "style": "gen"
+  "style": "gen",
+  "src": "gen/pairs/p-db-floor-press2_hammer-curl2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "33ffd429-b7ba-4d24-8bcd-2931b3af92f1": {
   "name": "Plank",
@@ -998,14 +1006,17 @@
   }
  },
  "39ba76eb-b8b4-41c1-ad9d-f8f106a94e0d": {
-  "end": 13.2,
-  "env": {
-   "CY": "0.55"
-  },
   "name": "Dumbbell Floor Press",
-  "src": "rawC/c048.mp4",
-  "start": 11.0,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-db-floor-press2_hammer-curl2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "10",
+   "T1": "236",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "3c27bcda-8979-4add-bd9a-2a3858dd9515": {
   "name": "Tricep Dumbbell Kickback",
@@ -1255,14 +1266,17 @@
   }
  },
  "539a6f75-0868-4929-acc6-cb387166fada": {
-  "end": 5.0,
-  "env": {
-   "BAND": "0.12,0.83"
-  },
   "name": "Standing Dumbbell Triceps Extension",
-  "src": "rawC/c065.mp4",
-  "start": 2.0,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-weighted-pull-up2_standing-db-triceps2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "38",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "545b8ff5-f105-4d12-96ce-25cec1f161e3": {
   "name": "Weighted Sit-Ups - With Bands",
@@ -1330,14 +1344,18 @@
   }
  },
  "5978d5c5-c2f7-4adf-a01b-f0feaed4509e": {
-  "end": 26.5,
-  "env": {
-   "BAND": "0.28,0.98"
-  },
   "name": "Bent Over Two-Dumbbell Row",
-  "src": "rawC/c038.mp4",
-  "start": 22.5,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-db-row2_cable-deadlift2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "38",
+   "T1": "76",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.5"
+  }
  },
  "59da9106-9cc4-4318-b280-59118e2c74da": {
   "name": "Burpee",
@@ -1850,14 +1868,17 @@
   }
  },
  "834ff2ec-6372-48ff-9add-c2260fc7a880": {
-  "end": 5.0,
-  "env": {
-   "BAND": "0.12,0.83"
-  },
   "name": "Tricep Extension",
-  "src": "rawC/c065.mp4",
-  "start": 2.0,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-weighted-pull-up2_standing-db-triceps2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "6",
+   "T1": "38",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "83ce66ac-9a75-4639-8453-1b67875873c2": {
   "name": "Russian Twist",
@@ -2908,8 +2929,16 @@
  },
  "cc75d944-1ea6-4a57-91df-b8a81a7d3ae5": {
   "name": "Hammer Curls",
-  "src": "gen/hammer-curl.mp4",
-  "style": "gen"
+  "style": "gen",
+  "src": "gen/pairs/p-db-floor-press2_hammer-curl2.mp4",
+  "side": "R",
+  "env": {
+   "T0": "20",
+   "T1": "118",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "d455b9ba-91d5-41a9-8f6e-fdc21b39150d": {
   "name": "Back Flyes - With Bands",
@@ -3532,8 +3561,16 @@
  },
  "f3e4be1c-94fb-440f-85ef-b6a540bff841": {
   "name": "Weighted Pull Ups",
-  "src": "gen/weighted-pull-ups.mp4",
-  "style": "gen"
+  "style": "gen",
+  "src": "gen/pairs/p-weighted-pull-up2_standing-db-triceps2.mp4",
+  "side": "L",
+  "env": {
+   "T0": "13",
+   "T1": "61",
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "EVEN": "1"
+  }
  },
  "f21116c6-cdfc-4437-9ac9-774c4304c40c": {
   "name": "Ab Roller",
@@ -4846,12 +4883,15 @@
  },
  "5a5974a1-6663-4865-bcc2-0f1fdb3402bc": {
   "name": "lat pullover",
-  "src": "gen/lat-pullover.mp4",
   "style": "gen",
-  "env": {
-   "WIDE": "1",
-   "XF": "0.3"
-  }
+  "src": "gen/pairs/p-row-raised3_lat-pullover.mp4",
+  "side": "R",
+  "live": [
+   "40",
+   "109",
+   "pingpong",
+   "4"
+  ]
  },
  "f52a56ac-224b-4f96-87c3-0ab0fd856834": {
   "name": "Alternate Leg Diagonal Bound",
@@ -4906,12 +4946,15 @@
  },
  "efbde3f6-a7b7-4bd5-b04b-b4d7869f5fe8": {
   "name": "Elevated Cable Rows",
-  "src": "gen/cable-row.mp4",
   "style": "gen",
-  "env": {
-   "WIDE": "1",
-   "XF": "0.3"
-  }
+  "src": "gen/pairs/p-row-raised3_lat-pullover.mp4",
+  "side": "L",
+  "live": [
+   "20",
+   "82",
+   "pingpong",
+   "3.8"
+  ]
  },
  "d29cf396-480f-42f8-a1b5-28fc312c8099": {
   "name": "Advanced Kettlebell Windmill",
@@ -5757,8 +5800,15 @@
  },
  "bc0986c4-4cfa-4b07-a655-a9ba52230baa": {
   "name": "Box Squat",
-  "src": "gen/box-squat.mp4",
-  "style": "gen"
+  "style": "gen",
+  "src": "gen/pairs/p-atlas-stones_box-squat.mp4",
+  "side": "R",
+  "live": [
+   "44",
+   "206",
+   "pingpong",
+   "4.5"
+  ]
  },
  "a6999f1f-e2fd-4137-b0e3-119d2edf4ef7": {
   "name": "Cable Hip Adduction",
@@ -7544,14 +7594,14 @@
  "a3e3cc91-0546-4d97-afb5-07fbf7f4d4a6": {
   "name": "Alternating Kettlebell Row",
   "style": "gen",
-  "src": "gen/pairs/p-gorilla-row_cable-hip-flexion.mp4",
+  "src": "gen/pairs/p-alt-kb-row7_none.mp4",
   "side": "L",
-  "env": {
-   "T0": "56",
-   "T1": "122",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "live": [
+   "104",
+   "208",
+   "cycle",
+   "4.3333"
+  ]
  },
  "e1be2d0f-d342-4131-8e57-a8f43773fae3": {
   "name": "Ring Dips",
@@ -7594,13 +7644,15 @@
  "629c9f58-94c9-492a-ac12-7b4dcc7afcd2": {
   "name": "Cable Deadlifts",
   "style": "gen",
-  "src": "gen/pairs/p-one-arm-kb-swing2_cable-deadlift.mp4",
+  "src": "gen/pairs/p-db-row2_cable-deadlift2.mp4",
   "side": "R",
   "env": {
-   "T0": "37",
-   "T1": "88",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "2",
+   "T1": "66",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.5"
   }
  },
  "ce39b46d-3062-43ba-935c-03544f063adf": {
