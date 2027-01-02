@@ -6,6 +6,8 @@ import { fr } from './i18n/fr.ts';
 import { it } from './i18n/it.ts';
 import { nl } from './i18n/nl.ts';
 import { pt } from './i18n/pt.ts';
+import { DAY_NAMES } from '../supabase/functions/_shared/fuelDays.ts';
+import { heroStatusLine, METRIC_STATUSES } from '../supabase/functions/_shared/phaseMetrics.ts';
 
 const LISTS = { de, es, fr, it, pt, nl } as const;
 
@@ -115,4 +117,11 @@ Deno.test('a short date in the order of the language', () => {
   setLanguage('de'); assertEquals(shortDate('Dez', 20), '20. Dez');
   setLanguage('es'); assertEquals(shortDate('Dic', 20), '20 dic'); // small in a date, capital alone under a chart
   setLanguage('en');
+});
+
+Deno.test('words the app builds while it runs have a translation in every language', () => {
+  const built = [...DAY_NAMES, ...METRIC_STATUSES.map(heroStatusLine)].filter(Boolean);
+  for (const [name, list] of Object.entries({ de, es, fr, it, pt, nl }) as [string, Record<string, string>][]) {
+    assertEquals(built.filter((w) => !list[w]), [], name);
+  }
 });
