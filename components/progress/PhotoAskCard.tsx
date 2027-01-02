@@ -14,6 +14,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useBodyPause } from '@/hooks/useBodyPause';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 export function PhotoAskCard({ title, line, saved, onAdd, onLater }: {
   title: string; line: string;
@@ -31,7 +32,7 @@ export function PhotoAskCard({ title, line, saved, onAdd, onLater }: {
       <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(150)} style={s.back} accessibilityViewIsModal importantForAccessibility="yes">
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]} onPress={onLater} accessibilityElementsHidden importantForAccessibility="no" />
         <Animated.View entering={ZoomIn.duration(240)} style={[s.card, { backgroundColor: C.elevated, borderColor: C.borderSubtle }]}>
-          <PressableScale onPress={onAdd} accessibilityRole="button" accessibilityLabel={`${title}. ${line} ${saved ?? ''} Open the camera`} style={s.picture}>
+          <PressableScale onPress={onAdd} accessibilityRole="button" accessibilityLabel={tr('{title}. {line} {saved} Open the camera', { title, line, saved: saved ?? '' })} style={s.picture}>
             <Viewfinder width={186} background={C.muted} line={C.foreground} figure={C.handle} />
             <View style={[s.button, { backgroundColor: C.elevated }]}>
               <View style={[s.shoot, { backgroundColor: C.accent }]}><Icon name="camera" size={28} color={C.primaryFg} /></View>
@@ -45,7 +46,7 @@ export function PhotoAskCard({ title, line, saved, onAdd, onLater }: {
               <Text style={[s.privateText, { color: C.textSecondary }]}>{saved}</Text>
             </View>
           )}
-          <Pressable onPress={onLater} hitSlop={10} accessibilityRole="button" accessibilityLabel="Not now" style={s.x}><Icon name="x" size={18} color={C.textMuted} /></Pressable>
+          <Pressable onPress={onLater} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Not now')} style={s.x}><Icon name="x" size={18} color={C.textMuted} /></Pressable>
         </Animated.View>
       </Animated.View>
     </Portal>

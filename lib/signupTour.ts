@@ -10,6 +10,7 @@
  * done, because the build may still be running when it shows.
  */
 
+import { tr } from './i18n.ts';
 export type TourSceneId = 'welcome' | 'train' | 'eat' | 'adapt' | 'plan';
 
 export interface TourScene {
@@ -29,11 +30,11 @@ export const TOUR_SCENE_MS = 4500;
 export function tourScenes(firstName: string | null, phaseLine: string | null): TourScene[] {
   const name = firstName?.trim().split(/\s+/)[0] ?? '';
   return [
-    { id: 'welcome', title: name ? `You’re in, ${name}.` : 'You’re in.', sub: 'I’m building your first week now.' },
-    { id: 'train', title: 'Every set counts.', sub: 'Log weight and reps in one tap.' },
-    { id: 'eat', title: 'Just say what you ate.', sub: 'I work out the calories and protein.' },
-    { id: 'adapt', title: 'I adjust as you go.', sub: 'Your plan changes when you do.' },
-    { id: 'plan', title: 'Here is your first plan.', sub: phaseLine?.trim() || 'Built from your answers.' },
+    { id: 'welcome', title: name ? tr('You’re in, {name}.', { name }) : tr('You’re in.'), sub: tr('I’m building your first week now.') },
+    { id: 'train', title: tr('Every set counts.'), sub: tr('Log weight and reps in one tap.') },
+    { id: 'eat', title: tr('Just say what you ate.'), sub: tr('I work out the calories and protein.') },
+    { id: 'adapt', title: tr('I adjust as you go.'), sub: tr('Your plan changes when you do.') },
+    { id: 'plan', title: tr('Here is your first plan.'), sub: phaseLine?.trim() || tr('Built from your answers.') },
   ];
 }
 
@@ -71,17 +72,17 @@ export type TourBuildState = 'building' | 'ready' | 'failed' | null;
  * build says nothing (the sheet under the tour explains it).
  */
 export function buildStatusLine(state: TourBuildState): string | null {
-  if (state === 'building') return 'Building your Phase 1 workouts';
-  if (state === 'ready') return 'Your Phase 1 workouts are ready';
+  if (state === 'building') return tr('Building your Phase 1 workouts');
+  if (state === 'ready') return tr('Your Phase 1 workouts are ready');
   return null;
 }
 
 /** The wait screen's title while a phase's workouts are built. */
 export function buildWaitTitle(phaseNumber: number | null | undefined): string {
-  return phaseNumber ? `Phase ${phaseNumber} workouts` : 'Your workouts';
+  return phaseNumber ? tr('Phase {phaseNumber} workouts', { phaseNumber }) : tr('Your workouts');
 }
 
 /** The line under the orb on that screen, in Drona's voice. */
 export function buildWaitDetail(phaseNumber: number | null | undefined): string {
-  return phaseNumber ? `I am building your Phase ${phaseNumber} workouts now.` : 'I am building your workouts now.';
+  return phaseNumber ? tr('I am building your Phase {phaseNumber} workouts now.', { phaseNumber }) : tr('I am building your workouts now.');
 }

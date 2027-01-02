@@ -73,6 +73,7 @@ import {
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { loadProfileRow } from '@/lib/profileReads';
+import { dec, languageField, locale, tr } from '@/lib/i18n';
 
 const ROUTINE_COLORS = Colors.routineColors;
 
@@ -115,12 +116,12 @@ function metricTypeForName(sessionsAsc: { workout_sets?: WorkoutSetRaw[] }[], na
 
 function formatDateShort(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' });
 }
 
 function formatDateLong(iso: string) {
   const d = new Date(iso);
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 // ─── Progress bar ─────────────────────────────────────────────────────────────
@@ -186,7 +187,7 @@ function MiniAreaCard({
         </View>
       ) : (
         <View style={styles.noDataMini}>
-          <Text style={[styles.noDataText, { color: C.textDim }]}>No data</Text>
+          <Text style={[styles.noDataText, { color: C.textDim }]}>{tr('No data')}</Text>
         </View>
       )}
     </View>
@@ -288,7 +289,7 @@ function ExerciseDropdown({
         style={[styles.dropdownBtn, { backgroundColor: C.muted, borderColor: C.border }]}
       >
         <Text style={[styles.dropdownText, { color: C.foreground }]} numberOfLines={1}>
-          {selected || 'Select exercise...'}
+          {selected || tr('Select exercise...')}
         </Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={14} color={C.textMuted} />
       </TouchableOpacity>
@@ -319,7 +320,7 @@ function ExerciseDropdown({
               ]}
             >
               {exercises.length === 0 ? (
-                <Text style={[styles.dropdownEmpty, { color: C.textMuted }]}>No exercises found</Text>
+                <Text style={[styles.dropdownEmpty, { color: C.textMuted }]}>{tr('No exercises found')}</Text>
               ) : (
                 <ScrollView nestedScrollEnabled bounces={false}>
                   {exercises.map((ex) => (
@@ -533,7 +534,7 @@ function AddEntryModal({
           activeOpacity={0.8}
         >
           <Icon name="check" size={14} color={C.primaryFg} />
-          <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Entry</Text>
+          <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>{tr('Save Entry')}</Text>
         </TouchableOpacity>
       </View>
     </BottomDrawer>
@@ -563,7 +564,7 @@ function HistoryDrawer({
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.addTitle, { color: C.foreground }]}>{title}</Text>
-          <Text style={[styles.addSub, { color: C.textMuted }]}>{entries.length} entries logged</Text>
+          <Text style={[styles.addSub, { color: C.textMuted }]}>{tr('{n} entries logged', { n: entries.length })}</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
           <Icon name="x" size={15} color={C.foreground} />
@@ -586,7 +587,7 @@ function HistoryDrawer({
                 {diff !== 0 && (
                   <View style={[styles.diffBadge, { backgroundColor: diff > 0 ? 'rgba(212,87,78,0.15)' : 'rgba(16,185,129,0.15)' }]}>
                     <Text style={[styles.diffText, { color: diff > 0 ? C.dangerText : C.successText }]}>
-                      {diff > 0 ? '+' : ''}{diff.toFixed(1)}
+                      {diff > 0 ? '+' : ''}{dec(diff.toFixed(1))}
                     </Text>
                   </View>
                 )}
@@ -645,7 +646,7 @@ function TrendCard({
               <>
                 {diff !== 0 && (
                   <Text style={[styles.diffText, { color: diff > 0 ? C.dangerText : C.successText, fontWeight: FontWeight.medium }]}>
-                    {diff > 0 ? '+' : ''}{diff.toFixed(1)} {unit}
+                    {diff > 0 ? '+' : ''}{dec(diff.toFixed(1))} {unit}
                   </Text>
                 )}
                 <Text style={[styles.trendLatest, { color: C.foreground }]}>
@@ -661,7 +662,7 @@ function TrendCard({
 
         {sorted.length === 0 ? (
           <View style={styles.sampleWrap}>
-            <SampleChart pending={!ready} hint="Tap + now and then to see your line.">
+            <SampleChart pending={!ready} hint={tr('Tap + now and then to see your line.')}>
               <MiniAreaChart data={SAMPLE_BODY_FAT} width={chartWidth} height={120} color={color} />
             </SampleChart>
           </View>
@@ -678,12 +679,12 @@ function TrendCard({
               tooltipTextColor={C.foreground}
             />
             {goal != null && (
-              <Text style={[styles.goalLabel, { color: C.warningText }]}>Goal: {goal} {unit}</Text>
+              <Text style={[styles.goalLabel, { color: C.warningText }]}>{tr('Goal: {goal} {unit}', { goal, unit })}</Text>
             )}
           </View>
         ) : (
           <View style={styles.sampleWrap}>
-            <SampleChart hint="Log another day to see your line.">
+            <SampleChart hint={tr('Log another day to see your line.')}>
               <MiniAreaChart data={SAMPLE_BODY_FAT} width={chartWidth} height={120} color={color} />
             </SampleChart>
           </View>
@@ -696,7 +697,7 @@ function TrendCard({
           >
             <Icon name="calendar" size={10} color={C.accentText} />
             <Text style={[styles.showHistoryText, { color: C.accentText }]}>
-              Show history ({sorted.length})
+              {tr('Show history ({n})', { n: sorted.length })}
             </Text>
           </TouchableOpacity>
         )}
@@ -705,7 +706,7 @@ function TrendCard({
       <HistoryDrawer
         visible={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        title={`${title} History`}
+        title={tr('{title} History', { title })}
         entries={sorted}
         unit={unit}
         color={color}
@@ -749,7 +750,7 @@ function WeightSection({ unit, log, ready, goal, chartWidth, onAdd, onDelete }: 
       <HistoryDrawer
         visible={historyOpen}
         onClose={() => setHistoryOpen(false)}
-        title="Weight history"
+        title={tr('Weight history')}
         entries={sorted}
         unit={unit}
         color={C.primary}
@@ -772,19 +773,19 @@ interface MeasurementField {
 }
 
 const MEASUREMENT_FIELDS: MeasurementField[] = [
-  { key: 'chest', label: 'Chest', shortLabel: 'Chest', color: Colors.danger, group: 'Upper Body' },
-  { key: 'shoulders', label: 'Shoulders', shortLabel: 'Shoulders', color: '#f97316', group: 'Upper Body' },
-  { key: 'neck', label: 'Neck', shortLabel: 'Neck', color: '#64748b', group: 'Upper Body' },
-  { key: 'bicepL', label: 'Bicep (L)', shortLabel: 'Bicep L', color: '#06b6d4', group: 'Arms' },
-  { key: 'bicepR', label: 'Bicep (R)', shortLabel: 'Bicep R', color: '#0ea5e9', group: 'Arms' },
-  { key: 'forearmL', label: 'Forearm (L)', shortLabel: 'Forearm L', color: '#8b5cf6', group: 'Arms' },
-  { key: 'forearmR', label: 'Forearm (R)', shortLabel: 'Forearm R', color: '#a855f7', group: 'Arms' },
-  { key: 'waist', label: 'Waist', shortLabel: 'Waist', color: '#f59e0b', group: 'Core' },
-  { key: 'hips', label: 'Hips', shortLabel: 'Hips', color: '#eab308', group: 'Core' },
-  { key: 'thighL', label: 'Thigh (L)', shortLabel: 'Thigh L', color: '#10b981', group: 'Legs' },
-  { key: 'thighR', label: 'Thigh (R)', shortLabel: 'Thigh R', color: '#34d399', group: 'Legs' },
-  { key: 'calfL', label: 'Calf (L)', shortLabel: 'Calf L', color: '#84cc16', group: 'Legs' },
-  { key: 'calfR', label: 'Calf (R)', shortLabel: 'Calf R', color: '#a3e635', group: 'Legs' },
+  { key: 'chest', label: tr('Chest'), shortLabel: tr('Chest'), color: Colors.danger, group: 'Upper Body' },
+  { key: 'shoulders', label: tr('Shoulders'), shortLabel: tr('Shoulders'), color: '#f97316', group: 'Upper Body' },
+  { key: 'neck', label: tr('Neck'), shortLabel: tr('Neck'), color: '#64748b', group: 'Upper Body' },
+  { key: 'bicepL', label: tr('Bicep (L)'), shortLabel: tr('Bicep L'), color: '#06b6d4', group: 'Arms' },
+  { key: 'bicepR', label: tr('Bicep (R)'), shortLabel: tr('Bicep R'), color: '#0ea5e9', group: 'Arms' },
+  { key: 'forearmL', label: tr('Forearm (L)'), shortLabel: tr('Forearm L'), color: '#8b5cf6', group: 'Arms' },
+  { key: 'forearmR', label: tr('Forearm (R)'), shortLabel: tr('Forearm R'), color: '#a855f7', group: 'Arms' },
+  { key: 'waist', label: tr('Waist'), shortLabel: tr('Waist'), color: '#f59e0b', group: 'Core' },
+  { key: 'hips', label: tr('Hips'), shortLabel: tr('Hips'), color: '#eab308', group: 'Core' },
+  { key: 'thighL', label: tr('Thigh (L)'), shortLabel: tr('Thigh L'), color: '#10b981', group: 'Legs' },
+  { key: 'thighR', label: tr('Thigh (R)'), shortLabel: tr('Thigh R'), color: '#34d399', group: 'Legs' },
+  { key: 'calfL', label: tr('Calf (L)'), shortLabel: tr('Calf L'), color: '#84cc16', group: 'Legs' },
+  { key: 'calfR', label: tr('Calf (R)'), shortLabel: tr('Calf R'), color: '#a3e635', group: 'Legs' },
 ];
 
 const MEASUREMENT_GROUPS: MeasurementField['group'][] = ['Upper Body', 'Arms', 'Core', 'Legs'];
@@ -812,8 +813,8 @@ function MeasurementHistoryDrawer({
           <Icon name="calendar" size={16} color={C.textSecondary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.addTitle, { color: C.foreground }]}>Measurement History</Text>
-          <Text style={[styles.addSub, { color: C.textMuted }]}>{data.entries.length} entries logged</Text>
+          <Text style={[styles.addTitle, { color: C.foreground }]}>{tr('Measurement History')}</Text>
+          <Text style={[styles.addSub, { color: C.textMuted }]}>{tr('{n} entries logged', { n: data.entries.length })}</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
           <Icon name="x" size={15} color={C.foreground} />
@@ -840,7 +841,7 @@ function MeasurementHistoryDrawer({
                       style={[styles.mConfirmBtn, { backgroundColor: C.closeBtn }]}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       accessibilityRole="button"
-                      accessibilityLabel="Cancel delete"
+                      accessibilityLabel={tr('Cancel delete')}
                     >
                       <Icon name="x" size={12} color={C.foreground} />
                     </TouchableOpacity>
@@ -849,7 +850,7 @@ function MeasurementHistoryDrawer({
                       style={[styles.mConfirmBtn, { backgroundColor: 'rgba(212,87,78,0.20)' }]}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       accessibilityRole="button"
-                      accessibilityLabel="Confirm delete measurement"
+                      accessibilityLabel={tr('Confirm delete measurement')}
                     >
                       <Icon name="trash-2" size={12} color={Colors.danger} />
                     </TouchableOpacity>
@@ -860,7 +861,7 @@ function MeasurementHistoryDrawer({
                     style={[styles.mConfirmBtn, { backgroundColor: 'transparent' }]}
                     hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                     accessibilityRole="button"
-                    accessibilityLabel="Delete measurement"
+                    accessibilityLabel={tr('Delete measurement')}
                   >
                     <Icon name="trash-2" size={12} color={C.textDim} />
                   </TouchableOpacity>
@@ -937,8 +938,8 @@ function LogMeasurementsDrawer({
           <Icon name="maximize-2" size={16} color={C.textSecondary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.addTitle, { color: C.foreground }]}>Log Measurements</Text>
-          <Text style={[styles.addSub, { color: C.textMuted }]}>Fill in what you measured ({unit})</Text>
+          <Text style={[styles.addTitle, { color: C.foreground }]}>{tr('Log Measurements')}</Text>
+          <Text style={[styles.addSub, { color: C.textMuted }]}>{tr('Fill in what you measured ({unit})', { unit })}</Text>
         </View>
         <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: C.closeBtn }]}>
           <Icon name="x" size={15} color={C.foreground} />
@@ -951,18 +952,18 @@ function LogMeasurementsDrawer({
         nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={[styles.mGroupLabel, { color: C.textMuted, marginBottom: 6 }]}>Date</Text>
+        <Text style={[styles.mGroupLabel, { color: C.textMuted, marginBottom: 6 }]}>{tr('Date')}</Text>
         <SheetTextInput
           value={date}
           onChangeText={setDate}
-          placeholder="YYYY-MM-DD"
+          placeholder={tr('YYYY-MM-DD')}
           placeholderTextColor={C.textDim}
           style={[styles.mDateInput, { backgroundColor: C.muted, borderColor: C.border, color: C.foreground }]}
         />
 
         {MEASUREMENT_GROUPS.map((group) => (
           <View key={group} style={{ marginTop: Spacing.lg }}>
-            <Text style={[styles.mGroupLabel, { color: C.textDim }]}>{group}</Text>
+            <Text style={[styles.mGroupLabel, { color: C.textDim }]}>{tr(group)}</Text>
             <View style={{ gap: 8, marginTop: 8 }}>
               {MEASUREMENT_FIELDS.filter((f) => f.group === group).map((f) => (
                 <View key={f.key} style={styles.mInputRow}>
@@ -1000,7 +1001,7 @@ function LogMeasurementsDrawer({
           activeOpacity={0.8}
         >
           <Icon name="check" size={14} color={C.primaryFg} />
-          <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save Measurements</Text>
+          <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>{tr('Save Measurements')}</Text>
         </TouchableOpacity>
       </View>
     </BottomDrawer>
@@ -1127,13 +1128,13 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
           activeOpacity={0.8}
         >
           <Icon name="plus" size={12} color={C.primaryFg} />
-          <Text style={[styles.mLogBtnText, { color: C.primaryFg }]}>Log</Text>
+          <Text style={[styles.mLogBtnText, { color: C.primaryFg }]}>{tr('Log')}</Text>
         </TouchableOpacity>
       </View>
 
       {!hasEntries ? (
         <View style={[styles.mMainCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-          <SampleChart pending={!ready} hint="Log your chest, waist or arms and see them change.">
+          <SampleChart pending={!ready} hint={tr('Log your chest, waist or arms and see them change.')}>
             <MiniAreaChart data={SAMPLE_MEASURE} width={chartWidth} height={120} color={C.foreground} />
           </SampleChart>
         </View>
@@ -1165,7 +1166,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
                   return (
                     <View key={group}>
                       <Text style={[styles.mGroupHeader, { color: C.textDim, borderBottomColor: C.borderSubtle }]}>
-                        {group}
+                        {tr(group)}
                       </Text>
                       {fields.map((f) => {
                         const v = latestValues[f.key];
@@ -1204,7 +1205,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
                 <View style={[styles.mStatBadge, { backgroundColor: selectedVal.change > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(212,87,78,0.12)' }]}>
                   <Icon name={selectedVal.change > 0 ? 'trending-up' : 'trending-down'} size={10} color={selectedVal.change > 0 ? C.successText : C.dangerText} />
                   <Text style={[styles.mStatBadgeText, { color: selectedVal.change > 0 ? C.successText : C.dangerText }]}>
-                    {selectedVal.change > 0 ? '+' : ''}{selectedVal.change} last
+                    {selectedVal.change > 0 ? tr('+{change} last', { change: selectedVal.change }) : tr('{change} last', { change: selectedVal.change })}
                   </Text>
                 </View>
               )}
@@ -1212,12 +1213,12 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
                 <View style={[styles.mStatBadge, { backgroundColor: selectedVal.totalChange > 0 ? 'rgba(16,185,129,0.12)' : 'rgba(212,87,78,0.12)' }]}>
                   <Icon name={selectedVal.totalChange > 0 ? 'trending-up' : 'trending-down'} size={10} color={selectedVal.totalChange > 0 ? C.successText : C.dangerText} />
                   <Text style={[styles.mStatBadgeText, { color: selectedVal.totalChange > 0 ? C.successText : C.dangerText }]}>
-                    {selectedVal.totalChange > 0 ? '+' : ''}{selectedVal.totalChange} total
+                    {selectedVal.totalChange > 0 ? tr('+{totalChange} total', { totalChange: selectedVal.totalChange }) : tr('{totalChange} total', { totalChange: selectedVal.totalChange })}
                   </Text>
                 </View>
               )}
               <Text style={[styles.mEntryCount, { color: C.textDim, marginLeft: 'auto' }]}>
-                {chartSeries.data.length} {chartSeries.data.length === 1 ? 'entry' : 'entries'}
+                {chartSeries.data.length} {chartSeries.data.length === 1 ? tr('entry') : tr('entries')}
               </Text>
             </View>
           )}
@@ -1238,7 +1239,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
             </View>
           ) : (
             <View style={styles.sampleWrap}>
-              <SampleChart hint="Log another day to see your line.">
+              <SampleChart hint={tr('Log another day to see your line.')}>
                 <MiniAreaChart data={SAMPLE_MEASURE} width={chartWidth} height={120} color={selectedField.color} />
               </SampleChart>
             </View>
@@ -1251,7 +1252,7 @@ function BodyMeasurementsCard({ chartWidth }: { chartWidth: number }) {
           >
             <Icon name="calendar" size={10} color={C.accentText} />
             <Text style={[styles.showHistoryText, { color: C.accentText }]}>
-              Show history ({data.entries.length})
+              {tr('Show history ({n})', { n: data.entries.length })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -1632,7 +1633,7 @@ function AnalyticsScreen() {
     if (signedIn) {
       const next = await serverWeightLog(supabase, user!.id, weightUnit).log(v);
       if (!next) {
-        toast.error('That weight looks off. Check the number.');
+        toast.error(tr('That weight looks off. Check the number.'));
         return;
       }
       track('weight_logged', { source: 'analytics', replaced_today: filtered.length !== weightLog.length, entry_count_after: next.length });
@@ -1664,7 +1665,7 @@ function AnalyticsScreen() {
     if (signedIn) {
       const next = await serverBodyFatLog(supabase, user!.id).log(v);
       if (!next) {
-        toast.error('Body fat logs between 2 and 70 percent.');
+        toast.error(tr('Body fat logs between 2 and 70 percent.'));
         return;
       }
       track('body_fat_logged', { source: 'analytics', replaced_today: filtered.length !== bodyFatLog.length, entry_count_after: next.length });
@@ -1693,13 +1694,13 @@ function AnalyticsScreen() {
   // account-gated) and as a fallback if the real call fails. No em dashes.
   const localInsights = (): string[] => {
     const out: string[] = [];
-    if (weekWorkouts.length > 0) out.push(`${weekWorkouts.length} sessions in the bag this week. That consistency is what moves the needle.`);
-    if (weekVolume > 0) out.push(`You moved ${abbreviateNumber(weekVolume)}${units.lift} this week. Add a set somewhere next week and we keep climbing.`);
+    if (weekWorkouts.length > 0) out.push(tr('{n} sessions in the bag this week. That consistency is what moves the needle.', { n: weekWorkouts.length }));
+    if (weekVolume > 0) out.push(tr('You moved {weekVolume}{lift} this week. Add a set somewhere next week and we keep climbing.', { weekVolume: abbreviateNumber(weekVolume), lift: units.lift }));
     if (pr != null) out.push(exerciseSessionData.isWeight
-      ? `Your ${selectedExercise} top set sits at ${prLabel}. Next time, chase a clean ${units.lift === 'lbs' ? '5lbs' : '2.5kg'} jump.`
-      : `Your ${selectedExercise} best is ${prLabel}. Aim to edge past it next time.`);
-    if (avgDurationMin > 0) out.push(`Sessions average ${avgDurationMin} min. That is a solid window for volume and recovery both.`);
-    if (out.length === 0) out.push('Log a few sessions and I will start reading your training for you.');
+      ? (units.lift === 'lbs' ? tr('Your {selectedExercise} top set sits at {prLabel}. Next time, chase a clean 5lbs jump.', { selectedExercise, prLabel }) : tr('Your {selectedExercise} top set sits at {prLabel}. Next time, chase a clean 2.5kg jump.', { selectedExercise, prLabel }))
+      : tr('Your {selectedExercise} best is {prLabel}. Aim to edge past it next time.', { selectedExercise, prLabel }));
+    if (avgDurationMin > 0) out.push(tr('Sessions average {avgDurationMin} min. That is a solid window for volume and recovery both.', { avgDurationMin }));
+    if (out.length === 0) out.push(tr('Log a few sessions and I will start reading your training for you.'));
     return out;
   };
 
@@ -1765,7 +1766,7 @@ function AnalyticsScreen() {
       }];
       // Bound the call so a stalled connection can't spin the card forever.
       const { data, error } = await Promise.race([
-        supabase.functions.invoke('ai-coach', { body: { messages } }),
+        supabase.functions.invoke('ai-coach', { body: { messages, ...languageField() } }),
         new Promise<{ data: any; error: any }>((_, reject) =>
           setTimeout(() => reject(new Error('coach timeout')), 25000)),
       ]);
@@ -1788,7 +1789,7 @@ function AnalyticsScreen() {
       setAiLoading(false);
       setTimeout(release, NOTICE_GRACE_MS);
       if (fromCoach && (!insightsFocusedRef.current || AppState.currentState !== 'active')) {
-        announceReady({ title: 'Your training read is ready.', body: 'Tap to read it.', target: { route: '/analytics' }, inbox: 'insights' });
+        announceReady({ title: tr('Your training read is ready.'), body: tr('Tap to read it.'), target: { route: '/analytics' }, inbox: 'insights' });
       }
     }
   };
@@ -1847,8 +1848,8 @@ function AnalyticsScreen() {
         <RefreshOrb refreshing={refreshing} />
         {/* Header */}
         <View style={styles.header}>
-          <Text style={[styles.screenTitle, { color: C.foreground }]}>Analytics</Text>
-          <Text style={[styles.screenSub, { color: C.mutedFg }]}>Track your progress over time</Text>
+          <Text style={[styles.screenTitle, { color: C.foreground }]}>{tr('Analytics')}</Text>
+          <Text style={[styles.screenSub, { color: C.mutedFg }]}>{tr('Track your progress over time')}</Text>
         </View>
 
         <PageSheet fill style={{ paddingBottom: 120 }}>
@@ -1858,7 +1859,7 @@ function AnalyticsScreen() {
           <View style={{ paddingHorizontal: Spacing.xl, gap: Spacing.md }}>
             {workoutsView === 'failed' && (
               <Text style={[styles.emptyHint, { color: C.textMuted, marginVertical: Spacing.md }]}>
-                Couldn't load your workouts. Pull down to try again.
+                {tr("Couldn't load your workouts. Pull down to try again.")}
               </Text>
             )}
 
@@ -1870,9 +1871,9 @@ function AnalyticsScreen() {
                     <DronaMark size={18} state="idle" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.aiTitle, { color: C.foreground }]}>Your progress shows up here</Text>
+                    <Text style={[styles.aiTitle, { color: C.foreground }]}>{tr('Your progress shows up here')}</Text>
                     <Text style={[styles.startSub, { color: C.textMuted }]}>
-                      The faded charts are examples. Yours take their place as you log.
+                      {tr('The faded charts are examples. Yours take their place as you log.')}
                     </Text>
                   </View>
                 </View>
@@ -1882,7 +1883,7 @@ function AnalyticsScreen() {
                   activeOpacity={0.8}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.startBtnText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>Start a workout</Text>
+                  <Text style={[styles.startBtnText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>{tr('Start a workout')}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1903,13 +1904,13 @@ function AnalyticsScreen() {
                     <DronaMark size={18} state="idle" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.aiTitle, { color: C.foreground }]}>Insights from Drona AI</Text>
+                    <Text style={[styles.aiTitle, { color: C.foreground }]}>{tr('Insights from Drona AI')}</Text>
                   </View>
                   {aiLoading ? (
                     <OrbLoader color={C.accentText} size="small" />
                   ) : (
                     <Text style={[styles.aiAction, { color: C.accentText }]}>
-                      {insightsOpen ? 'Hide' : 'Analyze'}
+                      {insightsOpen ? tr('Hide') : tr('Analyze')}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -1940,7 +1941,7 @@ function AnalyticsScreen() {
               <View style={styles.row2}>
                 <MiniAreaCard
                   icon="trending-up"
-                  label="Volume"
+                  label={tr('Volume')}
                   value={weekVolume}
                   format={abbreviateNumber}
                   suffix={units.lift}
@@ -1952,10 +1953,10 @@ function AnalyticsScreen() {
                 />
                 <MiniAreaCard
                   icon="clock"
-                  label="Duration"
+                  label={tr('Duration')}
                   value={avgDurationMin}
                   format={(n) => String(Math.round(n))}
-                  suffix="min avg"
+                  suffix={tr('min avg')}
                   color={C.foreground}
                   data={durationSeries.data}
                   labels={durationSeries.labels}
@@ -1970,21 +1971,21 @@ function AnalyticsScreen() {
               <View style={styles.row2}>
                 <StatMiniCard
                   icon="target"
-                  label="Sets"
+                  label={tr('Sets')}
                   value={weekSets}
-                  suffix="this week"
+                  suffix={tr('this week')}
                   color={C.foreground}
                   progress={weekSets / 50}
-                  target="Target: 50/week"
+                  target={tr('Target: {n}/week', { n: 50 })}
                 />
                 <StatMiniCard
                   icon="zap"
-                  label="Reps"
+                  label={tr('Reps')}
                   value={weekReps}
-                  suffix="this week"
+                  suffix={tr('this week')}
                   color={C.foreground}
                   progress={weekReps / 500}
-                  target="Target: 500/week"
+                  target={tr('Target: {n}/week', { n: 500 })}
                 />
               </View>
             )}
@@ -1995,14 +1996,14 @@ function AnalyticsScreen() {
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
                     <Icon name="activity" size={14} color={C.textSecondary} />
-                    <Text style={[styles.trendTitle, { color: C.foreground }]}>Body Distribution</Text>
+                    <Text style={[styles.trendTitle, { color: C.foreground }]}>{tr('Body Distribution')}</Text>
                   </View>
                   {muscleView === 'data' && isShareAvailable() && (
                     <TouchableOpacity
                       onPress={() => setShareBodyOpen(true)}
                       hitSlop={12}
                       accessibilityRole="button"
-                      accessibilityLabel="Share body distribution"
+                      accessibilityLabel={tr('Share body distribution')}
                     >
                       <Icon name="share" size={14} color={C.textMuted} />
                     </TouchableOpacity>
@@ -2012,7 +2013,7 @@ function AnalyticsScreen() {
                   <BodyHeatmap counts={muscleCounts} gender={profileGender} width={bigChartWidth} />
                 ) : (
                   <View style={styles.sampleWrap}>
-                    <SampleChart hint="Train and the muscles you work light up.">
+                    <SampleChart hint={tr('Train and the muscles you work light up.')}>
                       <BodyHeatmap counts={SAMPLE_MUSCLES} gender={profileGender} width={bigChartWidth} legendLimit={0} />
                     </SampleChart>
                   </View>
@@ -2028,10 +2029,10 @@ function AnalyticsScreen() {
               <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeaderLeft}>
                   <Icon name="trending-up" size={14} color={C.primary} />
-                  <Text style={[styles.trendTitle, { color: C.foreground }]}>Exercise Progress</Text>
+                  <Text style={[styles.trendTitle, { color: C.foreground }]}>{tr('Exercise Progress')}</Text>
                 </View>
                 <View style={styles.sampleWrap}>
-                  <SampleChart hint="Log a lift twice and watch it climb.">
+                  <SampleChart hint={tr('Log a lift twice and watch it climb.')}>
                     <MiniAreaChart data={SAMPLE_LIFT} width={bigChartWidth} height={120} color={C.primary} />
                   </SampleChart>
                 </View>
@@ -2042,12 +2043,12 @@ function AnalyticsScreen() {
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
                     <Icon name="trending-up" size={14} color={C.primary} />
-                    <Text style={[styles.trendTitle, { color: C.foreground }]}>Exercise Progress</Text>
+                    <Text style={[styles.trendTitle, { color: C.foreground }]}>{tr('Exercise Progress')}</Text>
                   </View>
                   {pr != null && (
                     <View style={[styles.prBadge, { backgroundColor: C.primaryMuted }]}>
                       <Icon name="award" size={11} color={C.accentText} />
-                      <Text style={[styles.prText, { color: C.accentText }]}>PR: {prLabel}</Text>
+                      <Text style={[styles.prText, { color: C.accentText }]}>{tr('PR: {prLabel}', { prLabel })}</Text>
                     </View>
                   )}
                 </View>
@@ -2063,7 +2064,7 @@ function AnalyticsScreen() {
                 {exerciseSessionData.isWeight && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: Spacing.md }}>
                     <SegmentedToggle
-                      options={[{ key: 'weight', label: 'Max Weight' }, { key: 'volume', label: 'Volume' }]}
+                      options={[{ key: 'weight', label: tr('Max Weight') }, { key: 'volume', label: tr('Volume') }]}
                       selected={chartMode}
                       onSelect={(v) => setChartMode(v as any)}
                     />
@@ -2075,7 +2076,7 @@ function AnalyticsScreen() {
                   <View style={styles.emptyTrend}>
                     <Icon name="bar-chart-2" size={28} color={C.textDim} />
                     <Text style={[styles.emptyText, { color: C.textMuted }]}>
-                      No data for {selectedExercise}
+                      {tr('No data for {selectedExercise}', { selectedExercise })}
                     </Text>
                   </View>
                 ) : exerciseSessionData.data.length === 1 ? (
@@ -2084,7 +2085,7 @@ function AnalyticsScreen() {
                       {formatChartValue(exerciseSessionData.data[0])}
                     </Text>
                     <View style={styles.sampleWrap}>
-                      <SampleChart hint="Log it once more to see your line.">
+                      <SampleChart hint={tr('Log it once more to see your line.')}>
                         <MiniAreaChart data={SAMPLE_LIFT} width={bigChartWidth} height={120} color={C.primary} />
                       </SampleChart>
                     </View>
@@ -2125,7 +2126,7 @@ function AnalyticsScreen() {
 
             {/* 6. Body Fat Trend */}
             <TrendCard
-              title="Body Fat %"
+              title={tr('Body Fat %')}
               icon="activity"
               color={C.foreground}
               unit="%"
@@ -2140,7 +2141,7 @@ function AnalyticsScreen() {
             {/* 7. Body Measurements */}
             <View style={styles.sectionLabel}>
               <Icon name="maximize-2" size={12} color={C.textMuted} />
-              <Text style={[styles.sectionLabelText, { color: C.textMuted }]}>Body measurements</Text>
+              <Text style={[styles.sectionLabelText, { color: C.textMuted }]}>{tr('Body measurements')}</Text>
             </View>
             <BodyMeasurementsCard chartWidth={bigChartWidth} />
 
@@ -2149,10 +2150,10 @@ function AnalyticsScreen() {
               <View style={[styles.bigCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
                 <View style={styles.trendHeaderLeft}>
                   <Icon name="award" size={14} color={C.textSecondary} />
-                  <Text style={[styles.trendTitle, { color: C.foreground }]}>Personal Records</Text>
+                  <Text style={[styles.trendTitle, { color: C.foreground }]}>{tr('Personal Records')}</Text>
                 </View>
                 <View style={styles.sampleWrap}>
-                  <SampleChart hint="Your best lifts land here after your first workout.">
+                  <SampleChart hint={tr('Your best lifts land here after your first workout.')}>
                     <View style={{ paddingTop: 22 }}>
                       {SAMPLE_RECORDS.map(({ name, label }, i) => (
                         <View
@@ -2176,7 +2177,7 @@ function AnalyticsScreen() {
                 <View style={styles.trendHeader}>
                   <View style={styles.trendHeaderLeft}>
                     <Icon name="award" size={14} color={C.textSecondary} />
-                    <Text style={[styles.trendTitle, { color: C.foreground }]}>Personal Records</Text>
+                    <Text style={[styles.trendTitle, { color: C.foreground }]}>{tr('Personal Records')}</Text>
                   </View>
                 </View>
                 <View style={{ marginTop: Spacing.sm }}>
@@ -2211,8 +2212,8 @@ function AnalyticsScreen() {
       <AddEntryModal
         visible={addWeightOpen}
         onClose={() => setAddWeightOpen(false)}
-        title="Log Weight"
-        label="Weight"
+        title={tr('Log Weight')}
+        label={tr('Weight')}
         unit={weightUnit}
         unitKind="body"
         color={C.foreground}
@@ -2223,8 +2224,8 @@ function AnalyticsScreen() {
       <AddEntryModal
         visible={addBfOpen}
         onClose={() => setAddBfOpen(false)}
-        title="Log Body Fat"
-        label="Body Fat"
+        title={tr('Log Body Fat')}
+        label={tr('Body Fat')}
         unit="%"
         color={C.foreground}
         icon="activity"
@@ -2239,7 +2240,7 @@ function AnalyticsScreen() {
           <BodyShareCard
             counts={muscleCounts}
             gender={profileGender}
-            windowLabel="Last 6 months"
+            windowLabel={tr('Last 6 months')}
           />
         }
       />

@@ -41,6 +41,7 @@
  * and a body fits two.
  */
 
+import { tr } from './i18n.ts';
 export type OnboardingTourId = 'intro' | 'workout_set' | 'food_box' | 'goal_plan' | 'set_types';
 /** One per "what's new" tour, and the guides that go to everyone (GUIDE_RELEASE). */
 export type ReleaseTourId =
@@ -143,8 +144,8 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     kind: 'hint',
     ...FOR_ALL,
     steps: [
-      { target: 'food_box', shape: 'pill', title: 'Log a meal with me', body: 'Tap Try it. I put an example meal in the box.', action: 'example' },
-      { target: 'food_send', shape: 'circle', title: 'Now send it', body: 'I read the meal and work out calories and protein.' },
+      { target: 'food_box', shape: 'pill', title: tr('Log a meal with me'), body: tr('Tap Try it. I put an example meal in the box.'), action: 'example' },
+      { target: 'food_send', shape: 'circle', title: tr('Now send it'), body: tr('I read the meal and work out calories and protein.') },
     ],
   },
   // Part 2, on the first meal read after it: the lines, then Add.
@@ -154,8 +155,8 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     after: 'food_log',
     ...FOR_ALL,
     steps: [
-      { target: 'meal_lines', shape: 'card', title: 'Check the meal', body: 'Each line has its calories. Tap a line to change it.' },
-      { target: 'meal_add', shape: 'pill', title: 'Add it to your diary', body: 'Nothing is saved until you tap Add.' },
+      { target: 'meal_lines', shape: 'card', title: tr('Check the meal'), body: tr('Each line has its calories. Tap a line to change it.') },
+      { target: 'meal_add', shape: 'pill', title: tr('Add it to your diary'), body: tr('Nothing is saved until you tap Add.') },
     ],
   },
   // In the Start Workout sheet.
@@ -165,7 +166,7 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     ...FOR_ALL,
     steps: [
       // Owner, 2026-12-01: for people who want their own way, not a missing plan.
-      { target: 'blank_workout', shape: 'card', title: 'Training your own way?', body: 'Start blank, or build a routine. I learn how you train.' },
+      { target: 'blank_workout', shape: 'card', title: tr('Training your own way?'), body: tr('Start blank, or build a routine. I learn how you train.') },
     ],
   },
   // Today's session preview: swap for this session only, then start.
@@ -174,8 +175,8 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     kind: 'hint',
     ...FOR_ALL,
     steps: [
-      { target: 'preview_swap', shape: 'circle', title: 'Swap an exercise', body: 'Machine taken? Tap here. Only today’s session changes.' },
-      { target: 'preview_start', shape: 'pill', title: 'Then start', body: 'Your swaps go with you. The plan stays as it is.' },
+      { target: 'preview_swap', shape: 'circle', title: tr('Swap an exercise'), body: tr('Machine taken? Tap here. Only today’s session changes.') },
+      { target: 'preview_start', shape: 'pill', title: tr('Then start'), body: tr('Your swaps go with you. The plan stays as it is.') },
     ],
   },
   // In the workout, before the exercise starts (first-set hint comes after).
@@ -184,7 +185,7 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     kind: 'hint',
     ...FOR_ALL,
     steps: [
-      { target: 'live_swap', shape: 'circle', title: 'Swap this exercise', body: 'Tap here for another one. It works until your first set.' },
+      { target: 'live_swap', shape: 'circle', title: tr('Swap this exercise'), body: tr('Tap here for another one. It works until your first set.') },
     ],
   },
   // The Fuel days row on the Nutrition goal sheet.
@@ -193,7 +194,7 @@ export const RELEASE_TOURS: Record<ReleaseTourId, SpotlightTour> = {
     kind: 'hint',
     ...FOR_ALL,
     steps: [
-      { target: 'fuel_days_row', shape: 'card', title: 'Fuel days', body: 'More calories on your hardest training days. Set them here.' },
+      { target: 'fuel_days_row', shape: 'card', title: tr('Fuel days'), body: tr('More calories on your hardest training days. Set them here.') },
     ],
   },
 };
@@ -205,11 +206,11 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     steps: [
       // The order is the owner's (2026-12-20): what to do today, then food,
       // the goal, recovery, and last the play button with its promise.
-      { target: 'today_card', shape: 'card', title: 'Today’s workout', body: 'Your plan for today, always up top. Tap it to start.' },
-      { target: 'log_food', shape: 'circle', title: 'Log what you eat', body: 'Just say it. I work out the calories and protein.' },
-      { target: 'goal_button', shape: 'pill', title: 'Your goal and plan', body: 'The road to your goal, one phase at a time.' },
-      { target: 'readiness_tile', shape: 'card', title: 'Recovery', body: 'How recovered you are today. Low score? Train lighter.' },
-      { target: 'start_button', shape: 'circle', title: 'Want to go your own way?', body: 'Start blank. I learn how you train and suggest what comes next.' },
+      { target: 'today_card', shape: 'card', title: tr('Today’s workout'), body: tr('Your plan for today, always up top. Tap it to start.') },
+      { target: 'log_food', shape: 'circle', title: tr('Log what you eat'), body: tr('Just say it. I work out the calories and protein.') },
+      { target: 'goal_button', shape: 'pill', title: tr('Your goal and plan'), body: tr('The road to your goal, one phase at a time.') },
+      { target: 'readiness_tile', shape: 'card', title: tr('Recovery'), body: tr('How recovered you are today. Low score? Train lighter.') },
+      { target: 'start_button', shape: 'circle', title: tr('Want to go your own way?'), body: tr('Start blank. I learn how you train and suggest what comes next.') },
     ],
     // Its last stop says what the Blank Workout tip says.
     covers: ['blank_workout'],
@@ -220,7 +221,7 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     steps: [
       // The tip ends when the keyboard opens, so it says everything up front:
       // the tick first, then the optional edit.
-      { target: 'active_set', shape: 'card', title: 'Log your first set', body: 'Tap the tick to log it. Tap a number first to change it.' },
+      { target: 'active_set', shape: 'card', title: tr('Log your first set'), body: tr('Tap the tick to log it. Tap a number first to change it.') },
     ],
   },
   food_box: {
@@ -230,14 +231,14 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     // 2026-11-18). The box itself is taught by food_log, which comes first.
     after: 'food_log',
     steps: [
-      { target: 'log_mode', shape: 'pill', title: 'Quick or Precise', body: 'Quick is a fast estimate. Precise reads labels on packaged food.' },
+      { target: 'log_mode', shape: 'pill', title: tr('Quick or Precise'), body: tr('Quick is a fast estimate. Precise reads labels on packaged food.') },
     ],
   },
   goal_plan: {
     id: 'goal_plan',
     kind: 'hint',
     steps: [
-      { target: 'phase_card', shape: 'card', title: 'Your plan, in phases', body: 'Tap the phase to see what this week asks of you.' },
+      { target: 'phase_card', shape: 'card', title: tr('Your plan, in phases'), body: tr('Tap the phase to see what this week asks of you.') },
     ],
   },
   // Shows once a set is logged in the exercise. It does not wait for the
@@ -246,7 +247,7 @@ const ONBOARDING_TOURS: Record<OnboardingTourId, SpotlightTour> = {
     id: 'set_types',
     kind: 'hint',
     steps: [
-      { target: 'set_type', shape: 'pill', title: 'Warm-ups and drop sets', body: 'Tap the set number to mark it a warm-up, drop set or failure.' },
+      { target: 'set_type', shape: 'pill', title: tr('Warm-ups and drop sets'), body: tr('Tap the set number to mark it a warm-up, drop set or failure.') },
     ],
   },
 };

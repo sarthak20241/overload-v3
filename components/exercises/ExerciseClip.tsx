@@ -35,6 +35,7 @@ import type { ClipSource } from '@/lib/exerciseClipPick';
 import { CLIP_SETTLE_MS } from '@/lib/clipWindow';
 import { openExerciseClip, type ClipSubject } from '@/lib/exerciseClipViewer';
 import { startSilentLoop } from '@/lib/silentVideo';
+import { tr } from '@/lib/i18n';
 
 type VideoModule = typeof import('expo-video');
 
@@ -262,7 +263,7 @@ export function ExerciseClipThumb({
         }}
         hitSlop={6}
         accessibilityRole="button"
-        accessibilityLabel={`See how to do ${name}`}
+        accessibilityLabel={tr('See how to do {name}', { name })}
         style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }, style]}
       >
         {fallback}
@@ -278,7 +279,7 @@ export function ExerciseClipThumb({
       }}
       hitSlop={6}
       accessibilityRole="button"
-      accessibilityLabel={`See how to do ${name || 'this exercise'}`}
+      accessibilityLabel={tr('See how to do {name}', { name: name || tr('this exercise') })}
       style={({ pressed }) => [
         t.tile,
         { width: size, height: size, borderRadius: Math.round(size * 0.27), backgroundColor: clipStageColor(clipId), opacity: pressed ? 0.8 : 1 },

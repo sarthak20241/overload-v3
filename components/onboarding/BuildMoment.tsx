@@ -19,6 +19,7 @@ import { FontFamily, FontSize, IconSize, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { OrbStage } from '@/components/coach/OrbStage';
+import { tr } from '@/lib/i18n';
 
 // Once the plan is ready, remaining lines tick through briskly.
 const READY_STEP_MS = 700;
@@ -88,7 +89,7 @@ export function BuildMoment({
       <OrbStage size={120} state={finished ? 'done' : ticked % 2 === 0 ? 'thinking' : 'searching'} />
       <Text style={[b.pct, { color: C.foreground }]}>{pct}%</Text>
       <Text style={[b.title, { color: C.textSecondary }]}>
-        {finished ? 'Your plan is ready.' : 'Building your plan'}
+        {finished ? tr('Your plan is ready.') : tr('Building your plan')}
       </Text>
 
       <View style={b.list}>

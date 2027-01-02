@@ -51,6 +51,7 @@ import { Colors, FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { tipControls, tipSide, type Hole, type SpotlightEnd, type SpotlightTour } from '@/lib/spotlight';
+import { tr } from '@/lib/i18n';
 
 const SPRING = { damping: 19, stiffness: 170, mass: 0.9 } as const;
 const GUTTER = Spacing.lg;
@@ -271,7 +272,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
 
           {/* Touch layer. */}
           {!closing && shown.tour.kind === 'intro' ? (
-            <Pressable style={StyleSheet.absoluteFill} onPress={finish} accessibilityLabel="Next tip" />
+            <Pressable style={StyleSheet.absoluteFill} onPress={finish} accessibilityLabel={tr('Next tip')} />
           ) : null}
           {!closing && !remeasuring && !frameStale && shown.tour.kind === 'hint' ? (
             // During the iris the panels only block (no dismiss): the screen
@@ -301,7 +302,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                 <Text style={[styles.body, { color: C.mutedFg }]}>{tip.step.body}</Text>
                 <View style={styles.row}>
                   <View style={styles.progressWrap}>
-                    <Text style={[styles.progress, { color: C.mutedFg }]} accessibilityLabel={`Step ${tip.controls.progress.replace('/', ' of ')}`}>
+                    <Text style={[styles.progress, { color: C.mutedFg }]} accessibilityLabel={tr('Step {replace}', { replace: tip.controls.progress.replace('/', tr(' of ')) })}>
                       {tip.controls.progress}
                     </Text>
                     {tip.t.steps.length > 1 ? (
@@ -318,8 +319,8 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                   <View style={styles.actions}>
                     {tip.controls.showSkip ? (
                       // Closes this guide only (the intro, or this page's hint).
-                      <Pressable onPress={press(() => onEnd('skipped'))} hitSlop={10} accessibilityRole="button" accessibilityLabel={tip.t.kind === 'intro' ? 'Skip the tour' : 'Skip this tip'}>
-                        <Text style={[styles.skip, { color: C.mutedFg }]}>Skip</Text>
+                      <Pressable onPress={press(() => onEnd('skipped'))} hitSlop={10} accessibilityRole="button" accessibilityLabel={tip.t.kind === 'intro' ? tr('Skip the tour') : tr('Skip this tip')}>
+                        <Text style={[styles.skip, { color: C.mutedFg }]}>{tr('Skip')}</Text>
                       </Pressable>
                     ) : null}
                     <Pressable
@@ -329,7 +330,7 @@ export function SpotlightOverlay({ tour, index, hole, onScreenSize, onNext, onAc
                       style={({ pressed }) => [[styles.cta, { backgroundColor: C.accent }], { opacity: pressed ? 0.85 : 1 }]}
                       accessibilityRole="button"
                     >
-                      <Text style={[styles.ctaText, { color: C.primaryFg }]}>{tip.controls.cta}</Text>
+                      <Text style={[styles.ctaText, { color: C.primaryFg }]}>{tr(tip.controls.cta)}</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -357,7 +358,7 @@ function OutsideBlockers({ hole, w, h, onPress }: { hole: Hole; w: number; h: nu
   return (
     <>
       {panels.map((p, i) => (
-        <Pressable key={i} style={[styles.blocker, p]} onPress={onPress} accessibilityRole="button" accessibilityLabel="Close tip" />
+        <Pressable key={i} style={[styles.blocker, p]} onPress={onPress} accessibilityRole="button" accessibilityLabel={tr('Close tip')} />
       ))}
     </>
   );

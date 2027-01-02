@@ -265,12 +265,12 @@ Deno.test("a line changed by hand starts its steps from the new numbers", () => 
 // ── The Add button names a day that is not today ───────────────────────────
 
 Deno.test("a meal for today just says where it goes", () => {
-  assertEquals(addLabel("Lunch", "Today"), "Add to Lunch");
+  assertEquals(addLabel("Lunch", "Today", true), "Add to Lunch");
 });
 
 Deno.test("a meal restored the next morning says it is for yesterday", () => {
-  assertEquals(addLabel("Lunch", "Yesterday"), "Add to Lunch · Yesterday");
-  assertEquals(addLabel("2 meals", "Thu, Oct 30"), "Add to 2 meals · Thu, Oct 30");
+  assertEquals(addLabel("Lunch", "Yesterday", false), "Add to Lunch · Yesterday");
+  assertEquals(addLabel("2 meals", "Thu, Oct 30", false), "Add to 2 meals · Thu, Oct 30");
 });
 
 // ── Signing out and back in ────────────────────────────────────────────────

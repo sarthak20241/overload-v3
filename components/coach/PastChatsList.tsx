@@ -24,6 +24,7 @@ import { ThemedAlert } from '@/components/ui/ThemedAlert';
 import { haptics } from '@/lib/haptics';
 import { SHEET_IN, SHEET_OUT } from '@/lib/sheetSpring';
 import type { CoachConversationHit, CoachConversationSummary } from '@/lib/coachConversations';
+import { locale, tr } from '@/lib/i18n';
 
 /** "Today", "Yesterday", a weekday inside the week, else a short date. */
 export function whenLabel(ts: number, now = Date.now()): string {
@@ -31,11 +32,11 @@ export function whenLabel(ts: number, now = Date.now()): string {
   const n = new Date(now);
   const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const days = Math.round((startOf(n) - startOf(d)) / 86_400_000);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+  if (days <= 0) return tr('Today');
+  if (days === 1) return tr('Yesterday');
+  if (days < 7) return d.toLocaleDateString(locale(), { weekday: 'long' });
   const sameYear = d.getFullYear() === n.getFullYear();
-  return d.toLocaleDateString(undefined, sameYear
+  return d.toLocaleDateString(locale(), sameYear
     ? { day: 'numeric', month: 'short' }
     : { day: 'numeric', month: 'short', year: 'numeric' });
 }
@@ -125,20 +126,20 @@ export function ChatDrawer({
               autoFocus
               defaultValue=""
               onChangeText={setQuery}
-              placeholder="Search your chats"
+              placeholder={tr('Search your chats')}
               placeholderTextColor={C.textMuted}
               style={[s.searchInput, { color: C.foreground }]}
               returnKeyType="search"
               autoCorrect={false}
               autoCapitalize="none"
-              accessibilityLabel="Search your chats"
+              accessibilityLabel={tr('Search your chats')}
             />
           </View>
           <Pressable
             onPress={closeSearch}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Close search"
+            accessibilityLabel={tr('Close search')}
             style={[s.roundBtn, { backgroundColor: C.muted }]}
           >
             <Icon name="x" size={16} color={C.foreground} />
@@ -146,12 +147,12 @@ export function ChatDrawer({
         </View>
       ) : (
         <View style={s.top}>
-          <Text style={[s.heading, { color: C.foreground }]}>Chats</Text>
+          <Text style={[s.heading, { color: C.foreground }]}>{tr('Chats')}</Text>
           <Pressable
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Back to chat"
+            accessibilityLabel={tr('Back to chat')}
             style={[s.roundBtn, { backgroundColor: C.muted, marginLeft: 'auto' }]}
           >
             <Icon name="x" size={16} color={C.foreground} />
@@ -171,18 +172,18 @@ export function ChatDrawer({
             <View style={s.empty}>
               <Icon name={searching ? 'search' : 'message-circle'} size={24} color={C.textMuted} />
               <Text style={[s.emptyTitle, { color: C.foreground }]}>
-                {searching ? 'No chat has those words' : 'Nothing here yet'}
+                {searching ? tr('No chat has those words') : tr('Nothing here yet')}
               </Text>
               <Text style={[s.emptySub, { color: C.textSecondary }]}>
                 {searching
-                  ? 'Try one word from the chat you want.'
-                  : 'Every chat with Drona AI lands here once you send a message.'}
+                  ? tr('Try one word from the chat you want.')
+                  : tr('Every chat with Drona AI lands here once you send a message.')}
               </Text>
             </View>
           }
           ListFooterComponent={
             rows.length > 0 && !searching
-              ? <Text style={[s.hint, { color: C.textMuted }]}>Hold a chat to delete it.</Text>
+              ? <Text style={[s.hint, { color: C.textMuted }]}>{tr('Hold a chat to delete it.')}</Text>
               : null
           }
           renderItem={({ item }) => {
@@ -193,8 +194,8 @@ export function ChatDrawer({
                 onLongPress={() => { haptics.warning(); setPendingDelete(item); }}
                 delayLongPress={350}
                 accessibilityRole="button"
-                accessibilityLabel={`${item.title}. ${whenLabel(item.updatedAt)}${current ? '. Open now' : ''}`}
-                accessibilityHint="Hold to delete"
+                accessibilityLabel={`${item.title}. ${whenLabel(item.updatedAt)}${current ? tr('. Open now') : ''}`}
+                accessibilityHint={tr('Hold to delete')}
                 style={({ pressed }) => [s.row, { opacity: pressed ? 0.55 : 1 }]}
               >
                 <View style={s.rowLine}>
@@ -219,17 +220,17 @@ export function ChatDrawer({
           <Pressable
             onPress={() => { haptics.tick(); onNew(); }}
             accessibilityRole="button"
-            accessibilityLabel="Start a new chat"
+            accessibilityLabel={tr('Start a new chat')}
             style={({ pressed }) => [s.newBtn, { backgroundColor: C.accent, opacity: pressed ? 0.85 : 1 }]}
           >
             <Icon name="edit" size={16} color={C.accentFg} />
-            <Text style={[s.newText, { color: C.accentFg }]}>New</Text>
+            <Text style={[s.newText, { color: C.accentFg }]}>{tr('New')}</Text>
           </Pressable>
           {conversations.length > 0 && (
             <Pressable
               onPress={() => { haptics.tick(); setSearching(true); }}
               accessibilityRole="button"
-              accessibilityLabel="Search your chats"
+              accessibilityLabel={tr('Search your chats')}
               style={({ pressed }) => [
                 s.barBtn,
                 { backgroundColor: C.muted, borderColor: C.borderSubtle, opacity: pressed ? 0.7 : 1 },
@@ -245,12 +246,12 @@ export function ChatDrawer({
         visible={!!pendingDelete}
         icon="trash-2"
         iconColor={C.dangerText}
-        title="Delete this chat?"
-        message="Drona AI keeps what it learned about you. Only these messages go."
+        title={tr('Delete this chat?')}
+        message={tr('Drona AI keeps what it learned about you. Only these messages go.')}
         buttons={[
-          { text: 'Keep it', onPress: () => setPendingDelete(null) },
+          { text: tr('Keep it'), onPress: () => setPendingDelete(null) },
           {
-            text: 'Delete',
+            text: tr('Delete'),
             style: 'destructive',
             onPress: () => {
               const target = pendingDelete;

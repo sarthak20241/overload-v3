@@ -5,6 +5,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 import { Icon } from '@/components/ui/Icon';
 import { PhotoPane, type Cover } from '@/components/progress/PhotoPane';
 import type { ProgressPhoto } from '@/lib/progressPhotos';
+import { tr } from '@/lib/i18n';
 
 export function CompareSlider({ before, after, width, covers }: {
   before: { photo: ProgressPhoto; uri: string };
@@ -25,7 +26,7 @@ export function CompareSlider({ before, after, width, covers }: {
         style={{ width, height: (width * 4) / 3 }}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel="Compare slider"
+        accessibilityLabel={tr('Compare slider')}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={(e) => { at.value = Math.min(1, Math.max(0, at.value + (e.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))); }}
       >

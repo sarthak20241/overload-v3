@@ -41,6 +41,7 @@ import { Paywall } from './Paywall';
 import { DronaMark } from '@/components/coach/DronaMark';
 import { OrbLoader } from '@/components/ui/OrbLoader';
 import { invalidateProfile } from '@/lib/profileReads';
+import { tr } from '@/lib/i18n';
 
 type GateScreen =
   | 'allow'                  // pass-through: caller renders the real content
@@ -194,16 +195,16 @@ function GateBody({
           return;
         }
         if (reason === 'unauthorized') {
-          setError('Sign in to start your trial.');
+          setError(tr('Sign in to start your trial.'));
           return;
         }
-        setError("Couldn't start your trial. Try again.");
+        setError(tr("Couldn't start your trial. Try again."));
         return;
       }
       await refresh();
     } catch {
       track('trial_started', { outcome: 'error' });
-      setError("Couldn't start your trial. Check your connection.");
+      setError(tr("Couldn't start your trial. Check your connection."));
     } finally {
       setStarting(false);
     }
@@ -243,10 +244,10 @@ function GateBody({
               <Icon name="wifi-off" size={28} color={C.foreground} />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Couldn't reach Drona AI
+              {tr("Couldn't reach Drona AI")}
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
-              Coach needs a connection. Check your network and try again.
+              {tr('Coach needs a connection. Check your network and try again.')}
             </Text>
             <TouchableOpacity
               style={[s.primaryBtn, { backgroundColor: C.accent, opacity: retrying ? 0.6 : 1 }]}
@@ -264,7 +265,7 @@ function GateBody({
               {retrying ? (
                 <OrbLoader color={C.primaryFg} />
               ) : (
-                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Retry</Text>
+                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Retry')}</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -276,10 +277,10 @@ function GateBody({
               <Icon name="user" size={28} color={C.foreground} />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Sign in to meet Drona AI
+              {tr('Sign in to meet Drona AI')}
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
-              Drona AI learns from your training history. Sign in to start a 7-day free trial.
+              {tr('Drona AI learns from your training history. Sign in to start a 7-day free trial.')}
             </Text>
             {onRequestSignIn ? (
               <>
@@ -287,10 +288,10 @@ function GateBody({
                   style={[s.primaryBtn, { backgroundColor: C.accent }]}
                   onPress={onRequestSignIn}
                 >
-                  <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Sign in</Text>
+                  <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Sign in')}</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.secondaryLink} onPress={onClose}>
-                  <Text style={[s.secondaryLinkText, { color: C.mutedFg }]}>Not now</Text>
+                  <Text style={[s.secondaryLinkText, { color: C.mutedFg }]}>{tr('Not now')}</Text>
                 </TouchableOpacity>
               </>
             ) : (
@@ -300,7 +301,7 @@ function GateBody({
                 style={[s.primaryBtn, { backgroundColor: C.accent }]}
                 onPress={onClose}
               >
-                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>Close</Text>
+                <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>{tr('Close')}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -312,11 +313,10 @@ function GateBody({
               <DronaMark size={28} state="idle" />
             </View>
             <Text style={[s.cardTitle, { color: C.foreground }]}>
-              Try Drona AI free for 7 days
+              {tr('Try Drona AI free for 7 days')}
             </Text>
             <Text style={[s.cardBody, { color: C.mutedFg }]}>
-              Unlimited plan generation, workout templates, and one-on-one chat with the
-              same coach paid members get. Cancel anytime — no card required.
+              {tr('Unlimited plan generation, workout templates, and one-on-one chat with the same coach paid members get. Cancel anytime — no card required.')}
             </Text>
 
             <TouchableOpacity
@@ -331,7 +331,7 @@ function GateBody({
                 <OrbLoader color={C.primaryFg} />
               ) : (
                 <Text style={[s.primaryBtnText, { color: C.primaryFg }]}>
-                  Start 7-day free trial
+                  {tr('Start 7-day free trial')}
                 </Text>
               )}
             </TouchableOpacity>
@@ -349,7 +349,7 @@ function GateBody({
               onPress={() => setShowPaywallManual(true)}
             >
               <Text style={[s.secondaryLinkText, { color: C.mutedFg }]}>
-                See all plans →
+                {tr('See all plans →')}
               </Text>
             </TouchableOpacity>
           </View>

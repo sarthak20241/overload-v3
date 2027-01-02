@@ -1,3 +1,6 @@
+import { tr } from './i18n.ts';
+
+/** English on purpose: they go into plans and into messages to Drona. tr() where a person reads them. */
 export const GOAL_LABELS = {
   hypertrophy: 'build muscle',
   strength: 'get stronger',
@@ -55,7 +58,7 @@ export function toggleGoal(a: { goals?: unknown; goal?: unknown }, value: CoachG
 }
 
 export function goalLabels(a: { goals?: unknown; goal?: unknown }): string {
-  return selectedGoals(a).map((g) => GOAL_LABELS[g]).join(', ');
+  return selectedGoals(a).map((g) => tr(GOAL_LABELS[g])).join(', ');
 }
 
 /** Only retry legacy writes for a rollout/schema-cache mismatch, not other errors. */
@@ -69,6 +72,10 @@ export function joinGoals(values: readonly string[]): string {
   if (values.length === 2) return values.join(' and ');
   return `${values.slice(0, -1).join(', ')}, and ${values[values.length - 1]}`;
 }
+
+/** The same list in the app's language, for a screen. */
+export const sayList = (values: readonly string[]): string =>
+  values.length < 2 ? values[0] ?? '' : tr('{join} and {x}', { join: values.slice(0, -1).join(', '), x: values[values.length - 1] });
 
 /**
  * The goal a PROGRAM records (coach_programs.goal): what the plan does, not

@@ -30,6 +30,7 @@ import {
   normalizeFuelDays, weekKcal, type FuelDay,
 } from '@/lib/fuelDays';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { locale, tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -54,12 +55,12 @@ interface Props {
   onSaved: (saved: FuelDay[]) => void;
 }
 
-const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const fmt = (n: number) => Math.round(n).toLocaleString(locale('en-US'));
 
 /** "Saturday and Sunday", "Tuesday, Thursday and Sunday". */
 function joinDays(names: string[]): string {
   if (names.length <= 1) return names[0] ?? '';
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return tr('{join} and {x}', { join: names.slice(0, -1).join(', '), x: names[names.length - 1] });
 }
 
 export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOnly, onClose, onSaved }: Props) {
@@ -136,14 +137,14 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
 
   // One sentence the user can check against their week.
   const summary = chosen.length === 0
-    ? 'Every day gets the same goal. Pick the days you train hardest and they get more.'
+    ? tr('Every day gets the same goal. Pick the days you train hardest and they get more.')
     : (() => {
         const amounts = new Set(chosen.map((d) => d.kcal));
-        const names = joinDays(chosen.map((d) => DAY_NAMES[d.dow]));
+        const names = joinDays(chosen.map((d) => tr(DAY_NAMES[d.dow])));
         const lift = amounts.size === 1 && base > 0
-          ? `${names} ${chosen.length === 1 ? 'goes' : 'go'} up to ${fmt(base + chosen[0].kcal)}.`
-          : `${names} get more.`;
-        return `${lift} The rest stay at ${fmt(base)}. The extra comes as carbs, the fuel for long and heavy work.`;
+          ? (chosen.length === 1 ? tr('{names} goes up to {base}.', { names, base: fmt(base + chosen[0].kcal) }) : tr('{names} go up to {base}.', { names, base: fmt(base + chosen[0].kcal) }))
+          : tr('{names} get more.', { names });
+        return tr('{lift} The rest stay at {base}. The extra comes as carbs, the fuel for long and heavy work.', { lift, base: fmt(base) });
       })();
 
   const onSave = async () => {
@@ -208,10 +209,10 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
 
           <View style={s.header}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.title, { color: C.foreground }]}>Fuel days</Text>
-              <Text style={[s.subtitle, { color: C.mutedFg }]}>Eat more on the days you work hardest</Text>
+              <Text style={[s.title, { color: C.foreground }]}>{tr('Fuel days')}</Text>
+              <Text style={[s.subtitle, { color: C.mutedFg }]}>{tr('Eat more on the days you work hardest')}</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel="Close">
+            <TouchableOpacity onPress={onClose} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityLabel={tr('Close')}>
               <Icon name="x" size={15} color={C.foreground} />
             </TouchableOpacity>
           </View>
@@ -232,10 +233,10 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
                   ]}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: on }}
-                  accessibilityLabel={`${DAY_NAMES[dow]} fuel day`}
+                  accessibilityLabel={tr('{x} fuel day', { x: tr(DAY_NAMES[dow]) })}
                 >
                   <Text style={[s.dayPillTxt, { color: on ? C.primaryFg : C.mutedFg }]}>
-                    {DAY_NAMES[dow].slice(0, 1)}
+                    {tr(DAY_NAMES[dow]).slice(0, 1)}
                   </Text>
                 </Pressable>
               );
@@ -248,20 +249,20 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
               return (
                 <Animated.View key={dow} entering={FadeInDown.duration(180)} style={[s.row, { borderColor: C.borderSubtle }]}>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={[s.dayName, { color: C.foreground }]}>{DAY_NAMES[dow]}</Text>
+                    <Text style={[s.dayName, { color: C.foreground }]}>{tr(DAY_NAMES[dow])}</Text>
                     <SheetTextInput
                       // SheetTextInput: a plain input fed from this sheet's state
                       // drops keystrokes on Android through the Portal.
                       defaultValue={d.label ?? ''}
                       onChangeText={(t) => setLabel(dow, t)}
-                      placeholder="What's on? Long run, leg day..."
+                      placeholder={tr("What's on? Long run, leg day...")}
                       placeholderTextColor={C.textMuted}
                       autoCorrect={false}
                       autoCapitalize="sentences"
                       maxLength={FUEL_LABEL_MAX}
                       returnKeyType="done"
                       style={[s.labelInput, { color: C.foreground }]}
-                      accessibilityLabel={`What ${DAY_NAMES[dow]} is for`}
+                      accessibilityLabel={tr('What {x} is for', { x: tr(DAY_NAMES[dow]) })}
                     />
                   </View>
                   <View style={s.stepper}>
@@ -269,7 +270,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
                       onPress={() => step(dow, -1)}
                       disabled={d.kcal <= FUEL_MIN}
                       style={[s.stepBtn, { backgroundColor: C.muted, opacity: d.kcal <= FUEL_MIN ? 0.4 : 1 }]}
-                      accessibilityLabel={`Less on ${DAY_NAMES[dow]}`}
+                      accessibilityLabel={tr('Less on {x}', { x: tr(DAY_NAMES[dow]) })}
                     >
                       <Icon name="minus" size={14} color={C.foreground} />
                     </TouchableOpacity>
@@ -278,7 +279,7 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
                       onPress={() => step(dow, 1)}
                       disabled={d.kcal >= FUEL_MAX}
                       style={[s.stepBtn, { backgroundColor: C.muted, opacity: d.kcal >= FUEL_MAX ? 0.4 : 1 }]}
-                      accessibilityLabel={`More on ${DAY_NAMES[dow]}`}
+                      accessibilityLabel={tr('More on {x}', { x: tr(DAY_NAMES[dow]) })}
                     >
                       <Icon name="plus" size={14} color={C.foreground} />
                     </TouchableOpacity>
@@ -291,19 +292,19 @@ export function FuelDaysSheet({ open, initial, baseKcal, source, phaseId, planOn
               <Text style={[s.summaryTxt, { color: C.mutedFg }]}>{summary}</Text>
               {chosen.length > 0 && perDay != null && (
                 <Text style={[s.summaryWeek, { color: C.textMuted }]}>
-                  {`${fmt(weekKcal(base, chosen))} kcal across the week, ${fmt(perDay)} a day on average.`}
+                  {tr('{base} kcal across the week, {perDay} a day on average.', { base: fmt(weekKcal(base, chosen)), perDay: fmt(perDay) })}
                 </Text>
               )}
               {failed && (
                 <Text style={[s.summaryTxt, { color: C.dangerText, marginTop: 6 }]}>
-                  That did not save. Check your connection and try again.
+                  {tr('That did not save. Check your connection and try again.')}
                 </Text>
               )}
             </View>
           </ScrollView>
 
           <Pressable onPress={onSave} disabled={busy} style={[[s.saveBtn, { backgroundColor: C.accent }], { opacity: busy ? 0.5 : 1 }]}>
-            <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? 'Saving...' : 'Save fuel days'}</Text>
+            <Text style={[s.saveTxt, { color: C.primaryFg }]}>{busy ? tr('Saving...') : tr('Save fuel days')}</Text>
           </Pressable>
         </SheetView>
       </View>

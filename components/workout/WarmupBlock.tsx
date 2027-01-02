@@ -16,6 +16,7 @@ import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { warmupLabel, warmupMinutes, warmupMovesToSave, warmupTitle, type WarmupState } from '@/lib/warmup';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   warmup: WarmupState;
@@ -44,11 +45,11 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
         style={s.line}
         hitSlop={8}
         accessibilityRole="button"
-        accessibilityLabel={done ? `${label}. Undo` : 'Add a warm-up'}
+        accessibilityLabel={done ? tr('{label}. Undo', { label }) : tr('Add a warm-up')}
       >
         <Icon name={done ? 'check-circle' : 'plus'} size={14} color={done ? C.successText : C.textMuted} />
-        <Text style={[s.lineText, { color: done ? C.foreground : C.textMuted }]}>{done ? label : 'Add a warm-up'}</Text>
-        {done ? <Text style={[s.lineText, s.undo, { color: C.textMuted }]}>Undo</Text> : null}
+        <Text style={[s.lineText, { color: done ? C.foreground : C.textMuted }]}>{done ? label : tr('Add a warm-up')}</Text>
+        {done ? <Text style={[s.lineText, s.undo, { color: C.textMuted }]}>{tr('Undo')}</Text> : null}
       </TouchableOpacity>
     );
   }
@@ -67,19 +68,19 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
               onPress={onSkip}
               style={[s.button, { backgroundColor: C.muted }]}
               accessibilityRole="button"
-              accessibilityLabel="Skip the warm-up"
+              accessibilityLabel={tr('Skip the warm-up')}
             >
-              <Text style={[s.buttonText, { color: C.mutedFg }]} maxFontSizeMultiplier={1.3}>Skip</Text>
+              <Text style={[s.buttonText, { color: C.mutedFg }]} maxFontSizeMultiplier={1.3}>{tr('Skip')}</Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity
             onPress={onDone}
             style={[s.button, { backgroundColor: C.primary }]}
             accessibilityRole="button"
-            accessibilityLabel="Warm-up done"
+            accessibilityLabel={tr('Warm-up done')}
           >
             <Icon name="check" size={14} color={C.primaryFg} />
-            <Text style={[s.buttonText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>Done</Text>
+            <Text style={[s.buttonText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.3}>{tr('Done')}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -93,7 +94,7 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
                 style={s.tick}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
-                accessibilityLabel={`${m.name} done`}
+                accessibilityLabel={tr('{name} done', { name: tr(m.name) })}
               >
                 <Icon name={on ? 'check-circle' : 'circle'} size={18} color={on ? C.successText : C.textMuted} />
               </Pressable>
@@ -101,14 +102,14 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
                 onPress={() => { haptics.selection(); openExerciseDetails({ name: m.name }, { from: 'warmup' }); }}
                 style={({ pressed }) => [s.move, pressed && { opacity: 0.6 }]}
                 accessibilityRole="button"
-                accessibilityLabel={`${m.name}, ${m.dose}`}
-                accessibilityHint="Shows how to do it"
+                accessibilityLabel={`${tr(m.name)}, ${tr(m.dose)}`}
+                accessibilityHint={tr('Shows how to do it')}
               >
                 <Text style={[s.name, { color: on ? C.textMuted : C.foreground }]}>
-                  {m.name}{'\u00A0'}
+                  {tr(m.name)}{'\u00A0'}
                   <Icon name="chevron-right" size={12} color={C.textMuted} />
                 </Text>
-                <Text style={[s.dose, { color: C.textMuted }]}>{m.dose}</Text>
+                <Text style={[s.dose, { color: C.textMuted }]}>{tr(m.dose)}</Text>
               </Pressable>
             </View>
           );
@@ -121,7 +122,7 @@ export function WarmupBlock({ warmup, cue, onDone, onTick, onSkip, onOpen }: Pro
         accessibilityRole="button"
       >
         <Icon name="play" size={14} color={C.foreground} />
-        <Text style={[s.buttonText, { color: C.foreground }]}>{`${ticked.length ? 'Continue' : 'Start'} ${kind === 'yoga' ? 'yoga' : 'warm-up'}`}</Text>
+        <Text style={[s.buttonText, { color: C.foreground }]}>{kind === 'yoga' ? (ticked.length ? tr('Continue yoga') : tr('Start yoga')) : ticked.length ? tr('Continue warm-up') : tr('Start warm-up')}</Text>
       </TouchableOpacity>
       ) : null}
       {timing && ticked.length < moves.length ? (

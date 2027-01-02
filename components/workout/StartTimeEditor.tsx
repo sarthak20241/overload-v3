@@ -9,9 +9,11 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
-import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { finishRow } from '@/components/workout/FinishSheetParts';
+import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
+import { locale, tr } from '@/lib/i18n';
 
 function sameDay(a: Date, b: Date) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -20,13 +22,13 @@ function sameDay(a: Date, b: Date) {
 function dayLabel(d: Date) {
   const now = new Date();
   const y = new Date(now); y.setDate(now.getDate() - 1);
-  if (sameDay(d, now)) return 'Today';
-  if (sameDay(d, y)) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  if (sameDay(d, now)) return tr('Today');
+  if (sameDay(d, y)) return tr('Yesterday');
+  return d.toLocaleDateString(locale('en-US'), { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
 function timeLabel(d: Date) {
-  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleTimeString(locale('en-US'), { hour: 'numeric', minute: '2-digit' });
 }
 
 export function StartTimeEditor({ value, onChange }: { value: Date; onChange: (d: Date) => void }) {
@@ -53,23 +55,21 @@ export function StartTimeEditor({ value, onChange }: { value: Date; onChange: (d
       <TouchableOpacity
         onPress={() => { haptics.tick(); setOpen((o) => !o); }}
         activeOpacity={0.7}
-        style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]}
+        style={finishRow.row}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
       >
-        <View style={[s.icon, { backgroundColor: C.elevated }]}>
-          <Icon name="calendar" size={15} color={C.mutedFg} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.value, { color: C.foreground }]}>{dayLabel(value)} · {timeLabel(value)}</Text>
-        </View>
+        <Text style={[finishRow.label, { color: C.textMuted }]}>{tr('Started||workout')}</Text>
+        <Text style={[finishRow.value, { flex: 1, color: C.foreground }]}>{dayLabel(value)} · {timeLabel(value)}</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.textMuted} />
       </TouchableOpacity>
 
       {open && (
-        <View style={[s.editor, { borderColor: C.border, backgroundColor: C.muted }]}>
-          <Stepper label="Day" display={dayLabel(value)} C={C}
+        <View style={s.editor}>
+          <Stepper label={tr('Day')} display={dayLabel(value)} C={C}
             onDec={() => shiftDay(-1)} onInc={() => shiftDay(1)} incDisabled={!canGoNextDay} />
           <View style={[s.divider, { backgroundColor: C.borderSubtle }]} />
-          <Stepper label="Time" display={timeLabel(value)} C={C}
+          <Stepper label={tr('Time||clock')} display={timeLabel(value)} C={C}
             onDec={() => shiftMinutes(-5)} onInc={() => shiftMinutes(5)} />
         </View>
       )}
@@ -97,10 +97,7 @@ function Stepper({ label, display, onDec, onInc, incDisabled, C }: {
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: Radius.lg, borderWidth: 1 },
-  icon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  value: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
-  editor: { marginTop: 8, borderRadius: Radius.lg, borderWidth: 1, paddingHorizontal: 12 },
+  editor: { paddingHorizontal: Spacing.lg, paddingBottom: 6 },
   divider: { height: StyleSheet.hairlineWidth },
   stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
   stepperLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },

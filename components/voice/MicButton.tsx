@@ -58,6 +58,7 @@ import { track } from '@/lib/analytics';
 import { liveSpeechReady, liveSpeechSupported, startLiveSpeech, type LiveSession } from '@/components/voice/liveSpeech';
 import { busyNotice } from '@/lib/foodBoxRow';
 import { setMicActive, stopSpeaking } from '@/components/voice/ReadAloudToggle';
+import { tr } from '@/lib/i18n';
 
 type ExpoAudio = typeof import('expo-audio');
 
@@ -315,7 +316,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       deleteClip(recorder.uri); // a prepare that timed out may have made one
       releaseSession(audio);
       setP('idle');
-      if (mounted.current) toast.show({ type: 'error', text: "The mic didn't start. Try again, or type it." });
+      if (mounted.current) toast.show({ type: 'error', text: tr("The mic didn't start. Try again, or type it.") });
     }
   }, [audio, recorder]);
 
@@ -422,7 +423,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
     const step = micStep(perm);
     if (step === 'record') return void start();
     if (step === 'unavailable') {
-      toast.show({ type: 'error', text: "The mic isn't available on this phone. Typing works." });
+      toast.show({ type: 'error', text: tr("The mic isn't available on this phone. Typing works.") });
       return;
     }
     if (step === 'settings') {
@@ -450,7 +451,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
             // (start() also checks that no other tap began a clip.)
             else void start();
           } catch {
-            toast.show({ type: 'error', text: "The mic didn't start. Try again, or type it." });
+            toast.show({ type: 'error', text: tr("The mic didn't start. Try again, or type it.") });
           }
         },
       },
@@ -474,7 +475,7 @@ function MicButtonLive({ purpose, onText, onLive, disabled, size = 28, iconColor
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={
-        recording ? 'Stop and write it out' : phase === 'sending' ? 'Writing out what you said' : phase === 'starting' ? 'Starting the mic' : 'Talk instead of typing'
+        recording ? tr('Stop and write it out') : phase === 'sending' ? tr('Writing out what you said') : phase === 'starting' ? tr('Starting the mic') : tr('Talk instead of typing')
       }
       accessibilityState={{ busy: phase === 'sending' || phase === 'starting', disabled: !!disabled && !recording }}
       style={[{ width: size, height: size, opacity: disabled && !recording ? 0.4 : 1 }, filled && { borderRadius: size / 2, backgroundColor: fill }, s.wrap, style]}

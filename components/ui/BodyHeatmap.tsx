@@ -15,6 +15,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import Body, { type Slug, type ExtendedBodyPart } from 'react-native-body-highlighter';
 import { Colors, Spacing, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+import { tr } from '@/lib/i18n';
 
 /**
  * Every `muscle_group` value mapped onto the library's anatomical slugs.
@@ -236,20 +237,20 @@ export function BodyHeatmap({ counts, gender, width, legendLimit = 6 }: Props) {
               defaultFill={untrained}
             />
             <Text style={[styles.sideLabel, { color: C.textMuted }]}>
-              {side === 'front' ? 'Front' : 'Back'}
+              {side === 'front' ? tr('Front') : tr('Back||side')}
             </Text>
           </View>
         ))}
       </View>
 
       <View style={[styles.scaleRow, { borderTopColor: C.borderSubtle }]}>
-        <Text style={[styles.scaleCap, { color: C.textDim }]}>Less</Text>
+        <Text style={[styles.scaleCap, { color: C.textDim }]}>{tr('Less')}</Text>
         <View style={styles.swatches}>
           {ramp.map((c) => (
             <View key={c} style={[styles.swatch, { backgroundColor: c }]} />
           ))}
         </View>
-        <Text style={[styles.scaleCap, { color: C.textDim }]}>More</Text>
+        <Text style={[styles.scaleCap, { color: C.textDim }]}>{tr('More')}</Text>
       </View>
 
       <View style={styles.legend}>

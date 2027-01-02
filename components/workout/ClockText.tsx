@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { clockText, restView, type Clock } from '@/lib/clock';
 import { haptics } from '@/lib/haptics';
 import { endRestEndCue, startRestEndCue } from '@/lib/restCue';
+import { tr } from '@/lib/i18n';
 
 /** One running number. `format` runs on each tick; the text redraws when it changes. */
 export function ClockText({ clock, format = clockText, ...text }: TextProps & { clock: Clock; format?: (seconds: number) => string }) {
@@ -81,7 +82,7 @@ export function RestStrip({ clock, target, onSkip }: { clock: Clock; target: num
         <View style={{ flex: 100 - percent }} />
       </View>
       <TouchableOpacity onPress={onSkip} hitSlop={8}>
-        <Text style={[styles.skip, { color: done ? C.primary : C.textMuted }]}>{done ? 'Done' : 'Skip'}</Text>
+        <Text style={[styles.skip, { color: done ? C.primary : C.textMuted }]}>{done ? tr('Done') : tr('Skip')}</Text>
       </TouchableOpacity>
     </View>
   );

@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { tr } from '@/lib/i18n';
 
 export function MealPhotos({ uris, height, onBroken, onTouch }: {
   uris: readonly string[];
@@ -37,12 +38,12 @@ export function MealPhotos({ uris, height, onBroken, onTouch }: {
             resizeMode="cover"
             onError={() => onBroken(uri)}
             accessible
-            accessibilityLabel={uris.length > 1 ? `Your meal photo ${i + 1} of ${uris.length}` : 'Your meal photo'}
+            accessibilityLabel={uris.length > 1 ? tr('Your meal photo {i} of {n}', { i: i + 1, n: uris.length }) : tr('Your meal photo')}
           />
         ))}
       </ScrollView>
       {/* The clock and the close button stay readable on a white plate. */}
-      <LinearGradient colors={['rgba(0,0,0,0.5)', 'transparent']} style={s.shade} pointerEvents="none" />
+      <LinearGradient colors={[tr('rgba(0,0,0,0.5)'), 'transparent']} style={s.shade} pointerEvents="none" />
       {uris.length > 1 && (
         <View style={s.dots} pointerEvents="none">
           {uris.map((uri, i) => <View key={uri} style={[s.dot, i === page && s.dotOn]} />)}

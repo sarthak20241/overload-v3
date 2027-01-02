@@ -12,16 +12,17 @@
  * The one exception is a Pro cooldown, which says exactly how long to wait.
  */
 
-const OFFLINE = "Lost the connection. Check your network and come back at me.";
-const SIGNED_OUT = "Your session timed out. Sign in again and we'll pick this up.";
-const BUSY = "I'm handling a lot right now. Give it a few seconds and ask again.";
-const GENERIC = "Something broke on my end. Try that again in a moment.";
+import { tr } from './i18n.ts';
+const OFFLINE = tr('Lost the connection. Check your network and come back at me.');
+const SIGNED_OUT = tr("Your session timed out. Sign in again and we'll pick this up.");
+const BUSY = tr("I'm handling a lot right now. Give it a few seconds and ask again.");
+const GENERIC = tr('Something broke on my end. Try that again in a moment.');
 
 /** How long, in words a coach would say. Rounded up: "a minute" never
  *  means 70 seconds. */
 function waitWords(seconds: number): string {
   const minutes = Math.max(1, Math.ceil(seconds / 60));
-  return minutes === 1 ? 'a minute' : `${minutes} minutes`;
+  return minutes === 1 ? tr('a minute') : tr('{minutes} minutes', { minutes });
 }
 
 /**
@@ -32,8 +33,8 @@ function waitWords(seconds: number): string {
 export function cooldownMessage(feature: string | undefined, retryAfterSeconds: number): string {
   const wait = waitWords(retryAfterSeconds);
   return feature === 'food'
-    ? `You're logging faster than I can keep up. Give me ${wait}, then send the next one.`
-    : `We've been going hard. Give me ${wait} to catch up, then send that again.`;
+    ? tr("You're logging faster than I can keep up. Give me {wait}, then send the next one.", { wait })
+    : tr("We've been going hard. Give me {wait} to catch up, then send that again.", { wait });
 }
 
 /** The cooldown line for a 429 body, or null if the body is anything else. */
@@ -99,7 +100,7 @@ export async function coachInvokeError(error: unknown): Promise<{ message: strin
         const cooldown = cooldownMessageFromBody(ctx.status, body);
         if (cooldown) {
           console.warn('[coach] cooldown:', JSON.stringify(body));
-          return { message: cooldown, detail: `HTTP 429: cooldown` };
+          return { message: cooldown, detail: 'HTTP 429: cooldown' };
         }
         const inner = body?.error
           ? `${body.error}${body.debug ? ` (${body.debug})` : ''}`

@@ -33,16 +33,17 @@ import { useViewChoice } from '@/lib/viewChoice';
 import { SampleChart } from '@/components/ui/SampleChart';
 import { sampleCalorieDays } from '@/lib/sampleCharts';
 import { haptics } from '@/lib/haptics';
+import { lc, locale, tr } from '@/lib/i18n';
 
 const CHART_H = 176;
 
 const DEFAULT_DAYS: PeriodDays = 14;
-const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
+const WEEKDAY = [tr('Sun'), tr('Mon'), tr('Tue'), tr('Wed'), tr('Thu'), tr('Fri'), tr('Sat')];
 const dateOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 const dayLabel = (d: Date) => `${MONTH[d.getMonth()]} ${d.getDate()}`;
 const rangeLabel = (a: Date, b: Date) => `${dayLabel(a)} – ${a.getMonth() === b.getMonth() ? b.getDate() : dayLabel(b)}`;
-const num = (n: number) => Math.round(n).toLocaleString('en-US');
+const num = (n: number) => Math.round(n).toLocaleString(locale('en-US'));
 
 type MetricKey = 'calories' | 'protein' | 'carbs' | 'fat';
 interface Metric {
@@ -57,15 +58,15 @@ interface Metric {
   goal: (t: NutritionTargets) => number;
 }
 const METRICS: Metric[] = [
-  { key: 'calories', label: 'Calories', unit: 'kcal', short: '', rule: 'range', of: (d) => d.kcal, goal: (t) => t.kcal },
-  { key: 'protein', label: 'Protein', unit: 'g', short: 'g', rule: 'atLeast', of: (d) => d.protein_g, goal: (t) => t.protein },
-  { key: 'carbs', label: 'Carbs', unit: 'g', short: 'g', rule: 'none', of: (d) => d.carb_g, goal: (t) => t.carb },
-  { key: 'fat', label: 'Fat', unit: 'g', short: 'g', rule: 'none', of: (d) => d.fat_g, goal: (t) => t.fat },
+  { key: 'calories', label: tr('Calories'), unit: 'kcal', short: '', rule: 'range', of: (d) => d.kcal, goal: (t) => t.kcal },
+  { key: 'protein', label: tr('Protein'), unit: 'g', short: 'g', rule: 'atLeast', of: (d) => d.protein_g, goal: (t) => t.protein },
+  { key: 'carbs', label: tr('Carbs'), unit: 'g', short: 'g', rule: 'none', of: (d) => d.carb_g, goal: (t) => t.carb },
+  { key: 'fat', label: tr('Fat'), unit: 'g', short: 'g', rule: 'none', of: (d) => d.fat_g, goal: (t) => t.fat },
 ];
 
 const PERIOD_OPTIONS = [
-  ...PERIODS.map((p) => ({ key: p as number, label: `${p}D`, spoken: `${p} days` })),
-  { key: WEEKS_DAYS, label: '3M', spoken: '3 months' },
+  ...PERIODS.map((p) => ({ key: p as number, label: `${p}D`, spoken: tr('{p} days', { p }) })),
+  { key: WEEKS_DAYS, label: '3M', spoken: tr('{months} months', { months: 3 }) },
 ];
 
 type Theme = ReturnType<typeof useTheme>['C'];
@@ -187,14 +188,14 @@ export function Waiting({ failed, onRetry }: { failed: boolean; onRetry: () => v
   return (
     <View style={[s.card, { backgroundColor: C.card }]}>
       <View style={s.header}>
-        <Text style={[s.title, { color: C.foreground }]}>Nutrition</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Nutrition')}</Text>
       </View>
       {failed ? (
         <TouchableOpacity onPress={onRetry} accessibilityRole="button">
-          <Text style={[s.failed, { color: C.textMuted }]}>Couldn't load these days. Tap to try again.</Text>
+          <Text style={[s.failed, { color: C.textMuted }]}>{tr("Couldn't load these days. Tap to try again.")}</Text>
         </TouchableOpacity>
       ) : (
-        <View accessibilityLabel="Loading" accessible>
+        <View accessibilityLabel={tr('Loading')} accessible>
           <View style={[block, { width: 130, height: 34, marginTop: Spacing.sm + 4 }]} />
           <View style={[block, { height: 34, marginTop: Spacing.lg + 21 }]} />
           <View style={[block, { height: CHART_H, marginTop: Spacing.lg }]} />
@@ -247,15 +248,15 @@ export function NutritionTrendsView({
     const sample = sampleCalorieDays(new Date(), (iso) => targetsOn(dateOf(iso)).kcal);
     return (
       <View style={[s.card, { backgroundColor: C.card }]}>
-        <Text style={[s.title, { color: C.foreground }]}>Nutrition</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Nutrition')}</Text>
         <View style={{ marginTop: Spacing.md }}>
           <SampleChart
-            hint="Log a meal to see your days against your calorie goal."
-            action={{ label: 'Log a meal', onPress: () => router.push('/nutrition' as any) }}
+            hint={tr('Log a meal to see your days against your calorie goal.')}
+            action={{ label: tr('Log a meal'), onPress: () => router.push('/nutrition' as any) }}
           >
             <CalorieBarChart
               bars={calorieBars(sample.days, sample.goal, '').bars}
-              label="An example"
+              label={tr('An example')}
               width={chartWidth}
               height={CHART_H}
               colors={colorsFor(C, 'calories')}
@@ -271,7 +272,7 @@ export function NutritionTrendsView({
   const bars = weeks ?? dayBars;
   const { start, end } = periodFor(new Date(), days, offset);
   const backOk = canStepBack(days, offset);
-  const span = days === WEEKS_DAYS ? '3 months' : `${days} days`;
+  const span = days === WEEKS_DAYS ? tr('{months} months', { months: 3 }) : tr('{days} days', { days });
   const pickedIndex = pickedIso == null ? -1 : bars.findIndex((b) => b.dayIso === pickedIso);
   const picked = pickedIndex >= 0 ? bars[pickedIndex] : null;
   const pickedWeek = pickedIndex >= 0 ? weeks?.[pickedIndex] : undefined;
@@ -281,40 +282,40 @@ export function NutritionTrendsView({
   // The big number and the line under it: the touched day or week, else the average,
   // else (only today is logged) today so far.
   let big = '–';
-  let line = 'Nothing logged in these days';
+  let line = tr('Nothing logged in these days');
   if (picked) {
     const d = dateOf(picked.dayIso);
     const when = pickedWeek
-      ? picked.today ? 'This week’s average' : `${rangeLabel(d, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6))} average`
-      : picked.today ? 'Today so far' : `${WEEKDAY[d.getDay()]}, ${dayLabel(d)}`;
+      ? picked.today ? tr('This week’s average') : tr('{d} average', { d: rangeLabel(d, new Date(d.getFullYear(), d.getMonth(), d.getDate() + 6)) })
+      : picked.today ? tr('Today so far') : `${WEEKDAY[d.getDay()]}, ${dayLabel(d)}`;
     big = picked.status === 'none' ? '–' : num(picked.kcal);
-    const gap = picked.status === 'none' ? (pickedWeek?.today ? 'no full day yet' : 'nothing logged') : picked.today && !pickedWeek ? '' : versusText(picked.kcal - picked.goal, picked.goal, metric.short).toLowerCase();
+    const gap = picked.status === 'none' ? (pickedWeek?.today ? tr('no full day yet') : tr('nothing logged')) : picked.today && !pickedWeek ? '' : lc(versusText(picked.kcal - picked.goal, picked.goal, metric.short));
     line = gap ? `${when} · ${gap}` : when;
   } else if (summary.avgKcal != null) {
     big = num(summary.avgKcal);
-    const gap = versus ? versusText(versus.diff, versus.avgGoal, metric.short).toLowerCase() : '';
-    line = gap ? `Daily average · ${gap}` : 'Daily average';
+    const gap = versus ? lc(versusText(versus.diff, versus.avgGoal, metric.short)) : '';
+    line = gap ? tr('Daily average · {gap}', { gap }) : tr('Daily average');
   } else if (today) {
     big = num(today.kcal);
-    line = 'Today so far';
+    line = tr('Today so far');
   }
   const judged = metric.rule !== 'none' && summary.logged > 0;
   const loggedDays = dayBars.filter((b) => !b.today && b.status !== 'none').length;
   const doneDays = dayBars.filter((b) => !b.today).length;
   const setPick = (i: number | null) => setPickedIso(i == null ? null : bars[i]?.dayIso ?? null);
-  const spoken = `${metric.label} per day, ${rangeLabel(start, end)}, each ${weekly ? 'week' : 'day'} against its goal`;
+  const spoken = (weekly ? tr('{label} per day, {start}, each week against its goal', { label: metric.label, start: rangeLabel(start, end) }) : tr('{label} per day, {start}, each day against its goal', { label: metric.label, start: rangeLabel(start, end) }));
 
   return (
     <View style={[s.card, { backgroundColor: C.card }]}>
       <View style={s.header}>
-        <Text style={[s.title, { color: C.foreground }]}>Nutrition</Text>
+        <Text style={[s.title, { color: C.foreground }]}>{tr('Nutrition')}</Text>
         <View style={s.stepper}>
           <TouchableOpacity
             onPress={() => onOffset(offset + 1)}
             disabled={!backOk}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel={`Previous ${span}`}
+            accessibilityLabel={tr('Previous {span}', { span })}
           >
             <Icon name="chevron-left" size={16} color={backOk ? C.textSecondary : C.borderLight} />
           </TouchableOpacity>
@@ -324,7 +325,7 @@ export function NutritionTrendsView({
             disabled={offset === 0}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel={`Next ${span}`}
+            accessibilityLabel={tr('Next {span}', { span })}
           >
             <Icon name="chevron-right" size={16} color={offset > 0 ? C.textSecondary : C.borderLight} />
           </TouchableOpacity>
@@ -333,7 +334,7 @@ export function NutritionTrendsView({
 
       {failed && (
         <TouchableOpacity onPress={onRetry} accessibilityRole="button">
-          <Text style={[s.failed, { color: C.textMuted }]}>Couldn't load these days. Tap to try again.</Text>
+          <Text style={[s.failed, { color: C.textMuted }]}>{tr("Couldn't load these days. Tap to try again.")}</Text>
         </TouchableOpacity>
       )}
 
@@ -349,7 +350,7 @@ export function NutritionTrendsView({
               <Text style={[s.side, { color: C.foreground }]} maxFontSizeMultiplier={1.2}>
                 {pickedWeek.logged}<Text style={{ color: C.textMuted }}>/{pickedWeek.days}</Text>
               </Text>
-              <Text style={[s.sideLabel, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>days logged</Text>
+              <Text style={[s.sideLabel, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>{tr('days logged')}</Text>
             </View>
           )}
           {!picked && (judged || (metric.rule === 'none' && loggedDays > 0)) && (
@@ -358,7 +359,7 @@ export function NutritionTrendsView({
                 {judged ? summary.inRange : loggedDays}
                 <Text style={{ color: C.textMuted }}>/{judged ? summary.logged : doneDays}</Text>
               </Text>
-              <Text style={[s.sideLabel, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>{judged ? 'days on target' : 'days logged'}</Text>
+              <Text style={[s.sideLabel, { color: C.textMuted }]} maxFontSizeMultiplier={1.2}>{judged ? tr('days on target') : tr('days logged')}</Text>
             </View>
           )}
         </View>
@@ -384,9 +385,9 @@ export function NutritionTrendsView({
           />
           {metric.rule !== 'none' && (
             <View style={s.legend}>
-              <Key color={colors.bar} label="On target" C={C} />
-              <Key color={colors.under} label="Under" C={C} />
-              {metric.rule === 'range' && <Key color={colors.over} label="Over" C={C} />}
+              <Key color={colors.bar} label={tr('On target')} C={C} />
+              <Key color={colors.under} label={tr('Under')} C={C} />
+              {metric.rule === 'range' && <Key color={colors.over} label={tr('Over')} C={C} />}
             </View>
           )}
         </View>
@@ -405,7 +406,7 @@ export function NutritionTrendsView({
               onPress={() => { if (!on) { haptics.selection(); setMetricKey(m.key); } }}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={`${m.label}: ${value == null ? 'nothing logged' : `${num(value)} ${m.unit} a day`}${goal > 0 ? `, goal ${num(goal)}` : ''}. Show in the chart`}
+              accessibilityLabel={tr('{label}: {x}{x2}. Show in the chart', { label: m.label, x: value == null ? tr('nothing logged') : tr('{value} {unit} a day', { value: num(value), unit: m.unit }), x2: goal > 0 ? tr(', goal {goal}', { goal: num(goal) }) : '' })}
             >
               <Text style={[s.tileLabel, { color: on ? C.foreground : C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{m.label}</Text>
               <Text style={[s.tileValue, { color: C.foreground }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>
@@ -415,7 +416,7 @@ export function NutritionTrendsView({
                 <View style={[s.fill, { backgroundColor: C.macro[m.key], width: `${goal > 0 && value != null ? Math.min(100, (value / goal) * 100) : 0}%` }]} />
               </View>
               <Text style={[s.tileGoal, { color: C.textMuted }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-                {goal > 0 ? `of ${num(goal)}${m.short}` : 'no goal'}
+                {goal > 0 ? tr('of {goal}{short}', { goal: num(goal), short: m.short }) : tr('no goal')}
               </Text>
             </TouchableOpacity>
           );

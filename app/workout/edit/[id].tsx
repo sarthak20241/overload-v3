@@ -33,6 +33,7 @@ import { metricTypeOf, metricTypeDef, type ExerciseDef, type MetricType, type Me
 import type { SetType } from '@/lib/types';
 import { SET_TYPE_META } from '@/components/workout/SetTypeBadge';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { locale, tr, trMuscle } from '@/lib/i18n';
 
 type Backend = 'guest' | 'pending' | 'synced';
 
@@ -124,11 +125,11 @@ const mkExUid = (): string => `ex-${_exSeq++}`;
 function formatDateLong(iso?: string) {
   if (!iso) return '';
   const d = new Date(iso);
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString(locale('en-US'), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 const axisLabel = (a: MetricAxis, units: Units): string =>
-  a === 'weight' ? `WEIGHT (${units.lift.toUpperCase()})`
+  a === 'weight' ? tr('WEIGHT ({lift})', { lift: units.lift.toUpperCase() })
   : a === 'added_weight' ? `+${units.lift.toUpperCase()}`
   : a === 'assist_weight' ? `−${units.lift.toUpperCase()}`
   : a === 'reps' ? 'REPS'
@@ -265,7 +266,7 @@ export default function EditWorkoutScreen() {
       // GUEST — local store.
       if (isGuestSession) {
         const w = getGuestWorkouts().find((x) => x.id === id);
-        if (!w) { setIfLive(() => { setLoadError("Couldn't find this workout."); setLoading(false); }); return; }
+        if (!w) { setIfLive(() => { setLoadError(tr("Couldn't find this workout.")); setLoading(false); }); return; }
         setIfLive(() => {
           setBackend('guest');
           setGuestOriginal(w);
@@ -394,7 +395,7 @@ export default function EditWorkoutScreen() {
             setLoading(false);
           });
         } else {
-          setIfLive(() => { setLoadError("Couldn't load this workout. You may be offline."); setLoading(false); });
+          setIfLive(() => { setLoadError(tr("Couldn't load this workout. You may be offline.")); setLoading(false); });
         }
       }
     })();
@@ -492,7 +493,7 @@ export default function EditWorkoutScreen() {
             distance_m: usesDistance ? parseDistance(s.distance, s.textUnits.distance, [s.saved.distance]) : null,
             resistance: usesResistance ? typedNumber(s.resistance) : null,
             set_type: s.set_type ?? 'normal',
-            rpe: s.rpe ? parseFloat(s.rpe) : null,
+            rpe: s.rpe ? parseFloat(s.rpe.replace(',', '.')) : null,
             // Unilateral: the right side is now user-editable; parse it like the left.
             // Non-unilateral sets keep null right-side columns.
             is_unilateral: s.is_unilateral,
@@ -526,13 +527,13 @@ export default function EditWorkoutScreen() {
     // also has no notes. Blocking a notes-only workout here would strand it,
     // uneditable, with no way to fix a typo short of deleting the whole thing.
     if (allSets.length === 0 && !cleaned.some((e) => e.ex.note?.trim())) {
-      toast.error('Add at least one set, or delete the workout from History.');
+      toast.error(tr('Add at least one set, or delete the workout from History.'));
       return;
     }
     // Warmups persist as rows but are excluded from total_volume_kg (match the
     // logger + server recompute, migration 0053).
     const newVolume = roundVolume(allSets.reduce((s, x) => s + setVolumeKg(x), 0));
-    const cleanName = name.trim() || 'Workout';
+    const cleanName = name.trim() || tr('Workout');
     const cleanNotes = notes.trim() ? notes.trim() : null;
 
     // Sent from each success path below, never before the write.
@@ -570,12 +571,12 @@ export default function EditWorkoutScreen() {
         };
         if (!updateGuestWorkout(updated)) {
           track('workout_edit_failed', { backend });
-          toast.error("Couldn't save changes");
+          toast.error(tr("Couldn't save changes"));
           setSaving(false);
           return;
         }
         track('workout_edited', editedProps);
-        toast.success('Workout updated');
+        toast.success(tr('Workout updated'));
         leave();
         return;
       }
@@ -616,12 +617,12 @@ export default function EditWorkoutScreen() {
           // Either it finished syncing (gone from the queue) or its upload is
           // mid-flight (phase past 'queued') — both unsafe to edit in place.
           // Once it lands on the server, reopening edits it as a synced workout.
-          toast.info("That workout's still syncing. Give it a moment, then reopen to edit.");
+          toast.info(tr("That workout's still syncing. Give it a moment, then reopen to edit."));
           leave();
           return;
         }
         track('workout_edited', editedProps);
-        toast.success('Workout updated');
+        toast.success(tr('Workout updated'));
         void flushNow();
         leave();
         return;
@@ -640,14 +641,14 @@ export default function EditWorkoutScreen() {
         source: base.source ?? null,
       });
       track('workout_edited', editedProps);
-      toast.success('Workout updated');
+      toast.success(tr('Workout updated'));
       void flushNow();
       leave();
     } catch (e) {
       trackError(e, { where: 'workout_edit_save', backend });
       track('workout_edit_failed', { backend });
       setSaving(false);
-      toast.error("Couldn't save changes");
+      toast.error(tr("Couldn't save changes"));
     }
   };
 
@@ -662,7 +663,7 @@ export default function EditWorkoutScreen() {
         <TouchableOpacity onPress={leave} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={styles.headerBtn}>
           <Icon name="x" size={20} color={C.foreground} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: C.foreground }]}>Edit Workout</Text>
+        <Text style={[styles.headerTitle, { color: C.foreground }]}>{tr('Edit Workout')}</Text>
         <TouchableOpacity
           onPress={handleSave}
           disabled={saving || loading || !!loadError}
@@ -671,7 +672,7 @@ export default function EditWorkoutScreen() {
           {saving ? (
             <OrbLoader size="small" color={C.primaryFg} />
           ) : (
-            <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>Save</Text>
+            <Text style={[styles.saveBtnText, { color: C.primaryFg }]}>{tr('Save')}</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -686,7 +687,7 @@ export default function EditWorkoutScreen() {
           <Icon name="cloud-off" size={28} color={C.textDim} />
           <Text style={[styles.errorText, { color: C.textMuted }]}>{loadError}</Text>
           <TouchableOpacity onPress={leave} style={[styles.backBtn, { backgroundColor: C.muted }]}>
-            <Text style={[styles.backBtnText, { color: C.foreground }]}>Go back</Text>
+            <Text style={[styles.backBtnText, { color: C.foreground }]}>{tr('Go back')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -703,11 +704,11 @@ export default function EditWorkoutScreen() {
           {...scrollProps}
         >
           {/* Workout name */}
-          <Text style={[styles.fieldLabel, { color: C.textDim }]}>WORKOUT NAME</Text>
+          <Text style={[styles.fieldLabel, { color: C.textDim }]}>{tr('WORKOUT NAME')}</Text>
           <TextInput
             value={name}
             onChangeText={setName}
-            placeholder="Workout name"
+            placeholder={tr('Workout name')}
             placeholderTextColor={C.textMuted}
             style={[styles.textField, { backgroundColor: C.card, borderColor: C.borderSubtle, color: C.foreground }]}
             onFocus={scrollFocusedIntoView}
@@ -728,11 +729,11 @@ export default function EditWorkoutScreen() {
           </View>
 
           {/* Notes */}
-          <Text style={[styles.fieldLabel, { color: C.textDim }]}>NOTES</Text>
+          <Text style={[styles.fieldLabel, { color: C.textDim }]}>{tr('NOTES')}</Text>
           <TextInput
             value={notes}
             onChangeText={setNotes}
-            placeholder="How did it go?"
+            placeholder={tr('How did it go?')}
             placeholderTextColor={C.textMuted}
             style={[styles.textField, styles.notesField, { backgroundColor: C.card, borderColor: C.borderSubtle, color: C.foreground }]}
             multiline
@@ -740,10 +741,10 @@ export default function EditWorkoutScreen() {
           />
 
           {/* Exercises */}
-          <Text style={[styles.fieldLabel, { color: C.textDim, marginTop: Spacing.lg }]}>EXERCISES</Text>
+          <Text style={[styles.fieldLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('EXERCISES')}</Text>
           {exercises.length === 0 ? (
             <View style={[styles.emptyExercises, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
-              <Text style={[styles.emptyText, { color: C.textMuted }]}>No exercises. Add one below.</Text>
+              <Text style={[styles.emptyText, { color: C.textMuted }]}>{tr('No exercises. Add one below.')}</Text>
             </View>
           ) : (
             exercises.map((ex, ei) => (
@@ -752,7 +753,7 @@ export default function EditWorkoutScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.exerciseName, { color: C.foreground }]}>{ex.name}</Text>
                     {!!ex.muscle_group && (
-                      <Text style={[styles.exerciseMuscle, { color: C.textMuted }]}>{ex.muscle_group}</Text>
+                      <Text style={[styles.exerciseMuscle, { color: C.textMuted }]}>{trMuscle(ex.muscle_group)}</Text>
                     )}
                   </View>
                   <TouchableOpacity
@@ -760,7 +761,7 @@ export default function EditWorkoutScreen() {
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                     style={styles.removeExBtn}
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove ${ex.name}`}
+                    accessibilityLabel={tr('Remove {name}', { name: ex.name })}
                   >
                     <Icon name="trash-2" size={14} color={C.textDim} />
                   </TouchableOpacity>
@@ -768,7 +769,7 @@ export default function EditWorkoutScreen() {
 
                 {/* Column labels — driven by the exercise's measurement type. */}
                 <View style={styles.setHeaderRow}>
-                  <Text style={[styles.setColIdx, styles.setColLabel, { color: C.textDim }]}>SET</Text>
+                  <Text style={[styles.setColIdx, styles.setColLabel, { color: C.textDim }]}>{tr('SET')}</Text>
                   {metricTypeDef(ex.metric_type).axes.map((a) => {
                     const unit = axisUnit(a);
                     return unit ? (
@@ -794,7 +795,7 @@ export default function EditWorkoutScreen() {
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       style={[styles.setColDelete, styles.deleteSetBtn]}
                       accessibilityRole="button"
-                      accessibilityLabel={`Delete set ${si + 1}`}
+                      accessibilityLabel={tr('Delete set {si}', { si: si + 1 })}
                     >
                       <Icon name="x" size={12} color={Colors.danger} />
                     </TouchableOpacity>
@@ -823,7 +824,7 @@ export default function EditWorkoutScreen() {
                     return (
                       <View key={s.uid} style={styles.uniBlock}>
                         <Text style={styles.uniBadge}>
-                          <Text style={{ color: C.textDim }}>{`SET ${si + 1}`}</Text>
+                          <Text style={{ color: C.textDim }}>{tr('SET {si}', { si: si + 1 })}</Text>
                           <Text style={{ color: C.accentText }}>{'   ·   L + R'}</Text>
                         </Text>
                         <View style={styles.setRow}>
@@ -867,7 +868,7 @@ export default function EditWorkoutScreen() {
 
                 <TouchableOpacity onPress={() => addSet(ei)} style={[styles.addSetBtn, { borderColor: C.borderSubtle }]}>
                   <Icon name="plus" size={13} color={C.accentText} />
-                  <Text style={[styles.addSetText, { color: C.accentText }]}>Add set</Text>
+                  <Text style={[styles.addSetText, { color: C.accentText }]}>{tr('Add set')}</Text>
                 </TouchableOpacity>
               </View>
             ))
@@ -879,7 +880,7 @@ export default function EditWorkoutScreen() {
             style={[styles.addExerciseBtn, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}
           >
             <Icon name="plus" size={16} color={C.accentText} />
-            <Text style={[styles.addExerciseText, { color: C.accentText }]}>Add Exercise</Text>
+            <Text style={[styles.addExerciseText, { color: C.accentText }]}>{tr('Add Exercise')}</Text>
           </TouchableOpacity>
         </ScrollView>
       )}

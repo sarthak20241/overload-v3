@@ -21,6 +21,7 @@
 // Loose types on purpose: this file imports nothing, so its test runs on its
 // own. The callers pass lib/onboardingDrona's AnonIntake and lib/programData's
 // GeneratedProgram; the server bounds every field anyway.
+import { languageField, tr } from './i18n.ts';
 type AnonIntake = object;
 type GeneratedProgram = object;
 
@@ -29,20 +30,20 @@ export const PLAN_EDIT_MAX_CHARS = 300;
 
 /** One tap sends it. Each is a change the program can really make. */
 export const PLAN_EDIT_IDEAS = [
-  'Make the first phase easier',
-  'More upper body',
-  'No running',
-  'Shorter phases',
+  tr('Make the first phase easier'),
+  tr('More upper body'),
+  tr('No running'),
+  tr('Shorter phases'),
 ] as const;
 
 /** The empty box's words. */
-export const PLAN_EDIT_PLACEHOLDER = 'Tell Drona AI what to change';
+export const PLAN_EDIT_PLACEHOLDER = tr('Tell Drona AI what to change');
 
 /** Under the box while the new program is on its way. */
-export const PLAN_EDIT_WORKING = 'Redoing your plan...';
+export const PLAN_EDIT_WORKING = tr('Redoing your plan...');
 
 /** Shown when the server answered but said nothing in words. */
-export const PLAN_EDIT_DONE_FALLBACK = 'Done. Your plan is updated.';
+export const PLAN_EDIT_DONE_FALLBACK = tr('Done. Your plan is updated.');
 
 /** limit: this phone is out of changes (the sign-up ask). busy: a shared
  *  limit, try later. off: switched off. failed: anything else. */
@@ -56,10 +57,10 @@ export class PlanEditError extends Error {
 
 /** What Drona says under the box when a change did not go through. */
 export function planEditFailureCopy(kind: PlanEditFailure): string {
-  if (kind === 'limit') return "That's all the changes I can make before you sign up. Save the plan and keep changing it with me on the Goal screen.";
-  if (kind === 'busy') return "I'm a bit busy right now. Your plan is the same. Try again in a little while, or save it and change it any time on the Goal screen.";
-  if (kind === 'off') return "I can't change plans right now. Save this one and change it any time on the Goal screen.";
-  return "That didn't go through. Your plan is the same. Try again?";
+  if (kind === 'limit') return tr("That's all the changes I can make before you sign up. Save the plan and keep changing it with me on the Goal screen.");
+  if (kind === 'busy') return tr("I'm a bit busy right now. Your plan is the same. Try again in a little while, or save it and change it any time on the Goal screen.");
+  if (kind === 'off') return tr("I can't change plans right now. Save this one and change it any time on the Goal screen.");
+  return tr("That didn't go through. Your plan is the same. Try again?");
 }
 
 /**
@@ -85,7 +86,7 @@ export function planEditGate(args: { editsDone: number; serverLimit: boolean }):
 export function planEditLeftCopy(editsDone: number): string | null {
   const left = PLAN_EDIT_FREE_PER_FLOW - editsDone;
   if (left <= 0 || left > PLAN_EDIT_LEFT_SHOWN_FROM) return null;
-  return `${left} more ${left === 1 ? 'change' : 'changes'} before you sign up`;
+  return (left === 1 ? tr('{left} more change before you sign up', { left }) : tr('{left} more changes before you sign up', { left }));
 }
 
 /**
@@ -95,12 +96,12 @@ export function planEditLeftCopy(editsDone: number): string | null {
 export function planEditSignUpCopy(freshVisitor: boolean): { text: string; button: string } {
   return freshVisitor
     ? {
-        text: "Love the changes. Sign up and I'll keep shaping this plan with you on the Goal screen. Everything you set here comes with you.",
-        button: 'Save my plan and sign up',
+        text: tr("Love the changes. Sign up and I'll keep shaping this plan with you on the Goal screen. Everything you set here comes with you."),
+        button: tr('Save my plan and sign up'),
       }
     : {
-        text: "Love the changes. Start the plan and keep shaping it with me on the Goal screen.",
-        button: 'Start my plan',
+        text: tr('Love the changes. Start the plan and keep shaping it with me on the Goal screen.'),
+        button: tr('Start my plan'),
       };
 }
 
@@ -239,6 +240,7 @@ export async function requestPlanEdit(args: {
       headers: { apikey: anonKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: 'onboarding_edit',
+        ...languageField(),
         device_id: args.deviceId,
         intake: args.intake,
         program: args.program,

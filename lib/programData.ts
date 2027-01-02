@@ -36,6 +36,7 @@ import {
   escapeIlike, isMetricDirection, isMetricKind, isMetricStatus, namesAnExercise, normalizeMetrics, phaseProgress, statusFor,
   type MetricRef, type PhaseMetricInput, type PhaseMetricRow,
 } from '@/lib/phaseMetrics';
+import { tr } from './i18n.ts';
 
 // ── Client shapes ────────────────────────────────────────────────────────────
 export interface ProgramDiet {
@@ -177,7 +178,7 @@ function normalizePhase(v: unknown, i: number): ProgramPhase {
   // fail the whole insert.
   const dur = Math.min(26, Math.max(1, intOrUndef(p.duration_weeks) ?? 1));
   return {
-    name: strOrUndef(p.name) ?? `Phase ${i + 1}`,
+    name: strOrUndef(p.name) ?? tr('Phase {i}', { i: i + 1 }),
     duration_weeks: dur,
     diet: normalizeDiet(p.diet),
     diet_directive: strOrUndef(p.diet_directive),
@@ -221,7 +222,7 @@ export function structuredToProgram(input: Record<string, unknown>): GeneratedPr
     ? (input.phases as unknown[]).slice(0, 12).map(normalizePhase)
     : [];
   return {
-    title: strOrUndef(input.title) ?? 'Your Program',
+    title: strOrUndef(input.title) ?? tr('Your Program'),
     objective: strOrUndef(input.objective),
     goal: strOrUndef(input.goal),
     target_weight_kg: numOrUndef(input.target_weight_kg),
@@ -380,7 +381,7 @@ export async function saveProgram(
   // program with no NOW card and no timeline. The tool schema's minItems only
   // steers the model, so reject it here rather than persisting the bad state.
   if (program.phases.length === 0) {
-    throw new Error('That program came back empty. Ask Drona AI to lay out the phases again.');
+    throw new Error(tr('That program came back empty. Ask Drona AI to lay out the phases again.'));
   }
 
   const startDate = program.start_date && ISO_RE.test(program.start_date)
@@ -1113,10 +1114,10 @@ export async function logMetricValue(
   progress: number,
   note?: string,
 ): Promise<void> {
-  if (!Number.isFinite(value)) throw new Error('That is not a number.');
+  if (!Number.isFinite(value)) throw new Error(tr('That is not a number.'));
   // The same bounds as the table's check: a negative or absurd number would
   // skew the status and the chart.
-  if (value < 0 || value > 1_000_000) throw new Error('That number is out of range.');
+  if (value < 0 || value > 1_000_000) throw new Error(tr('That number is out of range.'));
   const { error } = await supabase
     .from(METRIC_LOGS_TABLE)
     .upsert(
@@ -1144,7 +1145,7 @@ export async function logMetricValue(
   if (upErr) throw upErr;
   // The update policy lets a client move a custom metric only; an update
   // that matched no row is reported, never swallowed as a save.
-  if ((moved?.length ?? 0) === 0) throw new Error('That metric is not one you log by hand.');
+  if ((moved?.length ?? 0) === 0) throw new Error(tr('That metric is not one you log by hand.'));
   invalidateProgram(clerkId);
 }
 

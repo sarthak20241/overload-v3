@@ -20,6 +20,7 @@
  * Pure (no native module), so lib/quickOffer.test.ts runs it.
  */
 import type { PackageLike } from './planKeys.ts';
+import { locale, tr } from './i18n.ts';
 
 /** How long it lasts. The server's ends_at decides (an old 30-minute offer
  *  keeps its 30 minutes); this is the most the app ever shows. */
@@ -63,21 +64,21 @@ export function quickOfferLeft(endsAt: string | null | undefined, now: number): 
  * so the line never promises a minute the offer does not have.
  */
 export function offerLine(end: Date, now: Date, time: (d: Date) => string = clockTime): string {
-  return `Welcome back price until ${time(end)} ${dayWord(end, now)}`;
+  return tr('Welcome back price until {end} {end2}', { end: time(end), end2: dayWord(end, now) });
 }
 
 /** "on Monday" is for the one night a year when the clocks go forward and 24
  *  hours reach the day after tomorrow. */
 function dayWord(end: Date, now: Date): string {
-  if (end.toDateString() === now.toDateString()) return 'today';
+  if (end.toDateString() === now.toDateString()) return tr('today');
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  if (end.toDateString() === next.toDateString()) return 'tomorrow';
-  return `on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][end.getDay()]}`;
+  if (end.toDateString() === next.toDateString()) return tr('tomorrow');
+  return tr('on {day}', { day: tr(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][end.getDay()]) });
 }
 
 /** "6:40 PM", or "18:40" where the phone counts to 24. */
 function clockTime(d: Date): string {
-  return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
 }
 
 // ── The notification ───────────────────────────────────────────────────────
@@ -88,8 +89,8 @@ const NOTICE_UNTIL_HOUR = 20;
 
 /** True whenever it is read: the 24 hours start when the person comes back. */
 export const OFFER_NOTICE = {
-  title: 'Your plan is ready when you are',
-  body: 'I have a lower price for you. It stays for 24 hours after you open the app.',
+  title: tr('Your plan is ready when you are'),
+  body: tr('I have a lower price for you. It stays for 24 hours after you open the app.'),
 } as const;
 
 /**

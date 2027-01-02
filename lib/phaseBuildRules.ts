@@ -18,6 +18,7 @@
  */
 
 /** A draft older than this is dropped: the user's training has moved on. */
+import { tr } from './i18n.ts';
 export const DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** How many days before a phase ends the next one gets built or announced. */
@@ -170,8 +171,8 @@ export function nextPhaseActionFor(s: NextPhaseState): NextPhaseAction {
 
 /** "is under way" / "starts today" / "starts tomorrow" / "starts in 3 days". */
 export function startsInText(days: number, running = false): string {
-  if (running) return 'is under way';
-  if (days <= 0) return 'starts today';
-  if (days === 1) return 'starts tomorrow';
-  return `starts in ${days} days`;
+  if (running) return tr('is under way');
+  if (days <= 0) return tr('starts today');
+  if (days === 1) return tr('starts tomorrow');
+  return tr('starts in {days} days', { days });
 }

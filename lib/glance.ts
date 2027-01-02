@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { withWaiting } from '@/lib/foodGlance';
 import { withWorkoutDone, type WidgetFuel, type WidgetLive, type WidgetNote, type WidgetQuick, type WidgetTraining } from '@/lib/widgetData';
+import { tr } from './i18n.ts';
 
 /** A press on a button of the card that the app has not handled yet. */
 export interface CardAction {
@@ -144,7 +145,7 @@ export function clearWidgets(deleteClip: (uri: string) => void): void {
   }
   updateWidgets({ fuel: null, training: null, live: null, quick: null, note: null });
   // Their voice is gone, so no answer comes: the widget's mic must not go on "thinking".
-  foodButtons.said({ kind: 'failed', text: 'You are signed out', sub: 'Tap to sign in', until: 0 });
+  foodButtons.said({ kind: 'failed', text: tr('You are signed out'), sub: tr('Tap to sign in'), until: 0 });
   void card.end(); // A workout that still runs is kept; its card comes back with the next set.
 }
 

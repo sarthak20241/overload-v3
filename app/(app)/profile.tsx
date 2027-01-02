@@ -68,23 +68,24 @@ import { invalidateProfile, loadProfileRow } from '@/lib/profileReads';
 import { glanceAvailable } from '@/lib/glance';
 import { openWidgetGuide } from '@/lib/widgetGuideHost';
 import { UNIT_OPTIONS, cmFromFeet, feetInches, typedNumber, type HeightUnit, type UnitKind, type Units, type WeightUnit } from '@/lib/unitPrefs';
+import { locale, tr } from '@/lib/i18n';
 
 type Gender = 'M' | 'F' | 'O';
 
 // Profile row-icon accent colours now live in Colors.rowIcon (constants/theme.ts).
 
 const GOAL_OPTIONS: { value: CoachGoal; label: string }[] = [
-  { value: 'hypertrophy', label: 'Hypertrophy' },
-  { value: 'strength',    label: 'Strength' },
-  { value: 'fat_loss',    label: 'Fat Loss' },
-  { value: 'endurance',   label: 'Endurance' },
-  { value: 'general',     label: 'General' },
+  { value: 'hypertrophy', label: tr('Hypertrophy') },
+  { value: 'strength',    label: tr('Strength') },
+  { value: 'fat_loss',    label: tr('Fat Loss') },
+  { value: 'endurance',   label: tr('Endurance') },
+  { value: 'general',     label: tr('General') },
 ];
 
 const EXPERIENCE_OPTIONS: { value: ExperienceLevel; label: string }[] = [
-  { value: 'beginner',     label: 'Beginner' },
-  { value: 'intermediate', label: 'Intermediate' },
-  { value: 'advanced',     label: 'Advanced' },
+  { value: 'beginner',     label: tr('Beginner') },
+  { value: 'intermediate', label: tr('Intermediate') },
+  { value: 'advanced',     label: tr('Advanced') },
 ];
 
 function withAlpha(hex: string, alpha: string) {
@@ -191,7 +192,7 @@ function GenderPills({
               styles.genderPillText,
               { color: active ? C.primaryFg : C.textSecondary },
             ]}>
-              {opt}
+              {tr(`${opt}||sex`)}
             </Text>
           </TouchableOpacity>
         );
@@ -272,20 +273,20 @@ function HeightInput({ cm, unit, onChange, onFocus }: {
   }
   return (
     <View style={styles.heightFeet}>
-      <InlineNumberInput value={text.main} onFocus={onFocus} onChangeText={(v) => edit({ ...text, main: v })} placeholder="5" width={38} label="Height, feet" />
+      <InlineNumberInput value={text.main} onFocus={onFocus} onChangeText={(v) => edit({ ...text, main: v })} placeholder="5" width={38} label={tr('Height, feet')} />
       <Text style={[styles.unitSuffix, { color: C.textMuted }]}>ft</Text>
-      <InlineNumberInput value={text.inch} onFocus={onFocus} onChangeText={(v) => edit({ ...text, inch: v })} placeholder="9" width={44} label="Height, inches" />
-      <Text style={[styles.unitSuffix, { color: C.textMuted }]}>in</Text>
+      <InlineNumberInput value={text.inch} onFocus={onFocus} onChangeText={(v) => edit({ ...text, inch: v })} placeholder="9" width={44} label={tr('Height, inches')} />
+      <Text style={[styles.unitSuffix, { color: C.textMuted }]}>{tr('in')}</Text>
     </View>
   );
 }
 
 const UNIT_ROWS: { kind: UnitKind; label: string }[] = [
-  { kind: 'lift', label: 'Lifting weights' },
-  { kind: 'body', label: 'Body weight' },
-  { kind: 'length', label: 'Height and tape' },
-  { kind: 'distance', label: 'Distance' },
-  { kind: 'food', label: 'Food' },
+  { kind: 'lift', label: tr('Lifting weights') },
+  { kind: 'body', label: tr('Body weight') },
+  { kind: 'length', label: tr('Height and tape') },
+  { kind: 'distance', label: tr('Distance') },
+  { kind: 'food', label: tr('Food') },
 ];
 const UNIT_LABEL: Partial<Record<string, string>> = { ft: 'ft, in' };
 
@@ -372,7 +373,7 @@ function ProfileScreen() {
   const { kbHeight, scrollRef, scrollFocusedIntoView, scrollProps } =
     useKeyboardAwareScroll(!feedbackOpen);
 
-  const userName = user?.firstName || user?.fullName || 'Athlete';
+  const userName = user?.firstName || user?.fullName || tr('Athlete');
   const isGuest = !user;
   const initials = userName
     .split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -406,29 +407,29 @@ function ProfileScreen() {
   const isLifetime = isLifetimeTier(coachAccess.tier);
   const atMaxLevel = isMaxLevel(level);
   const renewsOn = coachAccess.expiresAt
-    ? new Date(coachAccess.expiresAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    ? new Date(coachAccess.expiresAt).toLocaleDateString(locale(), { day: 'numeric', month: 'short' })
     : null;
   const planSub = planUnknown
-    ? 'Checking your plan…'
+    ? tr('Checking your plan…')
     : isPro
       ? isLifetime
-        ? 'Yours forever, no renewals'
+        ? tr('Yours forever, no renewals')
         : renewsOn
-          ? `${planLabel} · renews ${renewsOn}`
+          ? tr('{planLabel} · renews {renewsOn}', { planLabel, renewsOn })
           : planLabel
       : coachAccess.state === 'trialing'
-        ? `Pro trial · ${trialDaysLeftLabel(coachAccess.daysLeft)}`
+        ? tr('Pro trial · {daysLeft}', { daysLeft: trialDaysLeftLabel(coachAccess.daysLeft) })
         : coachAccess.connect
           ? coachAccess.connectPlan === 'lifetime'
-            ? 'Overload Connect · yours forever'
-            : 'Overload Connect · tracker and your own AI'
-          : '3 coach messages and 3 AI food logs a day';
+            ? tr('Overload Connect · yours forever')
+            : tr('Overload Connect · tracker and your own AI')
+          : tr('3 coach messages and 3 AI food logs a day');
   const levelProgress = xpNeeded > 0 ? xpInLevel / xpNeeded : 0;
 
   // Goal progress derived from current weight, goal, and starting weight from log
   const goalProgress = (() => {
-    const current = parseFloat(weight);
-    const goal = parseFloat(goalWeight);
+    const current = parseFloat(weight.replace(',', '.'));
+    const goal = parseFloat(goalWeight.replace(',', '.'));
     if (isNaN(current) || isNaN(goal) || current <= 0 || goal <= 0) return null;
     // The first logged weight, in the unit on screen (it may have been typed in the other one).
     const startWeight = weightLog.length > 0 ? weightLogInUnit(weightLog.slice(0, 1), weightUnit)[0].weight : current;
@@ -440,9 +441,9 @@ function ProfileScreen() {
     const diff = current - goal;
     const amount = Math.round(Math.abs(diff) * 10) / 10;
     let label = '';
-    if (Math.abs(diff) < 0.5) label = 'At goal!';
-    else if (diff > 0) label = `${amount} ${weightUnit} to lose`;
-    else label = `${amount} ${weightUnit} to gain`;
+    if (Math.abs(diff) < 0.5) label = tr('At goal!');
+    else if (diff > 0) label = tr('{amount} {weightUnit} to lose', { amount, weightUnit });
+    else label = tr('{amount} {weightUnit} to gain', { amount, weightUnit });
     return { pct, label };
   })();
 
@@ -579,7 +580,7 @@ function ProfileScreen() {
         applyWeights(profile.weight_kg, profile.goal_weight_kg);
         setBodyFat(profile.body_fat_percent ? String(profile.body_fat_percent) : '');
         setTotalXP(profile.xp || 0);
-        setJoinDate(profile.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '');
+        setJoinDate(profile.created_at ? new Date(profile.created_at).toLocaleDateString(locale('en-US'), { month: 'short', year: 'numeric' }) : '');
         setCoachGoals(selectedGoals(profile));
         setAutoAdjust(profile.drona_auto_adjust !== false);
         setExperienceLevel((profile.experience_level as ExperienceLevel | null) || '');
@@ -620,11 +621,11 @@ function ProfileScreen() {
       } catch (e: any) {
         // Offline — keep the cached values; only surface an error if there was
         // nothing cached to show.
-        if (!cachedProfile) setShowErrorAlert(e?.message || 'Failed to load profile');
+        if (!cachedProfile) setShowErrorAlert(e?.message || tr('Failed to load profile'));
       }
       return;
     } catch (err: any) {
-      setShowErrorAlert(err?.message || 'Failed to load profile');
+      setShowErrorAlert(err?.message || tr('Failed to load profile'));
     } finally {
       setLoading(false);
     }
@@ -683,7 +684,7 @@ function ProfileScreen() {
       const kg = parseWeightInput(v, weightUnit)?.kg;
       if (!kg) {
         // Out of what a scale shows. Say so: a silent drop reads as a bug.
-        if (parseFloat(v) >= 10) toast.error('That weight looks off. Check the number.');
+        if (parseFloat(v.replace(',', '.')) >= 10) toast.error(tr('That weight looks off. Check the number.'));
         return;
       }
       const num = fromKg(kg, weightUnit);
@@ -695,7 +696,7 @@ function ProfileScreen() {
         const next = await serverWeightLog(supabase, user.id, weightUnit).log(num);
         if (!next) {
           // Out of what a scale shows. Say so: a silent drop reads as a bug.
-          if (num >= 10) toast.error('That weight looks off. Check the number.');
+          if (num >= 10) toast.error(tr('That weight looks off. Check the number.'));
           return;
         }
         setWeightLog(next);
@@ -714,7 +715,7 @@ function ProfileScreen() {
   const scheduleBodyFatLog = (v: string) => {
     if (bodyFatLogTimer.current) clearTimeout(bodyFatLogTimer.current);
     bodyFatLogTimer.current = setTimeout(async () => {
-      const num = parseFloat(v);
+      const num = parseFloat(v.replace(',', '.'));
       if (isNaN(num) || num <= 0 || num > 60) return;
       const today = localDayISO();
       const latest = bodyFatLog.length > 0 ? bodyFatLog[bodyFatLog.length - 1] : null;
@@ -723,7 +724,7 @@ function ProfileScreen() {
         // Signed in: saved on the phone at once, then to daily_metrics.
         const next = await serverBodyFatLog(supabase, user.id).log(num);
         if (!next) {
-          if (num >= 2) toast.error('Body fat logs between 2 and 70 percent.');
+          if (num >= 2) toast.error(tr('Body fat logs between 2 and 70 percent.'));
           return;
         }
         setBodyFatLog(next);
@@ -764,7 +765,7 @@ function ProfileScreen() {
       router.replace('/(auth)');
     } catch (err: any) {
       setDeletingAccount(false);
-      setShowErrorAlert(err.errors?.[0]?.longMessage || err.message || 'Failed to delete account');
+      setShowErrorAlert(err.errors?.[0]?.longMessage || err.message || tr('Failed to delete account'));
     }
   };
 
@@ -825,7 +826,7 @@ function ProfileScreen() {
               </View>
               {isGuest ? (
                 <View style={styles.guestBadge}>
-                  <Text style={styles.guestBadgeText}>GUEST</Text>
+                  <Text style={styles.guestBadgeText}>{tr('GUEST')}</Text>
                 </View>
               ) : (
                 <View style={[styles.levelBadge, { backgroundColor: tierColor }]}>
@@ -837,7 +838,7 @@ function ProfileScreen() {
             <Text style={[styles.heroName, { color: C.foreground }]}>{userName}</Text>
             <PostHogMaskView style={styles.heroEmailMask}>
               <Text style={[styles.heroEmail, { color: C.textMuted }]} numberOfLines={1}>
-                {isGuest ? 'Guest account' : user?.emailAddresses?.[0]?.emailAddress || '—'}
+                {isGuest ? tr('Guest account') : user?.emailAddresses?.[0]?.emailAddress || '—'}
               </Text>
             </PostHogMaskView>
 
@@ -847,18 +848,18 @@ function ProfileScreen() {
                   backgroundColor: C.glowBg,
                   borderColor: C.borderLight,
                 }]}>
-                  <Text style={[styles.heroBadgeText, { color: C.textSecondary }]}>Since {joinDate}</Text>
+                  <Text style={[styles.heroBadgeText, { color: C.textSecondary }]}>{tr('Since {joinDate}', { joinDate })}</Text>
                 </View>
               ) : null}
               <View style={[styles.heroBadge, {
                 backgroundColor: C.primaryMuted,
                 borderColor: C.primaryBorder,
               }]}>
-                <Text style={[styles.heroBadgeText, { color: C.accentText }]}>{totalWorkouts} workouts</Text>
+                <Text style={[styles.heroBadgeText, { color: C.accentText }]}>{tr('{totalWorkouts} workouts', { totalWorkouts })}</Text>
               </View>
               {isPro && (
                 <View style={[styles.heroBadge, [styles.proBadge, { backgroundColor: C.primary, borderColor: C.primary }]]}>
-                  <Text style={[styles.heroBadgeText, [styles.proBadgeText, { color: C.primaryFg }]]}>PRO</Text>
+                  <Text style={[styles.heroBadgeText, [styles.proBadgeText, { color: C.primaryFg }]]}>{tr('PRO')}</Text>
                 </View>
               )}
             </View>
@@ -887,12 +888,12 @@ function ProfileScreen() {
                     given a row each. */}
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={[styles.xpTotal, { color: C.textMuted }]}>
-                    {totalXP.toLocaleString()} XP
+                    {totalXP.toLocaleString(locale())} XP
                   </Text>
                   <Text style={[styles.xpToNext, { color: C.textDim }]}>
                     {atMaxLevel
-                      ? 'max level'
-                      : `${xpInLevel.toLocaleString()} / ${xpNeeded.toLocaleString()} to ${level + 1}`}
+                      ? tr('max level')
+                      : tr('{xpInLevel} / {xpNeeded} to {level}', { xpInLevel: xpInLevel.toLocaleString(locale()), xpNeeded: xpNeeded.toLocaleString(locale()), level: level + 1 })}
                   </Text>
                 </View>
               </View>
@@ -911,7 +912,7 @@ function ProfileScreen() {
               subscription, Upgrade for free — so the card is never dead. */}
           {!isGuest && (
             <View style={styles.section}>
-              <SectionLabel icon="award">PLAN</SectionLabel>
+              <SectionLabel icon="award">{tr('PLAN')}</SectionLabel>
               <TouchableOpacity
                 activeOpacity={planUnknown ? 1 : 0.85}
                 disabled={planUnknown}
@@ -925,10 +926,10 @@ function ProfileScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={
                   planUnknown
-                    ? 'Checking your plan'
+                    ? tr('Checking your plan')
                     : hasSubscription
-                      ? 'See your plan details'
-                      : 'Upgrade to Overload Pro'
+                      ? tr('See your plan details')
+                      : tr('Upgrade to Overload Pro')
                 }
                 style={[styles.planCard, {
                   backgroundColor: C.card,
@@ -939,14 +940,14 @@ function ProfileScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.planCardTitle, { color: C.foreground }]}>
                       {planUnknown
-                        ? 'Your plan'
+                        ? tr('Your plan')
                         : isPro
-                          ? 'Overload Pro'
+                          ? tr('Overload Pro')
                           : coachAccess.state === 'trialing'
-                            ? 'Overload Pro trial'
+                            ? tr('Overload Pro trial')
                             : coachAccess.connect
-                              ? 'Overload Connect'
-                              : 'Free plan'}
+                              ? tr('Overload Connect')
+                              : tr('Free plan')}
                     </Text>
                     <Text style={[styles.planCardSub, { color: C.textMuted }]}>{planSub}</Text>
                   </View>
@@ -956,7 +957,7 @@ function ProfileScreen() {
                       here while the hero withheld it read as a bug. */}
                   {isPro && (
                     <View style={[styles.planCardChip, { backgroundColor: C.primary }]}>
-                      <Text style={[styles.planCardChipText, { color: C.primaryFg }]}>PRO</Text>
+                      <Text style={[styles.planCardChipText, { color: C.primaryFg }]}>{tr('PRO')}</Text>
                     </View>
                   )}
                 </View>
@@ -965,7 +966,7 @@ function ProfileScreen() {
                   <>
                     <View style={[styles.planCardRule, { backgroundColor: C.borderSubtle }]} />
                     {!hasSubscription && (
-                      <Text style={[styles.planCardLead, { color: C.textDim }]}>WITH PRO YOU GET</Text>
+                      <Text style={[styles.planCardLead, { color: C.textDim }]}>{tr('WITH PRO YOU GET')}</Text>
                     )}
                     {PLAN_BENEFITS.map((line) => (
                       <View key={line} style={styles.planBenefitRow}>
@@ -990,7 +991,7 @@ function ProfileScreen() {
                           color: hasSubscription ? C.textMuted : C.accentText,
                         }]}
                       >
-                        {hasSubscription ? 'See your plan details' : coachAccess.connect ? 'Add Drona AI' : 'Upgrade to Pro'}
+                        {hasSubscription ? tr('See your plan details') : coachAccess.connect ? tr('Add Drona AI') : tr('Upgrade to Pro')}
                       </Text>
                       <Icon
                         name="chevron-right"
@@ -1008,14 +1009,14 @@ function ProfileScreen() {
                 activeOpacity={0.85}
                 onPress={() => router.push('/connect-ai' as any)}
                 accessibilityRole="button"
-                accessibilityLabel="Connect ChatGPT, Claude, Grok or Muse"
+                accessibilityLabel={tr('Connect ChatGPT, Claude, Grok or Muse')}
                 style={[styles.infoCard, styles.connectRow, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
               >
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                   <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
                     <Icon name="message-circle" size={11} color={C.mutedFg} />
                   </View>
-                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Connect ChatGPT, Claude, Grok or Muse</Text>
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Connect ChatGPT, Claude, Grok or Muse')}</Text>
                   <Icon name="chevron-right" size={14} color={C.textDim} />
                 </View>
               </TouchableOpacity>
@@ -1024,13 +1025,13 @@ function ProfileScreen() {
               <TouchableOpacity
                 onPress={() => router.push('/refer' as any)}
                 accessibilityRole="button"
-                accessibilityLabel="Invite friends"
+                accessibilityLabel={tr('Invite friends')}
                 style={styles.inviteLink}
               >
                 <Icon name="users" size={12} color={C.accentText} />
                 {/* A store payer earns no months (refer.tsx), so no promise. */}
                 <Text style={[styles.inviteLinkText, { color: C.accentText }]}>
-                  {isPro ? 'Invite friends' : 'Invite friends, get a free month each'}
+                  {isPro ? tr('Invite friends') : tr('Invite friends, get a free month each')}
                 </Text>
               </TouchableOpacity>
               {/* Invite codes give a free month (lib/invite.ts). Not offered
@@ -1039,11 +1040,11 @@ function ProfileScreen() {
                 <TouchableOpacity
                   onPress={() => router.push('/invite' as any)}
                   accessibilityRole="button"
-                  accessibilityLabel="Enter an invite code"
+                  accessibilityLabel={tr('Enter an invite code')}
                   style={styles.inviteLink}
                 >
                   <Icon name="gift" size={12} color={C.textMuted} />
-                  <Text style={[styles.inviteLinkText, { color: C.textMuted }]}>Have an invite code?</Text>
+                  <Text style={[styles.inviteLinkText, { color: C.textMuted }]}>{tr('Have an invite code?')}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -1051,12 +1052,12 @@ function ProfileScreen() {
 
           {/* ─── Basic Information ─── */}
           <View style={styles.section}>
-            <SectionLabel icon="user">BASIC INFORMATION</SectionLabel>
+            <SectionLabel icon="user">{tr('BASIC INFORMATION')}</SectionLabel>
             <View style={[styles.infoCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
               {/* Gender */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="user" color={Colors.rowIcon.gender} />
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Gender</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Gender')}</Text>
                 <View style={styles.infoRight}>
                   <GenderPills value={gender} onChange={(v) => {
                     setGender(v);
@@ -1068,7 +1069,7 @@ function ProfileScreen() {
               {/* Height */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="bar-chart-2" color={Colors.rowIcon.height} />
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Height</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Height')}</Text>
                 <View style={styles.infoRight}>
                   <HeightInput
                     cm={heightCm}
@@ -1098,7 +1099,7 @@ function ProfileScreen() {
                   entering={FadeIn.duration(200)}
                   style={[styles.infoLabel, { color: loggedFlash === 'weight' ? C.successText : C.foreground }]}
                 >
-                  {loggedFlash === 'weight' ? 'Logged' : 'Weight'}
+                  {loggedFlash === 'weight' ? tr('Logged') : tr('Weight')}
                 </Animated.Text>
                 <View style={styles.infoRight}>
                   <InlineNumberInput
@@ -1127,7 +1128,7 @@ function ProfileScreen() {
               {/* Goal */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="target" color={Colors.rowIcon.goal} />
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Goal</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Goal')}</Text>
                 <View style={styles.infoRight}>
                   <InlineNumberInput
                     value={goalWeight}
@@ -1163,7 +1164,7 @@ function ProfileScreen() {
                   entering={FadeIn.duration(200)}
                   style={[styles.infoLabel, { color: loggedFlash === 'bodyFat' ? C.successText : C.foreground }]}
                 >
-                  {loggedFlash === 'bodyFat' ? 'Logged' : 'Body Fat'}
+                  {loggedFlash === 'bodyFat' ? tr('Logged') : tr('Body Fat')}
                 </Animated.Text>
                 <View style={styles.infoRight}>
                   <InlineNumberInput
@@ -1171,7 +1172,7 @@ function ProfileScreen() {
                     onFocus={scrollFocusedIntoView}
                     onChangeText={(v) => {
                       setBodyFat(v);
-                      persistField({ body_fat_percent: parseFloat(v) || null });
+                      persistField({ body_fat_percent: parseFloat(v.replace(',', '.')) || null });
                       scheduleBodyFatLog(v);
                     }}
                     placeholder="%"
@@ -1187,7 +1188,7 @@ function ProfileScreen() {
               <View style={{ marginTop: 8 }}>
                 <View style={styles.goalLegendRow}>
                   <Text style={[styles.goalLegendText, { color: C.textDim }]}>
-                    {Math.round(goalProgress.pct * 100)}% to goal
+                    {tr('{round}% to goal', { round: Math.round(goalProgress.pct * 100) })}
                   </Text>
                   <Text style={[styles.goalLegendText, { color: C.textDim }]}>
                     {weight} → {goalWeight} {weightUnit}
@@ -1205,16 +1206,16 @@ function ProfileScreen() {
 
           {/* ─── Training Profile (powers AI Coach context) ─── */}
           <View style={styles.section}>
-            <SectionLabel icon="zap">TRAINING PROFILE</SectionLabel>
+            <SectionLabel icon="zap">{tr('TRAINING PROFILE')}</SectionLabel>
             <Text style={[styles.coachHint, { color: C.textMuted }]}>
-              Choose all your training goals and keep at least one selected. Drona AI uses these and your experience to tailor recommendations.
+              {tr('Choose all your training goals and keep at least one selected. Drona AI uses these and your experience to tailor recommendations.')}
             </Text>
 
             {/* Goals — horizontal scroll because 5 options */}
             <View style={[styles.infoCard, { backgroundColor: C.card, borderColor: C.borderSubtle, marginBottom: 8 }]}>
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="target" color={Colors.rowIcon.trainingGoal} />
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Training goals</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Training goals')}</Text>
               </View>
               <ScrollView
                 horizontal
@@ -1229,7 +1230,7 @@ function ProfileScreen() {
                       onPress={() => {
                         const patch = toggleGoal({ goals: coachGoals }, opt.value);
                         if (!patch.goals.length) {
-                          setShowErrorAlert('Keep at least one training goal selected. Add another goal before removing this one.');
+                          setShowErrorAlert(tr('Keep at least one training goal selected. Add another goal before removing this one.'));
                           return;
                         }
                         track('profile_field_changed', { field: 'goals', value: patch.goals.join(',') });
@@ -1265,7 +1266,7 @@ function ProfileScreen() {
               {/* Experience */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="award" color={Colors.rowIcon.experience} />
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Experience</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Experience')}</Text>
                 <View style={{ flexDirection: 'row', gap: 4 }}>
                   {EXPERIENCE_OPTIONS.map((opt) => {
                     const active = experienceLevel === opt.value;
@@ -1301,7 +1302,7 @@ function ProfileScreen() {
               {/* Weekly target sessions */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="calendar" color={Colors.rowIcon.frequency} />
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Sessions / week</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Sessions / week')}</Text>
                 <View style={styles.infoRight}>
                   <InlineNumberInput
                     value={weeklyTargetSessions}
@@ -1320,7 +1321,7 @@ function ProfileScreen() {
               {/* Training age (months) */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <RowIcon name="clock" color={Colors.rowIcon.trainingAge} />
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Training age (mo)</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Training age (mo)')}</Text>
                 <View style={styles.infoRight}>
                   <InlineNumberInput
                     value={trainingAgeMonths}
@@ -1339,7 +1340,7 @@ function ProfileScreen() {
               {/* Birth year (stored as Jan 1 of that year) */}
               <View style={styles.infoRow}>
                 <RowIcon name="gift" color={Colors.rowIcon.dob} />
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Birth year</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Birth year')}</Text>
                 <View style={styles.infoRight}>
                   <InlineNumberInput
                     value={birthYear}
@@ -1363,12 +1364,12 @@ function ProfileScreen() {
               changed so far. A row, not a card: it is a door, not a status. */}
           {!isGuest && (
             <View style={styles.section}>
-              <SectionLabel icon="inbox">FROM DRONA</SectionLabel>
+              <SectionLabel icon="inbox">{tr('FROM DRONA')}</SectionLabel>
               <TouchableOpacity
                 activeOpacity={0.85}
                 onPress={() => { track('drona_inbox_opened', { from: 'profile' }); router.push({ pathname: '/(app)/from-drona', params: { from: 'profile' } } as any); }}
                 accessibilityRole="button"
-                accessibilityLabel="Open From Drona AI"
+                accessibilityLabel={tr('Open From Drona AI')}
                 style={[styles.infoCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}
               >
                 <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
@@ -1376,7 +1377,7 @@ function ProfileScreen() {
                     <Icon name="inbox" size={11} color={C.mutedFg} />
                   </View>
                   <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>
-                    {dronaWaiting ? `${dronaWaiting} waiting for you` : 'Nothing waiting'}
+                    {dronaWaiting ? tr('{dronaWaiting} waiting for you', { dronaWaiting }) : tr('Nothing waiting')}
                   </Text>
                   <Icon name="chevron-right" size={14} color={C.textDim} />
                 </View>
@@ -1386,14 +1387,14 @@ function ProfileScreen() {
 
           {/* ─── Preferences ─── */}
           <View style={styles.section}>
-            <SectionLabel icon="shield">PREFERENCES</SectionLabel>
+            <SectionLabel icon="shield">{tr('PREFERENCES')}</SectionLabel>
             <View style={[styles.infoCard, { backgroundColor: C.card, borderColor: C.borderSubtle }]}>
               {/* Appearance */}
               <View style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}>
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
                   <Icon name={mode === 'dark' ? 'moon' : 'sun'} size={11} color={C.mutedFg} />
                 </View>
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Appearance</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Appearance')}</Text>
                 <MiniSegmented
                   options={[...THEME_NAMES]}
                   value={theme}
@@ -1413,7 +1414,7 @@ function ProfileScreen() {
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
                   <Icon name="sliders" size={11} color={C.mutedFg} />
                 </View>
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Small adjustments</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Small adjustments')}</Text>
                 <MiniSegmented
                   options={['On', 'Off'] as const}
                   value={autoAdjust ? 'On' : 'Off'}
@@ -1432,7 +1433,7 @@ function ProfileScreen() {
                         invalidateProfile(user.id);
                         if (error) {
                           setAutoAdjust(!next); // it did not save: put it back
-                          toast.error('Could not save that. Try again.');
+                          toast.error(tr('Could not save that. Try again.'));
                         }
                       });
                   }}
@@ -1445,7 +1446,7 @@ function ProfileScreen() {
                   <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
                     <Icon name="ruler" size={11} color={C.mutedFg} />
                   </View>
-                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Units</Text>
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Units')}</Text>
                 </View>
                 {UNIT_ROWS.map(({ kind, label }) => (
                   <View key={kind} style={styles.unitsLine}>
@@ -1469,7 +1470,7 @@ function ProfileScreen() {
                   style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}
                 >
                   <RowIcon name="bell" color={Colors.rowIcon.height} />
-                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Notifications</Text>
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Notifications')}</Text>
                   <Icon name="chevron-right" size={14} color={C.textDim} />
                 </TouchableOpacity>
               ) : null}
@@ -1483,7 +1484,7 @@ function ProfileScreen() {
                   style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}
                 >
                   <RowIcon name="smartphone" color={Colors.rowIcon.height} />
-                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Home Screen widget</Text>
+                  <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Home Screen widget')}</Text>
                   <Icon name="chevron-right" size={14} color={C.textDim} />
                 </TouchableOpacity>
               ) : null}
@@ -1492,16 +1493,16 @@ function ProfileScreen() {
               <TouchableOpacity
                 onPress={() => {
                   void openStorePage().then((ok) => {
-                    if (!ok) toast.error('Could not open the store. Try again later.');
+                    if (!ok) toast.error(tr('Could not open the store. Try again later.'));
                   });
                 }}
                 activeOpacity={0.7}
                 accessibilityRole="link"
-                accessibilityHint="Opens Overload in the app store"
+                accessibilityHint={tr('Opens Overload in the app store')}
                 style={[styles.infoRow, { borderBottomColor: C.borderSubtle }]}
               >
                 <RowIcon name="star" color={Colors.rowIcon.rate} />
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Rate Overload</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Rate Overload')}</Text>
                 <Icon name="chevron-right" size={14} color={C.textDim} />
               </TouchableOpacity>
 
@@ -1512,7 +1513,7 @@ function ProfileScreen() {
                 style={styles.infoRow}
               >
                 <RowIcon name="message-square" color={Colors.rowIcon.bug} />
-                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>Send Feedback</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground, flex: 1 }]}>{tr('Send Feedback')}</Text>
                 <Icon name="chevron-right" size={14} color={C.textDim} />
               </TouchableOpacity>
             </View>
@@ -1520,7 +1521,7 @@ function ProfileScreen() {
 
           {/* ─── Training ─── */}
           <View style={styles.section}>
-            <SectionLabel icon="book-open">TRAINING</SectionLabel>
+            <SectionLabel icon="book-open">{tr('TRAINING')}</SectionLabel>
             <TouchableOpacity
               onPress={() => setShowWorkoutSettings(true)}
               activeOpacity={0.85}
@@ -1530,9 +1531,9 @@ function ProfileScreen() {
                 <Icon name="sliders" size={11} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Workout Settings</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Workout Settings')}</Text>
                 <Text style={{ fontSize: FontSize.xs, color: C.textMuted, marginTop: 2 }}>
-                  Tune how logging works for you
+                  {tr('Tune how logging works for you')}
                 </Text>
               </View>
               <Icon name="chevron-right" size={14} color={C.textMuted} />
@@ -1548,9 +1549,9 @@ function ProfileScreen() {
                 <Icon name="edit-3" size={11} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>My Exercises</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('My Exercises')}</Text>
                 <Text style={{ fontSize: FontSize.xs, color: C.textMuted, marginTop: 2 }}>
-                  Browse the library, edit the ones you made
+                  {tr('Browse the library, edit the ones you made')}
                 </Text>
               </View>
               <Icon name="chevron-right" size={14} color={C.textMuted} />
@@ -1566,9 +1567,9 @@ function ProfileScreen() {
                 <Icon name="download-cloud" size={11} color={C.accentText} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Import Data</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Import Data')}</Text>
                 <Text style={{ fontSize: FontSize.xs, color: C.textMuted, marginTop: 2 }}>
-                  Bring your history over from Hevy
+                  {tr('Bring your history over from Hevy')}
                 </Text>
               </View>
               <Icon name="chevron-right" size={14} color={C.textMuted} />
@@ -1578,7 +1579,7 @@ function ProfileScreen() {
           {/* ─── Admin Tools (admin users only) ─── */}
           {isAdmin && (
             <View style={styles.section}>
-              <SectionLabel>ADMIN TOOLS</SectionLabel>
+              <SectionLabel>{tr('ADMIN TOOLS')}</SectionLabel>
               <View style={{ gap: 8 }}>
                 <TouchableOpacity
                   // typed-routes hasn't regenerated for /admin/research yet
@@ -1591,9 +1592,9 @@ function ProfileScreen() {
                     <Icon name="book-open" size={11} color={C.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.infoLabel, { color: C.foreground }]}>Research Review</Text>
+                    <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Research Review')}</Text>
                     <Text style={{ fontSize: FontSize.xs, color: C.textMuted, marginTop: 2 }}>
-                      Approve / reject papers from the ingest queue
+                      {tr('Approve / reject papers from the ingest queue')}
                     </Text>
                   </View>
                   <Icon name="chevron-right" size={14} color={C.textMuted} />
@@ -1604,7 +1605,7 @@ function ProfileScreen() {
 
           {/* ─── Account ─── */}
           <View style={styles.section}>
-            <SectionLabel>ACCOUNT</SectionLabel>
+            <SectionLabel>{tr('ACCOUNT')}</SectionLabel>
             <View style={{ gap: 8 }}>
               <TouchableOpacity
                 onPress={handleSignOut}
@@ -1614,7 +1615,7 @@ function ProfileScreen() {
                 <View style={[styles.rowIcon, { backgroundColor: C.glowBg }]}>
                   <Icon name="log-out" size={11} color={C.mutedFg} />
                 </View>
-                <Text style={[styles.infoLabel, { color: C.foreground }]}>Sign Out</Text>
+                <Text style={[styles.infoLabel, { color: C.foreground }]}>{tr('Sign Out')}</Text>
               </TouchableOpacity>
 
               {!deleteConfirm ? (
@@ -1629,7 +1630,7 @@ function ProfileScreen() {
                   <View style={[styles.rowIcon, { backgroundColor: 'rgba(212,87,78,0.12)' }]}>
                     <Icon name="trash-2" size={11} color={Colors.danger} />
                   </View>
-                  <Text style={[styles.infoLabel, { color: Colors.danger }]}>Delete Account</Text>
+                  <Text style={[styles.infoLabel, { color: Colors.danger }]}>{tr('Delete Account')}</Text>
                 </TouchableOpacity>
               ) : (
                 <View style={[styles.deleteConfirm, {
@@ -1637,7 +1638,7 @@ function ProfileScreen() {
                   borderColor: 'rgba(212,87,78,0.25)',
                 }]}>
                   <Text style={styles.deleteConfirmText}>
-                    This permanently deletes your account and <Text style={{ fontWeight: FontWeight.bold }}>all data</Text>.
+                    {tr('This permanently deletes your account and')}{' '}<Text style={{ fontWeight: FontWeight.bold }}>{tr('all data')}</Text>.
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <TouchableOpacity
@@ -1645,7 +1646,7 @@ function ProfileScreen() {
                       style={[styles.deleteConfirmBtn, { backgroundColor: C.glowBg }]}
                     >
                       <Icon name="x" size={10} color={C.foreground} />
-                      <Text style={[styles.deleteConfirmBtnText, { color: C.foreground }]}>Cancel</Text>
+                      <Text style={[styles.deleteConfirmBtnText, { color: C.foreground }]}>{tr('Cancel')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       onPress={confirmDeleteAccount}
@@ -1655,7 +1656,7 @@ function ProfileScreen() {
                       {deletingAccount
                         ? <OrbLoader size="small" color="#fff" />
                         : <Icon name="trash-2" size={10} color="#fff" />}
-                      <Text style={[styles.deleteConfirmBtnText, { color: '#fff' }]}>Delete</Text>
+                      <Text style={[styles.deleteConfirmBtnText, { color: '#fff' }]}>{tr('Delete')}</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1666,7 +1667,7 @@ function ProfileScreen() {
           {/* ─── Footer ─── */}
           <View style={{ paddingHorizontal: Spacing.xl, alignItems: 'center', marginTop: 4, gap: Spacing.sm }}>
             <MedicalDisclaimer />
-            <Text style={[styles.versionText, { color: C.textDim }]}>Overload v1.0</Text>
+            <Text style={[styles.versionText, { color: C.textDim }]}>{tr('Overload v1.0')}</Text>
           </View>
           </PageSheet>
         </ScrollView>
@@ -1685,11 +1686,11 @@ function ProfileScreen() {
         visible={showSignOutAlert}
         icon="log-out"
         iconColor="#f97316"
-        title="Sign Out"
-        message="Are you sure you want to sign out?"
+        title={tr('Sign Out')}
+        message={tr('Are you sure you want to sign out?')}
         buttons={[
-          { text: 'Cancel', onPress: () => setShowSignOutAlert(false) },
-          { text: 'Sign Out', style: 'destructive', onPress: confirmSignOut },
+          { text: tr('Cancel'), onPress: () => setShowSignOutAlert(false) },
+          { text: tr('Sign Out'), style: 'destructive', onPress: confirmSignOut },
         ]}
         onClose={() => setShowSignOutAlert(false)}
       />
@@ -1698,7 +1699,7 @@ function ProfileScreen() {
         visible={!!showErrorAlert}
         icon="alert-circle"
         iconColor={Colors.danger}
-        title="Error"
+        title={tr('Error')}
         message={showErrorAlert}
         buttons={[{ text: 'OK', style: 'primary', onPress: () => setShowErrorAlert('') }]}
         onClose={() => setShowErrorAlert('')}
@@ -1708,7 +1709,7 @@ function ProfileScreen() {
         visible={!!showInfoAlert}
         icon="check-circle"
         iconColor={C.successText}
-        title="Saved"
+        title={tr('Saved')}
         message={showInfoAlert}
         buttons={[{ text: 'OK', style: 'primary', onPress: () => setShowInfoAlert('') }]}
         onClose={() => setShowInfoAlert('')}

@@ -9,6 +9,7 @@
  * Pure. Covered by lib/nameMeal.test.ts.
  */
 
+import { tr } from './i18n.ts';
 type Named = { food_name: string; saved_meal?: string | null };
 
 /** What the name boxes and the saved_meals column take. */
@@ -34,12 +35,12 @@ export function nameToSave(card: { name?: string; meal: { items: readonly Named[
 export function mealGist(items: readonly { food_name: string }[]): string {
   const names = items.slice(0, 2).map((it) => it.food_name.trim());
   const more = items.length - 2;
-  return more > 0 ? `${names.join(', ')} + ${more} more` : names.join(' and ');
+  return more > 0 ? tr('{join} + {more} more', { join: names.join(', '), more }) : names.join(tr(' and '));
 }
 
 /** The line under the name on the card. */
 export const nameHint = (name: string): string => (name.trim()
-  ? 'I save this name when you add it.'
-  : 'Give it a name. Next time, just say it.');
+  ? tr('I save this name when you add it.')
+  : tr('Give it a name. Next time, just say it.'));
 
-export const sayNextTime = (name: string): string => `Next time, just say "${name.trim()}".`;
+export const sayNextTime = (name: string): string => tr('Next time, just say "{name}".', { name: name.trim() });

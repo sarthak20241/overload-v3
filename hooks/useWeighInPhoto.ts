@@ -7,6 +7,7 @@ import { track } from '@/lib/analytics';
 import { localDayISO } from '@/lib/bodyLog';
 import { asked, weighInAsk } from '@/lib/progressAsk';
 import { bookFor, canAddPhoto, readAsks, writeAsks } from '@/lib/progressPhotoStore';
+import { tr } from '@/lib/i18n';
 
 export function useWeighInPhoto(): () => Promise<void> {
   const toast = useToast();
@@ -20,10 +21,10 @@ export function useWeighInPhoto(): () => Promise<void> {
       if (!weighInAsk(facts)) return;
       await writeAsks(userId, asked('weighIn', facts));
       track('progress_ask_shown', { ask: 'weigh_in' });
-      toast.success('Weight logged. Add a photo too?', {
+      toast.success(tr('Weight logged. Add a photo too?'), {
         durationMs: 7000,
         action: {
-          label: 'Add',
+          label: tr('Add'),
           onPress: () => {
             track('progress_ask_answered', { ask: 'weigh_in', add: true });
             router.push({ pathname: '/progress-photos', params: { add: 'weigh_in' } });

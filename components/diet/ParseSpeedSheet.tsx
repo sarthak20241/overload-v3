@@ -30,6 +30,7 @@ import { haptics } from '@/lib/haptics';
 import { PARSE_SPEED_COPY, parseSpeedChoices, type ParseSpeed } from '@/lib/parseSpeed';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   open: boolean;
@@ -70,7 +71,7 @@ export function ParseSpeedSheet({
           >
             <Pressable>
               <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={onClose} />
-              <Text style={[s.title, { color: C.foreground }]}>How should Drona AI log?</Text>
+              <Text style={[s.title, { color: C.foreground }]}>{tr('How should Drona AI log?')}</Text>
 
               {parseSpeedChoices(canUseAuto).map((key) => {
                 const o = { key, ...PARSE_SPEED_COPY[key] };
@@ -93,8 +94,8 @@ export function ParseSpeedSheet({
                     }}
                     accessibilityRole={locked ? 'button' : 'radio'}
                     accessibilityState={locked ? { disabled: false } : { selected: sel }}
-                    accessibilityLabel={locked ? `${o.title}. ${o.sub} Overload Pro.` : `${o.title}. ${o.sub}`}
-                    accessibilityHint={locked ? 'Opens the upgrade screen' : undefined}
+                    accessibilityLabel={locked ? tr('{title}. {sub} Overload Pro.', { title: o.title, sub: o.sub }) : `${o.title}. ${o.sub}`}
+                    accessibilityHint={locked ? tr('Opens the upgrade screen') : undefined}
                     style={({ pressed }) => [
                       s.row,
                       { borderColor: sel ? C.accentText : C.border, backgroundColor: pressed ? C.muted : C.card },
@@ -105,7 +106,7 @@ export function ParseSpeedSheet({
                         <Text style={[s.rowTitle, { color: C.foreground }]}>{o.title}</Text>
                         {locked && (
                           <View style={[s.proPill, { borderColor: C.accentText }]}>
-                            <Text style={[s.proText, { color: C.accentText }]}>PRO</Text>
+                            <Text style={[s.proText, { color: C.accentText }]}>{tr('PRO')}</Text>
                           </View>
                         )}
                       </View>
@@ -125,9 +126,9 @@ export function ParseSpeedSheet({
                   to read the sub-copy twice before trusting it. */}
               <View style={[s.toggleRow, { borderTopColor: C.borderSubtle }]}>
                 <View style={s.rowBody}>
-                  <Text style={[s.rowTitle, { color: C.foreground }]}>Just log it</Text>
+                  <Text style={[s.rowTitle, { color: C.foreground }]}>{tr('Just log it')}</Text>
                   <Text style={[s.rowSub, { color: C.textSecondary }]}>
-                    Straight into your diary. Undo any time.
+                    {tr('Straight into your diary. Undo any time.')}
                   </Text>
                 </View>
                 <Switch
@@ -136,7 +137,7 @@ export function ParseSpeedSheet({
                   trackColor={{ true: C.primary, false: C.border }}
                   thumbColor={Platform.OS === 'android' ? (autoLog ? C.primaryFg : '#f4f4f5') : undefined}
                   ios_backgroundColor={C.border}
-                  accessibilityLabel="Just log it. Drona AI adds what you type straight to your diary."
+                  accessibilityLabel={tr('Just log it. Drona AI adds what you type straight to your diary.')}
                 />
               </View>
             </Pressable>

@@ -22,6 +22,7 @@ import { noteFoodLogged } from '@/lib/pushRegistration';
 import { setSupabaseTokenGetter, userClient } from '@/lib/supabase';
 import { deleteClip, transcribeClip } from '@/lib/voiceTranscribe';
 import { mealAt, type WidgetNote } from '@/lib/widgetData';
+import { tr } from './i18n.ts';
 
 /** iOS gives a closed app about 30 seconds. The server goes on without us. */
 const VOICE_BUDGET_MS = 40_000;
@@ -58,7 +59,7 @@ export async function doFoodPresses({ db, offline, here }: Who): Promise<void> {
       return false;
     },
     totals: async (waiting) => { if (db) await sendTotals(db, waiting, here); },
-    failed: (press) => here() && say(press, failedNote('That did not go in', 'Tap to open your log', Date.now())),
+    failed: (press) => here() && say(press, failedNote(tr('That did not go in'), tr('Tap to open your log'), Date.now())),
   });
   if (wrote) diaryChanged(); // The screens behind read the day again.
 }

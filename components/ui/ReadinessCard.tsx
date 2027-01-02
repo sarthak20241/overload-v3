@@ -34,6 +34,7 @@ import { formatSleepMinutes } from '@/lib/format';
 import { Colors, Radius, Spacing, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { ReadinessRing } from '@/components/ui/ReadinessRing';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 interface CardState {
   loading: boolean;
@@ -52,11 +53,11 @@ interface CardState {
 const ROW_ORDER: ReadinessContributor['key'][] = ['sleep', 'rhr', 'hrv', 'load', 'diet'];
 const MAX_ROWS = 3;
 const ROW_LABEL: Record<ReadinessContributor['key'], string> = {
-  sleep: 'Sleep',
+  sleep: tr('Sleep'),
   rhr: 'RHR',
   hrv: 'HRV',
-  load: 'Load',
-  diet: 'Fuel',
+  load: tr('Load'),
+  diet: tr('Fuel'),
 };
 
 /** Neutral band: within this |z| the signal reads "usual" and the bar shows a dot. */
@@ -76,11 +77,11 @@ function rowStatus(c: ReadinessContributor): string {
   const up = v > NEUTRAL_Z || (c.z == null && v > 0);
   const down = v < -NEUTRAL_Z || (c.z == null && v < 0);
   switch (c.key) {
-    case 'sleep': return up ? 'long' : down ? 'short' : 'usual';
-    case 'rhr': return up ? 'low' : down ? 'high' : 'usual';
-    case 'hrv': return up ? 'up' : down ? 'down' : 'usual';
-    case 'load': return 'high';
-    case 'diet': return up ? 'good' : down ? 'low' : 'on track';
+    case 'sleep': return up ? tr('long||reading') : down ? tr('short||reading') : tr('usual||reading');
+    case 'rhr': return up ? tr('low||reading') : down ? tr('high||reading') : tr('usual||reading');
+    case 'hrv': return up ? tr('up||reading') : down ? tr('down||reading') : tr('usual||reading');
+    case 'load': return tr('high||reading');
+    case 'diet': return up ? tr('good||reading') : down ? tr('low||reading') : tr('on track');
   }
 }
 
@@ -153,7 +154,7 @@ export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
       <Pressable
         ref={targetRef}
         accessibilityRole="button"
-        accessibilityLabel={hasScore ? `Recovery, readiness ${result!.score}` : 'Recovery, log last night'}
+        accessibilityLabel={hasScore ? tr('Recovery, readiness {score}', { score: result!.score }) : tr('Recovery, log last night')}
         onPress={() => {
           track('readiness_card_tapped', { destination: hasScore || failed ? 'hub' : 'sleep_log', has_score: !!hasScore });
           router.push(hasScore || failed ? '/health' : { pathname: '/health', params: { log: '1' } });
@@ -162,7 +163,7 @@ export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
       >
         {renderTile(hasScore
           ? { value: String(result!.score), caption: 'readiness', score: result!.score }
-          : { value: state.loading ? '…' : 'Log', caption: 'last night', score: null })}
+          : { value: state.loading ? '…' : tr('Log'), caption: tr('last night'), score: null })}
       </Pressable>
     );
   }
@@ -180,7 +181,7 @@ export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
         <Svg width={12} height={12} viewBox="0 0 24 24">
           <Circle cx={12} cy={12} r={5} fill="none" stroke={accent} strokeWidth={2.5} />
         </Svg>
-        <Text style={[styles.label, { color: C.foreground }]}>Readiness</Text>
+        <Text style={[styles.label, { color: C.foreground }]}>{tr('Readiness')}</Text>
         <View style={{ flex: 1 }} />
         <Icon name="chevron-right" size={13} color={C.textDim} />
       </View>
@@ -206,9 +207,9 @@ export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
           <View style={[styles.emptyChip, { backgroundColor: colorWithAlpha(C.textMuted, 0.12) }]}>
             <Icon name="cloud-off" size={24} color={C.textMuted} />
           </View>
-          <Text style={[styles.emptyTitle, { color: C.foreground }]}>Can&apos;t load this</Text>
+          <Text style={[styles.emptyTitle, { color: C.foreground }]}>{tr("Can't load this")}</Text>
           <Text style={[styles.emptySub, { color: C.textDim }]}>
-            Tap to try again.
+            {tr('Tap to try again.')}
           </Text>
         </View>
       ) : (
@@ -216,9 +217,9 @@ export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
           <View style={[styles.emptyChip, { backgroundColor: colorWithAlpha(accent, 0.12) }]}>
             <Icon name="moon" size={24} color={accent} />
           </View>
-          <Text style={[styles.emptyTitle, { color: C.foreground }]}>Log last night</Text>
+          <Text style={[styles.emptyTitle, { color: C.foreground }]}>{tr('Log last night')}</Text>
           <Text style={[styles.emptySub, { color: C.textDim }]}>
-            Readiness starts with sleep. Ten seconds.
+            {tr('Readiness starts with sleep. Ten seconds.')}
           </Text>
         </View>
       )}

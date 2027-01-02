@@ -15,6 +15,7 @@ import { newClientId } from '@/lib/syncQueue';
 import { targetsFor } from '@/lib/routineTargets';
 import type { MetricType } from '@/lib/exercises';
 import { splitSignature, type HistorySplit } from '../supabase/functions/_shared/historySplit';
+import { tr } from './i18n.ts';
 
 export * from '../supabase/functions/_shared/historySplit';
 export { patternLine } from '../supabase/functions/_shared/ownPattern';
@@ -39,7 +40,7 @@ export function historySplitRoutines(
     routineId: newId(),
     ownerId: userId,
     name: day.name,
-    description: 'Saved from your logged sessions.',
+    description: tr('Saved from your logged sessions.'),
     color: null,
     createdAtIso: new Date(now.getTime() + d * 1000).toISOString(),
     exercises: day.workout.exercises.map((e, i) => ({

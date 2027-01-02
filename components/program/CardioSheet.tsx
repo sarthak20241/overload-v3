@@ -39,6 +39,7 @@ import {
 } from '@/lib/cardioLog';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetSlide } from '@/components/ui/SheetSlide';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   visible: boolean;
@@ -171,11 +172,11 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
       // The card counts the queued entry, so nothing waits on the upload.
       void flushNow();
       haptics.success();
-      toast.success('Cardio logged');
+      toast.success(tr('Cardio logged'));
       onLogged();
       onClose();
     } catch {
-      toast.error("Couldn't save that. Try again.");
+      toast.error(tr("Couldn't save that. Try again."));
       setSaving(false);
     }
   };
@@ -200,7 +201,7 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
               <Pressable>
                 <SheetHandle style={[s.handle, { backgroundColor: C.handle }]} onClose={saving ? undefined : onClose} />
                 <View style={s.header}>
-                  <Text style={[s.title, { color: C.foreground }]}>Cardio</Text>
+                  <Text style={[s.title, { color: C.foreground }]}>{tr('Cardio')}</Text>
                   <View style={{ flex: 1 }} />
                   {/* The card's cardio half opens this sheet, so the way to the
                       goals themselves lives here (a cardio-only card has no other). */}
@@ -209,12 +210,12 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                     disabled={saving}
                     style={s.planLink}
                     accessibilityRole="link"
-                    accessibilityLabel="See your plan"
+                    accessibilityLabel={tr('See your plan')}
                   >
-                    <Text style={[s.planLinkText, { color: C.textSecondary }]}>See your plan</Text>
+                    <Text style={[s.planLinkText, { color: C.textSecondary }]}>{tr('See your plan')}</Text>
                     <Icon name="chevron-right" size={13} color={C.textSecondary} />
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel="Close">
+                  <TouchableOpacity onPress={onClose} disabled={saving} style={[s.closeBtn, { backgroundColor: C.closeBtn }]} accessibilityRole="button" accessibilityLabel={tr('Close')}>
                     <Icon name="x" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 </View>
@@ -233,7 +234,7 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                         accessibilityState={{ selected: active }}
                       >
                         <Text style={[s.segmentText, { color: active ? C.foreground : C.textMuted }]}>
-                          {m === 'start' ? 'Start now' : 'Already done'}
+                          {m === 'start' ? tr('Start now') : tr('Already done')}
                         </Text>
                       </TouchableOpacity>
                     );
@@ -241,7 +242,7 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                 </View>
 
                 <Text style={[s.label, { color: C.textMuted }]}>
-                  {mode === 'start' ? 'What are you doing?' : 'What did you do?'}
+                  {mode === 'start' ? tr('What are you doing?') : tr('What did you do?')}
                 </Text>
                 <ScrollView style={s.chipScroll} contentContainerStyle={s.chipWrap} showsVerticalScrollIndicator={false}>
                   {sportsFirst(choices, sports ?? []).map((ex) => {
@@ -265,13 +266,13 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                 {mode === 'log' && (
                   <>
                     <View style={s.stepRow}>
-                      <Text style={[s.stepLabel, { color: C.textSecondary }]}>Time</Text>
+                      <Text style={[s.stepLabel, { color: C.textSecondary }]}>{tr('Time')}</Text>
                       <View style={s.stepper}>
-                        <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes less">
+                        <TouchableOpacity onPress={() => stepMinutes(-MINUTE_STEP)} disabled={saving || minutes <= MIN_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={tr('5 minutes less')}>
                           <Icon name="minus" size={14} color={C.foreground} />
                         </TouchableOpacity>
                         <Text style={[s.stepValue, { color: C.foreground }]}>{minutes} min</Text>
-                        <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel="5 minutes more">
+                        <TouchableOpacity onPress={() => stepMinutes(MINUTE_STEP)} disabled={saving || minutes >= MAX_MINUTES} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={tr('5 minutes more')}>
                           <Icon name="plus" size={14} color={C.foreground} />
                         </TouchableOpacity>
                       </View>
@@ -280,22 +281,22 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                     {showDistance && (
                       <View style={s.stepRow}>
                         <View style={s.stepLabelRow}>
-                          <Text style={[s.stepLabel, { color: C.textSecondary }]}>Distance</Text>
+                          <Text style={[s.stepLabel, { color: C.textSecondary }]}>{tr('Distance')}</Text>
                           <UnitSwitch kind="distance" surface="cardio_sheet" />
                         </View>
                         <View style={s.stepper}>
-                          <TouchableOpacity onPress={() => stepDistance(-DISTANCE_STEP)} disabled={saving || distance <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={`Half a ${units.distance === 'mi' ? 'mile' : 'kilometre'} less`}>
+                          <TouchableOpacity onPress={() => stepDistance(-DISTANCE_STEP)} disabled={saving || distance <= 0} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={(units.distance === 'mi' ? tr('Half a mile less') : tr('Half a kilometre less'))}>
                             <Icon name="minus" size={14} color={C.foreground} />
                           </TouchableOpacity>
-                          <Text style={[s.stepValue, { color: distance > 0 ? C.foreground : C.textMuted }]}>{distance > 0 ? `${distance} ${units.distance}` : 'Skip'}</Text>
-                          <TouchableOpacity onPress={() => stepDistance(DISTANCE_STEP)} disabled={saving || distance >= MAX_DISTANCE} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={`Half a ${units.distance === 'mi' ? 'mile' : 'kilometre'} more`}>
+                          <Text style={[s.stepValue, { color: distance > 0 ? C.foreground : C.textMuted }]}>{distance > 0 ? `${distance} ${units.distance}` : tr('Skip')}</Text>
+                          <TouchableOpacity onPress={() => stepDistance(DISTANCE_STEP)} disabled={saving || distance >= MAX_DISTANCE} style={[s.stepBtn, { borderColor: C.border }]} accessibilityLabel={(units.distance === 'mi' ? tr('Half a mile more') : tr('Half a kilometre more'))}>
                             <Icon name="plus" size={14} color={C.foreground} />
                           </TouchableOpacity>
                         </View>
                       </View>
                     )}
 
-                    <Text style={[s.label, { color: C.textMuted }]}>When</Text>
+                    <Text style={[s.label, { color: C.textMuted }]}>{tr('When')}</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.dayRow}>
                       {days.map((d) => {
                         const active = dayIso === d.iso;
@@ -307,7 +308,7 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                             style={[s.chip, { borderColor: active ? accent : C.border, backgroundColor: active ? colorWithAlpha(accent, 0.14) : 'transparent' }]}
                             activeOpacity={0.7}
                           >
-                            <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{d.label}</Text>
+                            <Text style={[s.chipText, { color: active ? accent : C.textSecondary }]}>{tr(d.label)}</Text>
                           </TouchableOpacity>
                         );
                       })}
@@ -318,16 +319,16 @@ export function CardioSheet({ visible, onClose, onLogged, sports }: Props) {
                 {mode === 'start' && (
                   <Text style={[s.hint, { color: C.textMuted }]}>
                     {busyWorkout
-                      ? 'You have a workout going. Finish that one first.'
-                      : "Timed like any workout. Tap Finish when you're done."}
+                      ? tr('You have a workout going. Finish that one first.')
+                      : tr("Timed like any workout. Tap Finish when you're done.")}
                   </Text>
                 )}
 
                 {(() => {
                   const disabled = !picked || saving || (mode === 'start' && busyWorkout);
                   const label = !picked
-                    ? 'Pick one above'
-                    : mode === 'start' ? `Start ${picked.name}` : 'Save session';
+                    ? tr('Pick one above')
+                    : mode === 'start' ? tr('Start {name}', { name: picked.name }) : tr('Save session');
                   return (
                     <TouchableOpacity
                       onPress={mode === 'start' ? start : save}

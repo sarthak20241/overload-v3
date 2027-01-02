@@ -161,3 +161,22 @@ Deno.test("an amount the model wrote as grams x '100 g' reads as the grams", asy
   assertEquals([peanuts.quantity, peanuts.serving_label, peanuts.grams], [30, "g", 30]);
   assertEquals(peanuts.kcal, 170);
 });
+
+Deno.test("a German app: Quick's one call writes its line in German, an English app sends one block as before", async () => {
+  const systemOf = async (language?: string) => {
+    const deps = { ...stub([]), ...(language ? { language } : {}) };
+    const fetchFn = deps.fetchFn!;
+    let system: { text: string }[] = [];
+    deps.fetchFn = (async (url, init) => {
+      system = JSON.parse(String(init!.body)).system;
+      return fetchFn(url, init);
+    }) as typeof fetch;
+    await runParseMeal(deps, INPUT);
+    return system;
+  };
+  const english = await systemOf();
+  const german = await systemOf("de");
+  assertEquals(english.length, 1);
+  assertEquals(german.slice(0, 1), english);
+  assertEquals([german.length, /German/.test(german[1].text)], [2, true]);
+});

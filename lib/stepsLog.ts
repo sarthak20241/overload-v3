@@ -14,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { localDay } from '@/lib/activityView';
 import { stepsSynced } from '@/lib/stepsWeek';
 import { validSteps } from '@/lib/stepsEntry';
+import { tr } from './i18n.ts';
 
 export interface StepsToday {
   steps: number;
@@ -29,7 +30,7 @@ export async function logStepsForDay(
   day: string = localDay(new Date()),
 ): Promise<void> {
   const value = validSteps(steps);
-  if (!userId || value == null) throw new Error('Enter a step count from 1 to 100,000.');
+  if (!userId || value == null) throw new Error(tr('Enter a step count from 1 to 100,000.'));
   const { error } = await db
     .from('daily_metrics')
     .upsert(

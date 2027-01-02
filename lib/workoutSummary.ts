@@ -8,6 +8,7 @@
  * Pure: no imports, no React, no network. Unit-tested in workoutSummary.test.ts.
  */
 
+import { tr } from './i18n.ts';
 export interface SummarySet {
   weight_kg: number;
   reps: number;
@@ -42,7 +43,7 @@ export function groupSetsByExercise<S extends SummarySet>(sets: S[] | null | und
   const groups: ExerciseGroup<S>[] = [];
   const index = new Map<string, number>();
   for (const s of byOrder(sets ?? [])) {
-    const name = s.exercises?.name?.trim() || 'Unknown';
+    const name = s.exercises?.name?.trim() || tr('Unknown');
     let at = index.get(name);
     if (at === undefined) {
       at = groups.length;

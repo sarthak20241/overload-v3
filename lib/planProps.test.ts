@@ -9,10 +9,10 @@ import { assertEquals } from 'jsr:@std/assert';
 import { planPropsFromAccess } from './planProps.ts';
 
 Deno.test('paid is Pro, with its end date', () => {
-  assertEquals(planPropsFromAccess({ state: 'paid', tier: 'pro', expiresAt: '2026-12-31T00:00:00Z' }), {
+  assertEquals(planPropsFromAccess({ state: 'paid', tier: 'pro', expiresAt: '2099-12-31T00:00:00Z' }), {
     plan: 'pro',
     plan_state: 'paid',
-    plan_ends_at: '2026-12-31T00:00:00Z',
+    plan_ends_at: '2099-12-31T00:00:00Z',
     connect_plan: null,
   });
 });
@@ -23,10 +23,10 @@ Deno.test('paid with no end date (lifetime) sends null, not a stale date', () =>
 });
 
 Deno.test('a server trial is Pro, trialing', () => {
-  assertEquals(planPropsFromAccess({ state: 'trialing', expiresAt: '2026-12-05T00:00:00Z' }), {
+  assertEquals(planPropsFromAccess({ state: 'trialing', expiresAt: '2099-12-05T00:00:00Z' }), {
     plan: 'pro',
     plan_state: 'trialing',
-    plan_ends_at: '2026-12-05T00:00:00Z',
+    plan_ends_at: '2099-12-05T00:00:00Z',
     connect_plan: null,
   });
 });
@@ -72,6 +72,6 @@ Deno.test('a saved Pro answer past its end date sends nothing', () => {
   const now = Date.parse('2026-12-10T00:00:00Z');
   assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: '2026-12-01T00:00:00Z' }, now), null);
   assertEquals(planPropsFromAccess({ state: 'trialing', expiresAt: '2026-12-09T23:59:59Z' }, now), null);
-  assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: '2026-12-31T00:00:00Z' }, now)?.plan, 'pro');
+  assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: '2099-12-31T00:00:00Z' }, now)?.plan, 'pro');
   assertEquals(planPropsFromAccess({ state: 'paid', expiresAt: null }, now)?.plan, 'pro');
 });

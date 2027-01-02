@@ -11,6 +11,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { PostHogMaskView } from 'posthog-react-native';
 import { clampFrame, coverSize, type Frame, type ProgressPhoto } from '@/lib/progressPhotos';
+import { tr } from '@/lib/i18n';
 
 export interface Cover { x: number; y: number }
 /** The face cover's size, in parts of the frame's width. */
@@ -55,7 +56,7 @@ export function PhotoPane({ photo, uri, width, lineUp = false, onFrame, cover, o
             source={{ uri }}
             resizeMode="cover"
             style={[{ width: size.w * width, height: size.h * height }, look]}
-            accessibilityLabel={photo.day ? `${photo.pose} photo, ${photo.day}` : 'Your photo'}
+            accessibilityLabel={photo.day ? tr('{pose} photo, {day}', { pose: tr(`${photo.pose}||side`), day: photo.day }) : tr('Your photo')}
           />
         </View>
       </GestureDetector>
@@ -85,7 +86,7 @@ function FaceCover({ width, height, cover, onCover }: { width: number; height: n
   return (
     <GestureDetector gesture={drag}>
       <Animated.View
-        accessibilityLabel="Face cover. Drag it over the face."
+        accessibilityLabel={tr('Face cover. Drag it over the face.')}
         style={[s.cover, { width: d, height: d, borderRadius: d / 2 }, look]}
       />
     </GestureDetector>

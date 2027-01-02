@@ -16,16 +16,21 @@ const KEY = 'overload_units_v1';
 
 export interface SavedUnits { units: Units; pending: boolean; owner?: string | null }
 
-/** The units this phone's country uses. */
-export function countryUnits(): Units {
+/** The country this phone is in, by its time zone first ("IN"), or null. */
+export function phoneCountry(): string | null {
   try {
-    return unitsForCountry(homeCountry({
+    return homeCountry({
       timeZone: getCalendars()[0]?.timeZone ?? null,
       region: getLocales()[0]?.regionCode ?? null,
-    }));
+    });
   } catch {
-    return unitsForCountry(null);
+    return null;
   }
+}
+
+/** The units this phone's country uses. */
+export function countryUnits(): Units {
+  return unitsForCountry(phoneCountry());
 }
 
 let first: Promise<SavedUnits> | null = null;

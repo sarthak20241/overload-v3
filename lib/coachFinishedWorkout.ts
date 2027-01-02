@@ -4,6 +4,7 @@ import { metricTypeDef } from './exercises';
 import type { PendingEditExercise, PendingEditSet } from './editQueue';
 import { setVolumeKg } from './sets';
 import { weightsHeld } from '../supabase/functions/_shared/handWeights';
+import { tr } from './i18n.ts';
 
 export const WORKOUT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SET_TYPES = ['normal', 'warmup', 'dropset', 'failure', 'negative', 'left', 'right'] as const;
@@ -112,15 +113,15 @@ export interface WorkoutForEdit {
 }
 
 const LABELS: Record<keyof SetPatch, string> = {
-  weight_kg: 'kg', reps: 'reps', duration_seconds: 'sec', distance_m: 'm', resistance: 'resistance',
-  rpe: 'RPE', weight_kg_right: 'kg right', reps_right: 'right reps', rpe_right: 'right RPE',
-  set_type: 'type', is_unilateral: 'unilateral',
+  weight_kg: 'kg', reps: tr('reps'), duration_seconds: tr('sec'), distance_m: 'm', resistance: tr('resistance'),
+  rpe: 'RPE', weight_kg_right: tr('kg right'), reps_right: tr('right reps'), rpe_right: tr('right RPE'),
+  set_type: tr('type'), is_unilateral: tr('unilateral'),
 };
 
 function describeField(key: keyof SetPatch, value: unknown) {
-  return value == null ? `clear ${LABELS[key]}`
+  return value == null ? tr('clear {x}', { x: LABELS[key] })
     : typeof value === 'number' ? `${value} ${LABELS[key]}`
-      : key === 'is_unilateral' ? (value ? 'unilateral' : 'bilateral') : `type: ${value}`;
+      : key === 'is_unilateral' ? (value ? tr('unilateral') : tr('bilateral')) : tr('type: {value}', { value: String(value) });
 }
 
 function patchSet(set: WorkoutSet, patch: SetPatch, exercise: WorkoutExercise): WorkoutSet {
@@ -135,7 +136,7 @@ function patchSet(set: WorkoutSet, patch: SetPatch, exercise: WorkoutExercise): 
   };
   for (const field of Object.keys(patch) as (keyof SetPatch)[]) {
     if (field !== 'set_type' && field !== 'is_unilateral' && !supported[field]) {
-      throw new Error(`${exercise.def.name} doesn't use ${LABELS[field]} for that set.`);
+      throw new Error(tr("{name} doesn't use {x} for that set.", { name: exercise.def.name, x: LABELS[field] }));
     }
   }
   if (!diff.is_unilateral) {
@@ -149,7 +150,7 @@ function patchSet(set: WorkoutSet, patch: SetPatch, exercise: WorkoutExercise): 
   if (!(supported.reps && (diff.reps > 0 || (diff.reps_right ?? 0) > 0)) &&
       !(supported.duration_seconds && (diff.duration_seconds ?? 0) > 0) &&
       !(supported.distance_m && (diff.distance_m ?? 0) > 0)) {
-    throw new Error(`Give a valid completed set for ${exercise.def.name}, or explicitly remove that set.`);
+    throw new Error(tr('Give a valid completed set for {name}, or explicitly remove that set.', { name: exercise.def.name }));
   }
   return diff;
 }
@@ -168,38 +169,38 @@ export function planFinishedWorkoutEdit(
   const seenSets = new Set<string>();
   const name = edit.name ?? workout.name;
   const notes = edit.notes === undefined ? workout.notes : edit.notes;
-  if (name !== workout.name) describe.push(`Name: ${workout.name} → ${name}`);
-  if (notes !== workout.notes) describe.push(notes ? `Workout notes: ${notes}` : 'Clear the workout notes');
+  if (name !== workout.name) describe.push(tr('Name: {name} → {name2}', { name: workout.name, name2: name }));
+  if (notes !== workout.notes) describe.push(notes ? tr('Workout notes: {notes}', { notes }) : tr('Clear the workout notes'));
   for (const [i, operation] of edit.operations.entries()) {
     if (operation.op === 'remove_exercise') {
       const index = exercises.findIndex((ex) => ex.resolvedExerciseId === operation.exerciseId);
-      if (index < 0) throw new Error('That exercise is missing from this workout.');
+      if (index < 0) throw new Error(tr('That exercise is missing from this workout.'));
       const [removed] = exercises.splice(index, 1);
-      describe.push(`Remove ${removed.def.name} (${removed.sets.length} sets${removed.note ? ' and its note' : ''})`);
+      describe.push((removed.note ? tr('Remove {name} ({n} sets and its note)', { name: removed.def.name, n: removed.sets.length }) : tr('Remove {name} ({n} sets)', { name: removed.def.name, n: removed.sets.length })));
       continue;
     }
     if (operation.op === 'add_set') {
       let exercise = exercises.find((ex) => ex.resolvedExerciseId === operation.exerciseId);
       if (!exercise) {
         const def = catalog.get(operation.exerciseId);
-        if (!def) throw new Error('That exercise is unavailable in your library.');
+        if (!def) throw new Error(tr('That exercise is unavailable in your library.'));
         exercise = { resolvedExerciseId: operation.exerciseId, def, sets: [] };
         exercises.push(exercise);
       }
       exercise.sets.push(patchSet({ id: `new-${i}`, order: 0, weight_kg: 0, reps: 0, weights_held: heldFor(exercise) }, operation.patch, exercise));
-      describe.push(`Add ${exercise.def.name}: ${Object.entries(operation.patch).map(([k, v]) => describeField(k as keyof SetPatch, v)).join(', ')}`);
+      describe.push(tr('Add {name}: {join}', { name: exercise.def.name, join: Object.entries(operation.patch).map(([k, v]) => describeField(k as keyof SetPatch, v)).join(', ') }));
       continue;
     }
-    if (seenSets.has(operation.setId)) throw new Error('Combine changes to the same set in one operation.');
+    if (seenSets.has(operation.setId)) throw new Error(tr('Combine changes to the same set in one operation.'));
     seenSets.add(operation.setId);
     const exercise = exercises.find((ex) => ex.sets.some((set) => set.id === operation.setId));
     const original = workout.exercises.find((ex) => ex.sets.some((set) => set.id === operation.setId));
-    if (!exercise || !original) throw new Error('That set no longer belongs to this workout.');
+    if (!exercise || !original) throw new Error(tr('That set no longer belongs to this workout.'));
     const index = exercise.sets.findIndex((s) => s.id === operation.setId);
-    const label = `${exercise.def.name}, set ${original.sets.findIndex((s) => s.id === operation.setId) + 1}`;
+    const label = tr('{name}, set {findIndex}', { name: exercise.def.name, findIndex: original.sets.findIndex((s) => s.id === operation.setId) + 1 });
     if (operation.op === 'remove_set') {
       exercise.sets.splice(index, 1);
-      describe.push(`Remove ${label}`);
+      describe.push(tr('Remove {label}', { label }));
     } else {
       const old = exercise.sets[index];
       const updated = patchSet(old, operation.patch, exercise);
@@ -208,8 +209,8 @@ export function planFinishedWorkoutEdit(
       if (fields.length) describe.push(`${label}: ${fields.map((key) => `${describeField(key, old[key])} → ${describeField(key, updated[key])}`).join(', ')}`);
     }
   }
-  if (!exercises.some((ex) => ex.sets.length || ex.note?.trim())) throw new Error('This would leave the workout empty. Delete it instead.');
-  if (!describe.length) throw new Error('This workout already has those values.');
+  if (!exercises.some((ex) => ex.sets.length || ex.note?.trim())) throw new Error(tr('This would leave the workout empty. Delete it instead.'));
+  if (!describe.length) throw new Error(tr('This workout already has those values.'));
   let order = 0;
   const result: PendingEditExercise[] = exercises.filter((ex) => ex.sets.length || ex.note).map((ex) => ({
     ...ex, sets: ex.sets.map(({ id: _id, ...set }) => ({ ...set, order: order++ })),

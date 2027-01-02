@@ -80,6 +80,7 @@ import { OrbLoader } from '@/components/ui/OrbLoader';
 import { OrbRefreshControl, RefreshOrb, usePullRefresh } from '@/components/ui/OrbRefresh';
 import { EdgeBackStrip } from '@/components/coach/EdgeSwipeBack';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { tr, trMuscle } from '@/lib/i18n';
 
 
 interface RoutineExerciseRaw {
@@ -213,7 +214,7 @@ function ExerciseTags({ exercises }: { exercises: string[] }) {
       ))}
       {extra > 0 && (
         <View style={[styles.tag, { backgroundColor: C.muted }]}>
-          <Text style={[styles.tagText, { color: C.textMuted }]}>+{extra} more</Text>
+          <Text style={[styles.tagText, { color: C.textMuted }]}>{tr('+{extra} more', { extra })}</Text>
         </View>
       )}
     </View>
@@ -255,9 +256,9 @@ function RoutineCardInner({
     ...new Set(
       routine.routine_exercises
         .map((re) => re.exercises?.muscle_group)
-        .filter(Boolean)
+        .filter((g): g is string => !!g)
     ),
-  ].join(', ');
+  ].map(trMuscle).join(', ');
 
   // How many supersets this routine contains, so a grouped routine doesn't read
   // identical to a flat one on the collapsed card.
@@ -291,8 +292,7 @@ function RoutineCardInner({
             </Text>
           ) : null}
           <Text style={[styles.exerciseCount, { color: C.textMuted }]}>
-            {routine.routine_exercises.length} exercise{routine.routine_exercises.length !== 1 ? 's' : ''}
-            {supersetCount > 0 ? ` · ${supersetCount} superset${supersetCount !== 1 ? 's' : ''}` : ''}
+            {routine.routine_exercises.length !== 1 ? tr('{n} exercises', { n: routine.routine_exercises.length }) : tr('{n} exercise', { n: routine.routine_exercises.length })}{supersetCount > 0 ? ` · ${supersetCount !== 1 ? tr('{n} supersets', { n: supersetCount }) : tr('{n} superset', { n: supersetCount })}` : ''}
           </Text>
           {exerciseNames.length > 0 && <ExerciseTags exercises={exerciseNames} />}
         </View>
@@ -302,7 +302,7 @@ function RoutineCardInner({
             style={[styles.playBtn, { backgroundColor: C.primaryMuted }]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
-            accessibilityLabel={`Start ${routine.name}`}
+            accessibilityLabel={tr('Start {name}', { name: routine.name })}
           >
             <Icon name="play" size={14} color={C.accentText} />
           </TouchableOpacity>
@@ -311,7 +311,7 @@ function RoutineCardInner({
             style={styles.menuBtn}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
-            accessibilityLabel={`${routine.name} options`}
+            accessibilityLabel={tr('{name} options', { name: routine.name })}
           >
             <Icon name="more-vertical" size={16} color={C.textMuted} />
           </TouchableOpacity>
@@ -565,7 +565,7 @@ function ExerciseEditorCard({
             style={styles.dragHandle}
             hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
             accessibilityRole="button"
-            accessibilityLabel={`Reorder ${exercise.name || 'exercise'}`}
+            accessibilityLabel={tr('Reorder {name}', { name: exercise.name || 'exercise' })}
           >
             <Icon name="menu" size={16} color={isActive ? C.accentText : C.textDim} />
           </Pressable>
@@ -579,7 +579,7 @@ function ExerciseEditorCard({
         >
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[styles.editorExName, { color: exercise.name ? C.foreground : C.textMuted }]}>
-              {exercise.name || 'Unnamed exercise'}
+              {exercise.name || tr('Unnamed exercise')}
             </Text>
             <Text style={[styles.editorExSub, { color: C.textMuted }]}>
               {[`${exercise.targetSets} sets`, editorSlotTarget(exercise), exercise.muscleGroup]
@@ -610,7 +610,7 @@ function ExerciseEditorCard({
               dropdown it replaces expanded downward into the IME, so the
               results were hidden behind the keyboard while typing. */}
           <View>
-            <Text style={[styles.editorLabel, { color: C.textMuted }]}>Exercise</Text>
+            <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Exercise')}</Text>
             <TouchableOpacity
               onPress={onOpenPicker}
               style={[
@@ -621,7 +621,7 @@ function ExerciseEditorCard({
               <Text
                 style={[styles.editorInputText, { color: exercise.name ? C.foreground : C.textMuted, flex: 1 }]}
               >
-                {exercise.name || 'Select exercise...'}
+                {exercise.name || tr('Select exercise...')}
               </Text>
               <Icon name="chevron-down" size={14} color={C.textMuted} />
             </TouchableOpacity>
@@ -630,7 +630,7 @@ function ExerciseEditorCard({
           {/* Sets / Reps / Rest row */}
           <View style={styles.editorRow3}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.editorLabel, { color: C.textMuted }]}>Sets</Text>
+              <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Sets')}</Text>
               <IntField
                 value={exercise.targetSets}
                 min={1}
@@ -659,7 +659,7 @@ function ExerciseEditorCard({
                   placeholder="5"
                   placeholderTextColor={C.textMuted}
                   maxLength={6}
-                  accessibilityLabel={`Target distance in ${exercise.distanceUnit === 'mi' ? 'miles' : 'kilometers'}`}
+                  accessibilityLabel={(exercise.distanceUnit === 'mi' ? tr('Target distance in miles') : tr('Target distance in kilometers'))}
                   style={[styles.editorNumInput, { backgroundColor: C.card, borderColor: C.border, color: C.foreground }]}
                 />
               </View>
@@ -680,13 +680,13 @@ function ExerciseEditorCard({
                   placeholder="0:45"
                   placeholderTextColor={C.textMuted}
                   maxLength={8}
-                  accessibilityLabel="Target time, minutes and seconds"
+                  accessibilityLabel={tr('Target time, minutes and seconds')}
                   style={[styles.editorNumInput, { backgroundColor: C.card, borderColor: C.border, color: C.foreground }]}
                 />
               </View>
             ) : !takesDistanceTarget(exercise.metricType) ? (
               <View style={{ flex: 1.5 }}>
-                <Text style={[styles.editorLabel, { color: C.textMuted }]}>Reps</Text>
+                <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Reps')}</Text>
                 <RepRangeInput
                   value={exercise.targetReps}
                   onChange={(v) => onChange({ ...exercise, targetReps: v })}
@@ -695,7 +695,7 @@ function ExerciseEditorCard({
               </View>
             ) : null}
             <View style={{ flex: 1 }}>
-              <Text style={[styles.editorLabel, { color: C.textMuted }]}>Rest (s)</Text>
+              <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Rest (s)')}</Text>
               <IntField
                 value={exercise.restSeconds}
                 min={0}
@@ -714,12 +714,12 @@ function ExerciseEditorCard({
               session, and the write path (local store + debounced flush) lives
               on the workout screen. */}
           <View>
-            <Text style={[styles.editorLabel, { color: C.textMuted }]}>Note for this routine (optional)</Text>
+            <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Note for this routine (optional)')}</Text>
             <SheetTextInput
               value={exercise.notes}
               onChangeText={(v) => onChange({ ...exercise, notes: v })}
               onFocus={onInputFocus}
-              placeholder="Form tip or reminder..."
+              placeholder={tr('Form tip or reminder...')}
               placeholderTextColor={C.textMuted}
               style={[styles.editorInput, styles.editorInputText, { backgroundColor: C.card, borderColor: C.border, color: C.foreground }]}
             />
@@ -730,7 +730,7 @@ function ExerciseEditorCard({
               <Icon name="bookmark" size={11} color={C.textMuted} style={styles.editorStickyNoteIcon} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.editorStickyNoteLabel, { color: C.textMuted }]}>
-                  Your note on this exercise, in every routine
+                  {tr('Your note on this exercise, in every routine')}
                 </Text>
                 <Text style={[styles.editorStickyNoteText, { color: C.mutedFg }]}>{stickyNote}</Text>
               </View>
@@ -1112,17 +1112,17 @@ function RoutineEditorSheet({
 
   const runSave = (snapshot: Parameters<typeof performSave>[0]) => {
     inFlightRef.current = true;
-    toast.info(`Saving “${snapshot.trimmedName}”…`);
+    toast.info(tr('Saving “{trimmedName}”…', { trimmedName: snapshot.trimmedName }));
     performSave(snapshot)
       .then(() => {
-        toast.success(snapshot.editingId ? 'Routine updated' : 'Routine saved');
+        toast.success(snapshot.editingId ? tr('Routine updated') : tr('Routine saved'));
         onSaved();
       })
       .catch((e) => {
         trackError(e, { where: 'routine_save' });
         track('routine_save_failed', { mode: snapshot.editingId ? 'edit' : 'create' });
-        toast.error(`Couldn't save “${snapshot.trimmedName}”`, {
-          action: { label: 'Retry', onPress: () => runSave(snapshot) },
+        toast.error(tr("Couldn't save “{trimmedName}”", { trimmedName: snapshot.trimmedName }), {
+          action: { label: tr('Retry'), onPress: () => runSave(snapshot) },
         });
       })
       .finally(() => { inFlightRef.current = false; });
@@ -1134,14 +1134,14 @@ function RoutineEditorSheet({
     // without knowing why.
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setErrorMsg('Please enter a routine name');
+      setErrorMsg(tr('Please enter a routine name'));
       return;
     }
     // Re-normalize after dropping blank-named rows: a filtered-out member could leave
     // a superset with a single remaining member, which must dissolve to solo.
     const validExercises = normalizeGroups(exercises.filter((e) => e.name.trim()));
     if (validExercises.length === 0) {
-      setErrorMsg('Add at least one exercise');
+      setErrorMsg(tr('Add at least one exercise'));
       return;
     }
     if (inFlightRef.current) return;
@@ -1189,14 +1189,14 @@ function RoutineEditorSheet({
                 <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
               <Text style={[styles.sheetTitle, { color: C.foreground }]}>
-                {editingRoutine?.id ? 'Edit Routine' : 'New Routine'}
+                {editingRoutine?.id ? tr('Edit Routine') : tr('New Routine')}
               </Text>
               <TouchableOpacity
                 onPress={handleSave}
                 style={[styles.sheetSaveBtn, { backgroundColor: C.accent }]}
               >
                 <Icon name="check" size={13} color={C.primaryFg} />
-                <Text style={[styles.sheetSaveBtnText, { color: C.primaryFg }]}>Save</Text>
+                <Text style={[styles.sheetSaveBtnText, { color: C.primaryFg }]}>{tr('Save')}</Text>
               </TouchableOpacity>
             </View>
 
@@ -1215,7 +1215,7 @@ function RoutineEditorSheet({
                 re-renders, and the list owns its own scroll for dragging. */}
             <View style={styles.pinnedFields}>
               <View>
-                <Text style={[styles.editorLabel, { color: C.textMuted }]}>Routine Name</Text>
+                <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Routine Name')}</Text>
                 {/* Uncontrolled + autocorrect off, same reasoning as the
                     custom-exercise field in ExercisePickerSheet. Seed from the
                     prop, NOT `name` — the prefill effect runs one render after
@@ -1226,18 +1226,18 @@ function RoutineEditorSheet({
                   autoCorrect={false}
                   spellCheck={false}
                   autoCapitalize="words"
-                  placeholder="e.g. Push Day A"
+                  placeholder={tr('e.g. Push Day A')}
                   placeholderTextColor={C.textMuted}
                   style={[styles.sheetInput, { backgroundColor: C.muted, borderColor: C.border, color: C.foreground }]}
                 />
               </View>
 
               <View>
-                <Text style={[styles.editorLabel, { color: C.textMuted }]}>Description (optional)</Text>
+                <Text style={[styles.editorLabel, { color: C.textMuted }]}>{tr('Description (optional)')}</Text>
                 <TextInput
                   defaultValue={editingRoutine?.description ?? ''}
                   onChangeText={setDescription}
-                  placeholder="Brief description..."
+                  placeholder={tr('Brief description...')}
                   placeholderTextColor={C.textMuted}
                   style={[styles.sheetInput, { backgroundColor: C.muted, borderColor: C.border, color: C.foreground }]}
                 />
@@ -1245,7 +1245,7 @@ function RoutineEditorSheet({
 
               <View style={styles.exercisesHeader}>
                 <Text style={[styles.exercisesLabel, { color: C.textMuted }]}>
-                  EXERCISES ({exercises.length})
+                  {tr('EXERCISES ({n})', { n: exercises.length })}
                 </Text>
               </View>
             </View>
@@ -1274,11 +1274,11 @@ function RoutineEditorSheet({
                       style={[styles.linkRow, linkedAbove && { backgroundColor: colorWithAlpha(C.primary, 0.12) }]}
                       hitSlop={{ top: 4, bottom: 4, left: 8, right: 8 }}
                       accessibilityRole="button"
-                      accessibilityLabel={linkedAbove ? 'Split this superset' : 'Make a superset with the exercise above'}
+                      accessibilityLabel={linkedAbove ? tr('Split this superset') : tr('Make a superset with the exercise above')}
                     >
                       <Icon name={linkedAbove ? 'link' : 'link-2'} size={11} color={linkedAbove ? C.primary : C.textMuted} />
                       <Text style={[styles.linkRowText, { color: linkedAbove ? C.primary : C.textMuted }]}>
-                        {linkedAbove ? 'Superset — tap to split' : 'Superset with above'}
+                        {linkedAbove ? tr('Superset — tap to split') : tr('Superset with above')}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1318,7 +1318,7 @@ function RoutineEditorSheet({
                   style={[styles.addExerciseBtn, { borderColor: C.border }]}
                 >
                   <Icon name="plus" size={14} color={C.textMuted} />
-                  <Text style={[styles.addExerciseBtnText, { color: C.textMuted }]}>Add Exercise</Text>
+                  <Text style={[styles.addExerciseBtnText, { color: C.textMuted }]}>{tr('Add Exercise')}</Text>
                 </TouchableOpacity>
               }
             />
@@ -1398,20 +1398,20 @@ function RoutineMenuModal({
                 style={[styles.menuItem, { borderColor: C.border }]}
               >
                 <Icon name="edit-2" size={16} color={C.mutedFg} />
-                <Text style={[styles.menuItemText, { color: C.foreground }]}>Edit</Text>
+                <Text style={[styles.menuItemText, { color: C.foreground }]}>{tr('Edit')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => setShowDeleteConfirm(true)}
                 style={[styles.menuItem, { borderColor: C.border }]}
               >
                 <Icon name="trash-2" size={16} color={C.dangerText} />
-                <Text style={[styles.menuItemText, { color: C.dangerText }]}>Delete</Text>
+                <Text style={[styles.menuItemText, { color: C.dangerText }]}>{tr('Delete')}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={onClose}
                 style={[styles.menuCancel, { backgroundColor: C.muted }]}
               >
-                <Text style={[styles.menuCancelText, { color: C.mutedFg }]}>Cancel</Text>
+                <Text style={[styles.menuCancelText, { color: C.mutedFg }]}>{tr('Cancel')}</Text>
               </TouchableOpacity>
             </Pressable>
           </View>
@@ -1424,11 +1424,11 @@ function RoutineMenuModal({
         visible={showDeleteConfirm}
         icon="trash-2"
         iconColor={Colors.danger}
-        title="Delete Routine"
-        message={`Are you sure you want to delete "${routineName}"? This cannot be undone.`}
+        title={tr('Delete Routine')}
+        message={tr('Are you sure you want to delete "{routineName}"? This cannot be undone.', { routineName })}
         buttons={[
-          { text: 'Cancel', onPress: () => { setShowDeleteConfirm(false); onClose(); } },
-          { text: 'Delete', style: 'destructive', onPress: () => { setShowDeleteConfirm(false); onClose(); onDelete(); } },
+          { text: tr('Cancel'), onPress: () => { setShowDeleteConfirm(false); onClose(); } },
+          { text: tr('Delete'), style: 'destructive', onPress: () => { setShowDeleteConfirm(false); onClose(); onDelete(); } },
         ]}
         onClose={() => { setShowDeleteConfirm(false); onClose(); }}
       />
@@ -1444,23 +1444,23 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
       <View style={[styles.emptyIcon, { backgroundColor: C.card }]}>
         <Icon name="plus" size={24} color={C.textDim} />
       </View>
-      <Text style={[styles.emptyTitle, { color: C.textMuted }]}>No routines yet</Text>
+      <Text style={[styles.emptyTitle, { color: C.textMuted }]}>{tr('No routines yet')}</Text>
       <Text style={[styles.emptySub, { color: C.textDim }]}>
-        Tell Drona AI your goal and it will build your first one. Or make one yourself.
+        {tr('Tell Drona AI your goal and it will build your first one. Or make one yourself.')}
       </Text>
       <View style={styles.emptyBtnRow}>
         <TouchableOpacity
           onPress={onAdd}
           style={[styles.emptyBtnOutline, { borderColor: C.border, backgroundColor: C.muted }]}
         >
-          <Text style={[styles.emptyBtnOutlineText, { color: C.foreground }]}>Create Routine</Text>
+          <Text style={[styles.emptyBtnOutlineText, { color: C.foreground }]}>{tr('Create Routine')}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={onAI}
           style={[styles.emptyBtnAI, { borderColor: C.primaryBorder, backgroundColor: C.primaryMuted }]}
         >
           <DronaMark size={13} state="static" />
-          <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>Build with Drona AI</Text>
+          <Text style={[styles.emptyBtnAIText, { color: C.accentText }]}>{tr('Build with Drona AI')}</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -1475,21 +1475,21 @@ function EmptyState({ onAdd, onAI }: { onAdd: () => void; onAI: () => void }) {
  */
 function timeLabel(text: string): { text: string; bad: boolean } {
   const t = text.trim();
-  if (!t) return { text: 'Time', bad: false };
+  if (!t) return { text: tr('Time'), bad: false };
   const secs = parseEditorDuration(t);
-  if (!secs) return { text: 'Time as m:ss', bad: true };
-  if (secs > MAX_TARGET_SECONDS) return { text: 'Time over a day', bad: true };
-  return t.includes(':') ? { text: 'Time', bad: false } : { text: `Time · ${formatDuration(secs)}`, bad: false };
+  if (!secs) return { text: tr('Time as m:ss'), bad: true };
+  if (secs > MAX_TARGET_SECONDS) return { text: tr('Time over a day'), bad: true };
+  return t.includes(':') ? { text: tr('Time'), bad: false } : { text: tr('Time · {secs}', { secs: formatDuration(secs) }), bad: false };
 }
 
 /** The distance field's label: a distance past 1000 km saves nothing, so say so. */
 function distanceLabel(ex: EditorExercise): { text: string; bad: boolean } {
   const t = ex.targetDistance.trim();
-  const unit = ex.distanceUnit === 'mi' ? 'Miles' : 'Km';
+  const unit = ex.distanceUnit === 'mi' ? tr('Miles') : 'Km';
   if (!t) return { text: unit, bad: false };
   const meters = parseEditorDistance(t, ex.distanceUnit);
-  if (!meters) return { text: `${unit} as a number`, bad: true };
-  return meters > MAX_TARGET_METERS ? { text: `${unit} too far`, bad: true } : { text: unit, bad: false };
+  if (!meters) return { text: tr('{unit} as a number', { unit }), bad: true };
+  return meters > MAX_TARGET_METERS ? { text: tr('{unit} too far', { unit }), bad: true } : { text: unit, bad: false };
 }
 
 /** The same distance, typed in the other unit (the unit switch, or a row just loaded in km). */
@@ -1510,7 +1510,7 @@ function editorTargets(re: unknown): Pick<EditorExercise, 'targetDuration' | 'ta
 function editorSlotTarget(ex: EditorExercise): string | null {
   const target = slotTargetLabel(ex.metricType, savedTargets(ex), ex.distanceUnit);
   if (target) return target;
-  return usesReps(ex.metricType) ? `${ex.targetReps} reps` : null;
+  return usesReps(ex.metricType) ? tr('{targetReps} reps', { targetReps: ex.targetReps }) : null;
 }
 
 /** The targets a row saves: only the axes its exercise logs, so a stretch
@@ -1682,7 +1682,7 @@ function RoutinesScreen() {
       // fetchRoutines() (which reads from getGuestRoutines).
       removeGuestRoutine(id);
       track('routine_deleted', { is_guest: true, exercise_count: target.routine_exercises?.length ?? 0 });
-      toast.success(`Deleted “${target.name}”`);
+      toast.success(tr('Deleted “{name}”', { name: target.name }));
       return;
     }
 
@@ -1696,11 +1696,11 @@ function RoutinesScreen() {
       // After the row is gone: a failed delete is rolled back below and must
       // not count. Retry re-enters handleDelete but only reaches here once.
       track('routine_deleted', { is_guest: false, exercise_count: target.routine_exercises?.length ?? 0 });
-      toast.success(`Deleted “${target.name}”`);
+      toast.success(tr('Deleted “{name}”', { name: target.name }));
     } catch {
       setRoutines(previous);
-      toast.error(`Couldn't delete “${target.name}”`, {
-        action: { label: 'Retry', onPress: () => handleDelete(id) },
+      toast.error(tr("Couldn't delete “{name}”", { name: target.name }), {
+        action: { label: tr('Retry'), onPress: () => handleDelete(id) },
       });
     }
   };
@@ -1730,7 +1730,7 @@ function RoutinesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={[styles.screenTitle, { color: C.foreground }]}>Routines</Text>
+          <Text style={[styles.screenTitle, { color: C.foreground }]}>{tr('Routines')}</Text>
         </View>
         <View style={styles.headerRight}>
           <TouchableOpacity
@@ -1747,14 +1747,14 @@ function RoutinesScreen() {
             style={[styles.aiBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
           >
             <DronaMark size={13} state="static" />
-            <Text style={[styles.aiBtnText, { color: C.accentText }]}>AI</Text>
+            <Text style={[styles.aiBtnText, { color: C.accentText }]}>{tr('AI')}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={openCreate}
             style={[styles.newBtn, { backgroundColor: C.washFill, borderColor: C.border }]}
           >
             <Icon name="plus" size={14} color={C.foreground} />
-            <Text style={[styles.newBtnText, { color: C.foreground }]}>New</Text>
+            <Text style={[styles.newBtnText, { color: C.foreground }]}>{tr('New')}</Text>
           </TouchableOpacity>
         </View>
       </View>

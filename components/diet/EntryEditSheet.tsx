@@ -8,6 +8,7 @@ import { fixWeightLabel } from '@/lib/servingSize';
 import { haptics } from '@/lib/haptics';
 import { track } from '@/lib/analytics';
 import { useToast } from '@/components/ui/Toast';
+import { tr } from '@/lib/i18n';
 
 interface Props {
   entry: LoggedEntry | null;
@@ -52,12 +53,12 @@ export function EntryEditSheet({ entry, date, onClose }: Props) {
 
   const remove = () => {
     if (!entry) return;
-    if (!supabase) { setError('Reconnect before deleting this food.'); haptics.warning(); return; }
+    if (!supabase) { setError(tr('Reconnect before deleting this food.')); haptics.warning(); return; }
     track('meal_entry_deleted', { meal_type: entry.meal_type, kcal: Math.round(entry.kcal) });
     void deleteMealEntry(supabase, entry).then(({ error: failed }) => {
       if (!failed) return;
       haptics.warning();
-      toast.error(`${entry.food_name} is still in your diary. Please delete it again.`);
+      toast.error(tr('{food_name} is still in your diary. Please delete it again.', { food_name: entry.food_name }));
     });
     done();
   };

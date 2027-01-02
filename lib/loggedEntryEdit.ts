@@ -2,12 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LoggedEntry, ParsedMealItem } from './dietData';
 import { deleteMealIfEmpty } from './mealCleanup';
 import { missingColumn, withoutColumns } from './missingColumn';
+import { tr } from './i18n.ts';
 
 /** Why an edit cannot be saved as typed, or null. */
 export function editProblem(item: ParsedMealItem): string | null {
   return !item.food_name.trim() || !(item.quantity > 0) || !Number.isFinite(item.quantity) || !item.serving_label.trim() ||
       [item.kcal, item.protein_g, item.carb_g, item.fat_g, item.grams].some(n => !Number.isFinite(n) || n < 0)
-    ? 'Enter a valid portion and nutrition values.' : null;
+    ? tr('Enter a valid portion and nutrition values.') : null;
 }
 
 const numbersChanged = (entry: LoggedEntry, item: ParsedMealItem): boolean =>
@@ -40,7 +41,7 @@ export async function persistLoggedEntryEdit(
   let mealId = entry.meal_id;
   if (moveDate || item.meal_type !== entry.meal_type) {
     const m = await findMeal(item.meal_type, date);
-    if (m.error || !m.id) return { error: m.error ?? 'Could not create the meal', cause: m.cause };
+    if (m.error || !m.id) return { error: m.error ?? tr('Could not create the meal'), cause: m.cause };
     mealId = m.id;
   }
   const nutritionChanged = numbersChanged(entry, item);
@@ -65,7 +66,7 @@ export async function persistLoggedEntryEdit(
     ({ data, error } = await supabase.from('meal_entries').update(withoutColumns([update], ['origin', 'copied_from'])[0])
       .eq('id', entry.id).select('id').single());
   }
-  if (error || !data) return { error: error?.message ?? 'This food could not be updated. Try again.', cause: error };
+  if (error || !data) return { error: error?.message ?? tr('This food could not be updated. Try again.'), cause: error };
   if (mealId !== entry.meal_id) await deleteMealIfEmpty(supabase, entry.meal_id);
   return {};
 }

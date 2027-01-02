@@ -38,6 +38,7 @@ import { ExerciseFilters } from '@/components/exercises/ExerciseFilters';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { useClipManifestVersion } from '@/lib/exerciseClips';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+import { tr, trMuscle } from '@/lib/i18n';
 
 /** How many exercises done lately stand on top before a search. */
 const MAX_RECENT = 8;
@@ -360,7 +361,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   const already = selectedNames.join('\n');
   const listItems = useMemo<ListItem[]>(() => {
     const rows = filtered.map((ex) => ({ key: ex.name, ex, recent: false }));
-    if (found.closest && rows.length > 0) return [{ key: 'label:closest', label: 'CLOSEST MATCHES' }, ...rows];
+    if (found.closest && rows.length > 0) return [{ key: 'label:closest', label: tr('CLOSEST MATCHES') }, ...rows];
     if (query || muscleFilter || toolFilter) return rows;
     const inUse = new Set(already.toLowerCase().split('\n'));
     const byName = new Map(library.map((e) => [e.name.toLowerCase(), e]));
@@ -371,7 +372,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
       if (recent.length === MAX_RECENT) break;
     }
     if (recent.length === 0) return rows;
-    return [{ key: 'label:recent', label: 'RECENT' }, ...recent, { key: 'label:all', label: 'ALL EXERCISES' }, ...rows];
+    return [{ key: 'label:recent', label: 'RECENT' }, ...recent, { key: 'label:all', label: tr('ALL EXERCISES') }, ...rows];
   }, [filtered, found.closest, query, muscleFilter, toolFilter, library, lastDone, already]);
 
   // A new search starts at its best match, not where the old list was scrolled to.
@@ -522,21 +523,21 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     style={[s.closeBtn, { backgroundColor: C.closeBtn }]}
                     hitSlop={8}
                     accessibilityRole="button"
-                    accessibilityLabel="Back to create exercise"
+                    accessibilityLabel={tr('Back to create exercise')}
                   >
                     <Icon name="arrow-left" size={15} color={C.foreground} />
                   </TouchableOpacity>
                 )}
                 <View style={{ flexShrink: 1 }}>
                   <Text style={[s.title, { color: C.foreground }]}>
-                    {showTypePicker ? 'Exercise Type' : showCustom ? 'Create Exercise' : 'Add Exercise'}
+                    {showTypePicker ? tr('Exercise Type') : showCustom ? tr('Create Exercise') : tr('Add Exercise')}
                   </Text>
                   <Text style={[s.subtitle, { color: C.mutedFg }]}>
                     {showTypePicker
-                      ? 'How is this exercise measured?'
+                      ? tr('How is this exercise measured?')
                       : showCustom
-                        ? 'Set name, muscle group, sets & reps'
-                        : `${library.length} exercises available`}
+                        ? tr('Set name, muscle group, sets & reps')
+                        : tr('{n} exercises available', { n: library.length })}
                   </Text>
                 </View>
               </View>
@@ -545,7 +546,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                 style={[s.closeBtn, { backgroundColor: C.closeBtn }]}
                 hitSlop={8}
                 accessibilityRole="button"
-                accessibilityLabel="Close exercise picker"
+                accessibilityLabel={tr('Close exercise picker')}
               >
                 <Icon name="x" size={15} color={C.foreground} />
               </TouchableOpacity>
@@ -580,8 +581,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                         />
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={[s.typeCardTitle, { color: C.foreground }]}>{mt.label}</Text>
-                        <Text style={[s.typeCardSub, { color: C.textMuted }]}>{mt.sublabel}</Text>
+                        <Text style={[s.typeCardTitle, { color: C.foreground }]}>{tr(mt.label)}</Text>
+                        <Text style={[s.typeCardSub, { color: C.textMuted }]}>{tr(mt.sublabel)}</Text>
                       </View>
                       {active && <Icon name="check" size={18} color={C.primary} />}
                     </TouchableOpacity>
@@ -603,7 +604,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       outside its <Portal>, and a plain input here drops letters
                       on Android (see components/ui/SheetTextInput.tsx). Seeded
                       by openCustomForm before setShowCustom. */}
-                  <Text style={[s.formLabel, { color: C.textDim }]}>EXERCISE NAME</Text>
+                  <Text style={[s.formLabel, { color: C.textDim }]}>{tr('EXERCISE NAME')}</Text>
                   <SheetTextInput
                     defaultValue={customName}
                     onChangeText={setCustomName}
@@ -613,17 +614,17 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     autoCorrect={false}
                     spellCheck={false}
                     autoCapitalize="words"
-                    placeholder="e.g. Cable Crossover"
+                    placeholder={tr('e.g. Cable Crossover')}
                     placeholderTextColor={C.textMuted}
                     style={[s.formInput, { backgroundColor: C.muted, color: C.foreground, borderColor: C.border }]}
                   />
 
                   {/* Muscle Group */}
-                  <Text style={[s.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>MUSCLE GROUP</Text>
+                  <Text style={[s.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('MUSCLE GROUP')}</Text>
                   <MuscleGroupPicker value={customMuscle} onChange={setCustomMuscle} />
 
                   {/* Category */}
-                  <Text style={[s.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>CATEGORY</Text>
+                  <Text style={[s.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('CATEGORY')}</Text>
                   <View style={s.chipRow}>
                     {CATEGORIES.map(cat => {
                       const active = customCategory === cat;
@@ -639,14 +640,14 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                             },
                           ]}
                         >
-                          <Text style={[s.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{cat}</Text>
+                          <Text style={[s.chipText, { color: active ? C.primaryFg : C.textMuted }]}>{tr(cat)}</Text>
                         </TouchableOpacity>
                       );
                     })}
                   </View>
 
                   {/* Type — opens the Select Exercise Type sub-screen */}
-                  <Text style={[s.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>TYPE</Text>
+                  <Text style={[s.formLabel, { color: C.textDim, marginTop: Spacing.lg }]}>{tr('TYPE')}</Text>
                   <TouchableOpacity
                     onPress={() => { Keyboard.dismiss(); setShowTypePicker(true); }}
                     activeOpacity={0.7}
@@ -665,7 +666,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   {/* Sets / Rest */}
                   <View style={{ flexDirection: 'row', gap: 10, marginTop: Spacing.lg }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.formLabel, { color: C.textDim }]}>SETS</Text>
+                      <Text style={[s.formLabel, { color: C.textDim }]}>{tr('SETS')}</Text>
                       <SheetTextInput
                         value={customSets}
                         onChangeText={setCustomSets}
@@ -674,7 +675,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.formLabel, { color: C.textDim }]}>REST (S)</Text>
+                      <Text style={[s.formLabel, { color: C.textDim }]}>{tr('REST (S)')}</Text>
                       <SheetTextInput
                         value={customRest}
                         onChangeText={setCustomRest}
@@ -687,7 +688,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   {/* Reps Min / Max */}
                   <View style={{ flexDirection: 'row', gap: 10, marginTop: Spacing.md }}>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.formLabel, { color: C.textDim }]}>REPS MIN</Text>
+                      <Text style={[s.formLabel, { color: C.textDim }]}>{tr('REPS MIN')}</Text>
                       <SheetTextInput
                         value={customRepsMin}
                         onChangeText={setCustomRepsMin}
@@ -696,7 +697,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={[s.formLabel, { color: C.textDim }]}>REPS MAX</Text>
+                      <Text style={[s.formLabel, { color: C.textDim }]}>{tr('REPS MAX')}</Text>
                       <SheetTextInput
                         value={customRepsMax}
                         onChangeText={setCustomRepsMax}
@@ -714,7 +715,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     style={[s.formSaveBtn, { backgroundColor: C.accent, opacity: customName.trim() ? 1 : 0.4 }]}
                   >
                     <Icon name="check" size={15} color={C.primaryFg} />
-                    <Text style={[s.formSaveBtnText, { color: C.primaryFg }]}>Add Exercise</Text>
+                    <Text style={[s.formSaveBtnText, { color: C.primaryFg }]}>{tr('Add Exercise')}</Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -735,14 +736,14 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                       autoCorrect={false}
                       spellCheck={false}
                       autoCapitalize="none"
-                      placeholder="Search exercises..."
+                      placeholder={tr('Search exercises...')}
                       placeholderTextColor={C.textMuted}
                       style={[s.searchInput, { color: C.foreground }]}
                     />
                     {/* Uncontrolled input: clearing state alone won't clear the
                         native text, so clear the input imperatively too. */}
                     {search.length > 0 && (
-                      <TouchableOpacity onPress={() => { setSearch(''); searchInputRef.current?.clear(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Clear search">
+                      <TouchableOpacity onPress={() => { setSearch(''); searchInputRef.current?.clear(); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Clear search')}>
                         <Icon name="x" size={14} color={C.textMuted} />
                       </TouchableOpacity>
                     )}
@@ -808,12 +809,12 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                             <Text style={[s.exerciseName, { color: C.foreground }]}>{item.name}</Text>
                             {customNames.has(item.name.toLowerCase()) && (
                               <View style={[s.customTag, { backgroundColor: C.primarySubtle, borderColor: C.primaryBorder }]}>
-                                <Text style={[s.customTagText, { color: C.accentText }]}>Custom</Text>
+                                <Text style={[s.customTagText, { color: C.accentText }]}>{tr('Custom')}</Text>
                               </View>
                             )}
                           </View>
                           <Text style={[s.exerciseMeta, { color: C.textMuted }]}>
-                            {item.muscle_group} · {item.category}
+                            {trMuscle(item.muscle_group)} · {tr(item.category)}
                           </Text>
                           {/* The user's sticky note, so a setup they already
                               worked out is in front of them at the moment they
@@ -843,8 +844,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                     <View style={{ alignItems: 'center', paddingVertical: 30 }}>
                       <Text style={[s.emptyText, { color: C.textMuted }]}>
                         {noSuchName
-                          ? `Nothing called “${query}” yet. Make it your own below.`
-                          : 'Nothing fits these filters.'}
+                          ? tr('Nothing called “{query}” yet. Make it your own below.', { query })
+                          : tr('Nothing fits these filters.')}
                       </Text>
                       {found.results.length > 0 && (
                         <TouchableOpacity
@@ -853,7 +854,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                           accessibilityRole="button"
                           style={{ marginTop: 10 }}
                         >
-                          <Text style={[s.clearFilters, { color: C.foreground }]}>Clear filters</Text>
+                          <Text style={[s.clearFilters, { color: C.foreground }]}>{tr('Clear filters')}</Text>
                         </TouchableOpacity>
                       )}
                     </View>
@@ -868,7 +869,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   >
                     <Icon name="edit-3" size={14} color={C.accentText} />
                     <Text style={[s.customBtnText, { color: C.accentText }]} numberOfLines={1}>
-                      {noSuchName ? `Create “${query}”` : 'Create Custom Exercise'}
+                      {noSuchName ? tr('Create “{query}”', { query }) : tr('Create Custom Exercise')}
                     </Text>
                   </TouchableOpacity>
                 </View>

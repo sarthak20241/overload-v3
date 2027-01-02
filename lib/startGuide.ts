@@ -11,6 +11,7 @@
  * changes.
  */
 
+import { tr } from './i18n.ts';
 export type StartStepId = 'workout' | 'ai_food' | 'modes' | 'phases' | 'weight';
 
 export interface StartStep {
@@ -21,11 +22,11 @@ export interface StartStep {
 }
 
 export const START_STEPS: readonly StartStep[] = [
-  { id: 'workout', title: "Start today's workout", tip: 'Your phase 1 session is on the Today card. Tap it and go.' },
-  { id: 'ai_food', title: 'Log a meal with Drona AI', tip: 'Type what you ate in the food box, like "2 eggs and toast". I do the rest.' },
-  { id: 'modes', title: 'Pick how I log food', tip: 'Tap the mode chip in the food box. Quick or Precise.' },
-  { id: 'phases', title: 'See your phases', tip: 'Every phase of your program, in order, ending at your goal.' },
-  { id: 'weight', title: 'Log your weight', tip: 'One weigh-in a few times a week keeps your plan honest.' },
+  { id: 'workout', title: tr("Start today's workout"), tip: tr('Your phase 1 session is on the Today card. Tap it and go.') },
+  { id: 'ai_food', title: tr('Log a meal with Drona AI'), tip: tr('Type what you ate in the food box, like "2 eggs and toast". I do the rest.') },
+  { id: 'modes', title: tr('Pick how I log food'), tip: tr('Tap the mode chip in the food box. Quick or Precise.') },
+  { id: 'phases', title: tr('See your phases'), tip: tr('Every phase of your program, in order, ending at your goal.') },
+  { id: 'weight', title: tr('Log your weight'), tip: tr('One weigh-in a few times a week keeps your plan honest.') },
 ];
 
 /** The card shows for this long after sign-up, then gets out of the way. */

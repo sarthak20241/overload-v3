@@ -13,6 +13,7 @@
  * (lib/talkMode.test.ts).
  */
 import { speakableText } from './voiceSpeech';
+import { tr } from './i18n.ts';
 
 /** The speak function takes at most 400 characters; a little under, so a
  *  cleaned sentence never lands over it. */
@@ -189,16 +190,16 @@ export function talkButtonShows(p: { flag: string | null; micAvailable: boolean;
 // ── Words on screen ────────────────────────────────────────────────────────
 
 export const TALK_COPY = {
-  button: 'Talk',
-  buttonLabel: 'Talk with Drona AI, hands-free',
-  starting: 'Getting the mic ready',
-  listening: "I'm listening",
-  hearing: 'Got it, one sec',
-  thinking: 'Thinking',
-  speaking: 'Tap to cut in',
-  noSpeech: "I didn't catch that. Go ahead.",
-  failed: "That one didn't go through. Say it again.",
-  micFailed: "The mic didn't start. Try the mic button, or type it.",
-  end: 'End',
-  privacy: "Google writes out what you say and reads Drona AI's replies aloud.",
+  button: tr('Talk'),
+  buttonLabel: tr('Talk with Drona AI, hands-free'),
+  starting: tr('Getting the mic ready'),
+  listening: tr("I'm listening"),
+  hearing: tr('Got it, one sec'),
+  thinking: tr('Thinking'),
+  speaking: tr('Tap to cut in'),
+  noSpeech: tr("I didn't catch that. Go ahead."),
+  failed: tr("That one didn't go through. Say it again."),
+  micFailed: tr("The mic didn't start. Try the mic button, or type it."),
+  end: tr('End'),
+  privacy: tr("Google writes out what you say and reads Drona AI's replies aloud."),
 } as const;

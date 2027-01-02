@@ -5,6 +5,7 @@
  * components/push/NotificationsSheet, the sender is the drona-push function.
  */
 
+import { tr } from './i18n.ts';
 export type PushPrefs = {
   /** The reminder is open to this account (server list push_workout_people). */
   workoutAvailable: boolean;
@@ -39,9 +40,9 @@ const LAST = 21 * 60 + 30;
 const STEP = 30;
 export const DEFAULT_AT = '17:00';
 export const TIME_CHIPS = [
-  { label: 'Morning', at: '06:30' },
-  { label: 'Midday', at: '12:00' },
-  { label: 'Evening', at: '17:30' },
+  { label: tr('Morning'), at: '06:30' },
+  { label: tr('Midday'), at: '12:00' },
+  { label: tr('Evening'), at: '17:30' },
 ] as const;
 
 const mins = (at: string) => Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5));
@@ -96,9 +97,9 @@ export function reminderAsk(a: {
 
 /** One Continue button that always goes on to the phone's ask (App Review 5.1.1(iv)). */
 export const REMINDER_ASK_COPY = {
-  title: 'Want a nudge on training days?',
-  body: "I'll tell you what's up today, at a time you pick. Nothing on rest days, and nothing once you've trained.",
-  yes: 'Continue',
+  title: tr('Want a nudge on training days?'),
+  body: tr("I'll tell you what's up today, at a time you pick. Nothing on rest days, and nothing once you've trained."),
+  yes: tr('Continue'),
 } as const;
 
 /** The push_sends row a tapped push came from, or null for one the phone set itself. */

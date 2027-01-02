@@ -2,6 +2,7 @@ import type { UserResource } from '@clerk/types';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { wipeProgressPhotos } from '@/lib/progressPhotoStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { tr } from './i18n.ts';
 
 export async function deleteOverloadAccount(
   db: SupabaseClient,
@@ -15,7 +16,7 @@ export async function deleteOverloadAccount(
       // Its own text is "Edge Function returned a non-2xx status code". Every step
       // on the server can run again, also when a part of the data is already gone.
       console.warn('[delete-account]', error.message);
-      throw new Error("Your account isn't fully deleted yet. Check your internet and tap delete again to finish.");
+      throw new Error(tr("Your account isn't fully deleted yet. Check your internet and tap delete again to finish."));
     }
     await wipeProgressPhotos(user.id);
   }

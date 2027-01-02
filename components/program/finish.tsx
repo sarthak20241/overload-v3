@@ -15,6 +15,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { Colors, FontWeight } from '@/constants/theme';
 import { ChevronRightIcon, SparkleIcon } from '@/components/program/LineIcons';
+import { tr } from '@/lib/i18n';
 
 /** The spacing scale: 4 / 8 / 12 / 16 / 24 / 32. */
 export const S = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
@@ -295,14 +296,14 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
   const { C } = useTheme();
   return (
     <View style={{ paddingTop: S.xl, gap: S.md }}>
-      <Text style={[T.body, { color: C.mutedFg }]}>I could not load your program just now. Check the connection and try again.</Text>
+      <Text style={[T.body, { color: C.mutedFg }]}>{tr('I could not load your program just now. Check the connection and try again.')}</Text>
       <Pressable
         onPress={() => { haptics.selection(); onRetry(); }}
         style={({ pressed }) => [styles.retry, { backgroundColor: C.muted, opacity: pressed ? 0.85 : 1 }]}
         accessibilityRole="button"
-        accessibilityLabel="Try again"
+        accessibilityLabel={tr('Try again')}
       >
-        <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold }]}>Try again</Text>
+        <Text style={[T.rowTitle, { color: C.foreground, fontWeight: FontWeight.semibold }]}>{tr('Try again')}</Text>
       </Pressable>
     </View>
   );
@@ -313,7 +314,7 @@ export function CoachTip({ text }: { text: string | null | undefined }) {
   const { C } = useTheme();
   if (!text) return null;
   return (
-    <View style={styles.tip} accessibilityLabel={`Drona AI: ${text}`}>
+    <View style={styles.tip} accessibilityLabel={tr('Drona AI: {text}', { text })}>
       <View style={[styles.tipBar, { backgroundColor: C.primary }]} />
       <Text style={[T.body, { color: C.foreground, flex: 1 }]}>{text}</Text>
     </View>
@@ -334,7 +335,7 @@ export function Bone({ w, h = 14, r = 6, style }: { w: number | `${number}%`; h?
 export function ScreenSkeleton({ variant }: { variant: 'goal' | 'pillar' | 'phase' }) {
   const { C } = useTheme();
   return (
-    <View accessibilityLabel="Loading" style={{ paddingTop: S.sm }}>
+    <View accessibilityLabel={tr('Loading')} style={{ paddingTop: S.sm }}>
       {variant === 'pillar' && <Bone w={160} h={12} style={{ marginBottom: S.md }} />}
       <Bone w={variant === 'pillar' ? 120 : 220} h={30} r={8} />
       <Bone w={150} h={14} style={{ marginTop: S.md }} />

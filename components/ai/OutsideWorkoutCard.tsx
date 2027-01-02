@@ -15,6 +15,7 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { setLabel, type CoachWorkoutLog } from '@/lib/coachWorkoutLog';
 import { dayLabel } from '@/lib/coachSchedule';
 import { OrbLoader } from '@/components/ui/OrbLoader';
+import { tr } from '@/lib/i18n';
 
 export interface OutsideWorkoutResult {
   error: string | null;
@@ -39,7 +40,7 @@ export function OutsideWorkoutCard({
   const { C } = useTheme();
   const units = useUnits();
   const done = !!result && !result.error;
-  const title = done ? 'Added to History' : result?.error ? 'Not saved' : 'Add this workout';
+  const title = done ? tr('Added to History') : result?.error ? tr('Not saved') : tr('Add this workout');
   const blocked = !!log.problem;
   const sets = log.exercises.reduce((n, e) => n + e.sets.length, 0);
 
@@ -58,7 +59,7 @@ export function OutsideWorkoutCard({
       <View style={s.header}>
         <Text style={[s.name, { color: C.foreground }]} numberOfLines={2}>{log.name}</Text>
         <Text style={[s.meta, { color: C.textMuted }]}>
-          {dayLabel(log.day, today)}  {log.durationGiven ? `${log.durationMinutes} min` : `~${log.durationMinutes} min`}  {sets} sets
+          {tr('{day}  {x}  {sets} sets', { day: dayLabel(log.day, today), x: log.durationGiven ? `${log.durationMinutes} min` : `~${log.durationMinutes} min`, sets })}
         </Text>
       </View>
 
@@ -74,12 +75,12 @@ export function OutsideWorkoutCard({
       {log.routineName && (
         <Text style={[s.note, { color: C.textDim }]}>
           {routineMatched
-            ? `Counts as your ${log.routineName} day, so your TODAY card moves on to the next session.`
-            : `You have no saved routine called "${log.routineName}", so this saves as a one-off.`}
+            ? tr('Counts as your {routineName} day, so your TODAY card moves on to the next session.', { routineName: log.routineName })
+            : tr('You have no saved routine called "{routineName}", so this saves as a one-off.', { routineName: log.routineName })}
         </Text>
       )}
       {log.unclear.map((u, i) => (
-        <Text key={i} style={[s.note, { color: C.textDim }]}>Check: {u}</Text>
+        <Text key={i} style={[s.note, { color: C.textDim }]}>{tr('Check: {u}', { u })}</Text>
       ))}
       {blocked && <Text style={[s.note, { color: C.textMuted }]}>{log.problem}</Text>}
       {result?.error && <Text style={[s.note, { color: C.textMuted }]}>{result.error}</Text>}
@@ -91,10 +92,10 @@ export function OutsideWorkoutCard({
           style={[s.apply, { backgroundColor: C.accent, opacity: busy ? 0.6 : 1 }]}
           activeOpacity={0.85}
           accessibilityRole="button"
-          accessibilityLabel="Save to History"
+          accessibilityLabel={tr('Save to History')}
         >
           {busy ? <OrbLoader size="small" color={C.accentFg} /> : <Icon name="check" size={14} color={C.accentFg} />}
-          <Text style={[s.applyText, { color: C.accentFg }]}>Save to History</Text>
+          <Text style={[s.applyText, { color: C.accentFg }]}>{tr('Save to History')}</Text>
         </TouchableOpacity>
       )}
     </Animated.View>

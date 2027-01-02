@@ -172,6 +172,10 @@ deno test --allow-all lib/xp.test.ts
 deno test --allow-all lib/unitPrefs.test.ts # units by country (kg/lbs, cm/ft, km/mi, g/oz), typed numbers back to kg with no drift, food amounts in oz, our own kg sentences read in lbs
 deno test --allow-all --no-check --unstable-sloppy-imports lib/programUnits.test.ts # Goal & Plan screens: a plan stored in kg reads in the person's unit, numbers and sentences together
 deno test --allow-all supabase/functions/ai-coach/userUnits.test.ts # the units Drona is told (user_context.units): nothing for a metric person, only the units that differ for the rest
+node scripts/i18n/check.mjs # languages: every tr('...') sentence has its German one, with the same {values}; --json = every sentence and where it is used
+node scripts/i18n/wrap.cjs # lists English text on screens that is not in tr() yet (changes nothing)
+deno test --allow-all lib/i18n.test.ts # tr(): English unchanged, German from lib/i18n/de.ts, a word with two meanings ("Back||muscle"), which language a phone gets
+deno test --allow-all supabase/functions/ai-coach/userLanguage.test.ts # Drona answers in the app's language (`language` in the request): one block after the cached ones, nothing for English
 deno test --allow-all lib/fitNumber.test.ts # a typed weight in the set row ("132.3") shrinks to fit between - and +, also with big text
 deno test --allow-all lib/otaProps.test.ts # every PostHog event names the running OTA (ota_update_id, channel, runtime, created at, embedded); dev builds send only ota_enabled=false
 deno test --allow-all lib/iconScale.test.ts # the app's icons (components/ui/Icon): sizes snap to one scale, the line stays 1.25 to 2 px
@@ -249,7 +253,7 @@ deno test --allow-all --unstable-sloppy-imports lib/exerciseSearch.test.ts # exe
 deno test --allow-all lib/exerciseSteps.test.ts # how-to steps in the app for the everyday lifts whose catalog row has none (squat, bench, deadlift); a row's own steps win
 deno test --allow-all lib/silentVideo.test.ts # a clip never stops the person's music: every video player starts with startSilentLoop (on iPhone expo-video's own start setting takes the sound, also for a muted clip)
 deno test --allow-all --unstable-sloppy-imports lib/restTime.test.ts # the finish sheet's total rest: time between two logged sets of one exercise (or superset) minus the set itself (3 s a rep, or its own time); a tap on Skip ends that rest; the way to another exercise and a pause are left out; nothing shown when a set has no time
-deno test --allow-all --unstable-sloppy-imports lib/workoutEffort.test.ts # the finish sheet's effort score, 1 to 10 (workouts.effort): filled in from the sets (logged effort first, then each set against last time), the person can change it; shown in History
+deno test --allow-all --unstable-sloppy-imports lib/workoutEffort.test.ts # the finish sheet's effort score, 1 to 10 (workouts.effort): filled in from the sets (logged effort first, then each set against last time), the person changes it with a swipe or a tap (an up or down swipe on the card still scrolls the sheet); shown in History
 deno test --allow-all --no-check --unstable-sloppy-imports --import-map=lib/routineQueue.test-import-map.json lib/syncQueueEffort.test.ts # the effort score is saved with the workout, and a database without the column still gets the workout
 deno test --allow-all --node-modules-dir=none supabase/migrations/checks/workouts_effort.check.ts # workouts.effort on PGlite: 1 to 10 or empty (not in CI)
 deno test --allow-all lib/clipWindow.test.ts # Phase 1 plan: only the exercise clips near the screen play (components/exercises/ClipScroll)
@@ -264,6 +268,8 @@ deno test --allow-all --unstable-sloppy-imports lib/exerciseOrder.test.ts # live
 deno test --allow-all lib/maintenance.test.ts   # the Nutrition screen's maintenance row and sheet
 deno test --allow-all lib/foodPatterns.test.ts  # usual foods per meal, and when each meal is offered
 deno test --allow-all --unstable-sloppy-imports lib/yourFoods.test.ts # manual search: foods you logged before come first
+deno test --allow-all --unstable-sloppy-imports lib/foodQuery.test.ts # amounts in a food search ("2 roti", "20g gajak", "1 cup coffee"): taken out of the words, shown on each row and logged by "+"; a number in a name ("5 star", "2% milk") stays; an amount a food can not weigh is left out, never guessed
+deno test --allow-all --node-modules-dir=none supabase/migrations/checks/food_search_smart.check.ts # search_foods_smart (the Add food screen) on PGlite: other spellings and names, typing mistakes, near misses last and marked, another person's own food never comes back. A new synonym: select add_food_search_words('gobi gobhi cauliflower'). Drona's food log still uses search_foods_ranked (not in CI)
 deno test --allow-all lib/mealCleanup.test.ts   # empty meal rows go in one safe database step
 deno test --allow-all lib/nameMeal.test.ts # naming a meal, so saying its name logs it: the name typed on the card is saved with Add, and Undo takes it back; "Just log it" has no card, so a row over the food box asks (two foods or more, gone after three closes). A meal read from a photo has its own card: the photos on top, the name as the title (components/diet/MealResultScreen); a photo added to any card joins it
 deno test --allow-all lib/mealCardSplit.test.ts # big food card: list vs note when the box is short
@@ -579,6 +585,19 @@ Every stored number is metric (kg, cm, m, g). What a person reads and types foll
 - Where a person types a number, put `<UnitSwitch kind surface />` (`components/ui/UnitSwitch.tsx`) beside it. A tap changes the whole app.
 - `parseLift(text, unit, known)`: pass the weights the box was filled from. 60 kg reads 132.3 lbs, and saved untouched it must stay 60 kg.
 - Sentences from the server (cards, plan lines) are written in kg. Show them through `textInUnits`. Drona's live chat needs no change: the server tells Drona the person's units (`supabase/functions/ai-coach/userUnits.ts`, from `user_profiles.unit_prefs`).
+
+### Languages
+
+English and German (`lib/i18n.ts`, words in `lib/i18n/de.ts`). German is not for everyone yet: `LIVE` in `lib/i18nStart.ts` has only `en`. A development build follows the phone's language, or `EXPO_PUBLIC_LANG=de npx expo start`.
+
+- The language is set once, when the app starts (`lib/i18nStart.ts`, the first import in `index.js`). A new phone language shows after a restart.
+- Every text a person reads goes in `tr('English sentence')`. The English sentence is the key. Then add the German one to `lib/i18n/de.ts` and run `node scripts/i18n/check.mjs`.
+- Write whole sentences with values: `tr('{n} sets left', { n })`, never `` `${n} ${tr('sets left')}` ``. German puts words in another order. One and many are two sentences.
+- A word that is saved, compared or sent to Drona (a muscle, a goal, a list label) stays English. Translate it where it is shown: `tr(value)`, `trMuscle(name)`. Add such words to `SHOWN` in `de.ts`.
+- One English word, two meanings: `tr('Back||side')`. English shows only the part before `||`.
+- `lc(label)` instead of `.toLowerCase()` (German nouns keep their capital), `dec(text)` for a shown decimal, `locale()` in `toLocaleString`. Never `dec` in a box a person types in; a typed comma is a point.
+- German is about a third longer than English: check a new screen in German at 360 px.
+- Still English: exercise names and steps, food names, push messages, the cards the server writes, the Swift and Kotlin widgets, the iOS permission texts, the welcome film.
 
 ### XP/Leveling
 

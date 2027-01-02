@@ -10,6 +10,7 @@ import Svg, {
 } from 'react-native-svg';
 import { FontWeight } from '@/constants/theme';
 import type { GestureResponderEvent } from 'react-native';
+import { dec } from '@/lib/i18n';
 
 interface MiniAreaChartProps {
   data: number[];
@@ -233,7 +234,7 @@ export function MiniAreaChart({
           <Text style={[chartStyles.tooltipValue, { color: tooltipTextColor }]}>
             {formatValue
               ? formatValue(activePoint.value)
-              : `${activePoint.value >= 1000 ? `${(activePoint.value / 1000).toFixed(1)}k` : activePoint.value}${valueSuffix}`}
+              : `${activePoint.value >= 1000 ? `${dec((activePoint.value / 1000).toFixed(1))}k` : activePoint.value}${valueSuffix}`}
           </Text>
         </View>
       )}

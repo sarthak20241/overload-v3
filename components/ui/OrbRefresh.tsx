@@ -20,6 +20,7 @@ import { Platform, RefreshControl, StyleSheet, View, type RefreshControlProps } 
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { OrbLoader } from './OrbLoader';
+import { tr } from '@/lib/i18n';
 
 const ORB = 28;
 /** The gap UIRefreshControl holds open while refreshing. */
@@ -96,7 +97,7 @@ export function RefreshOrb({ refreshing }: { refreshing: boolean }) {
 function IosOrb({ refreshing }: { refreshing: boolean }) {
   return (
     <View pointerEvents="none" style={s.ios}>
-      <OrbLoader size={ORB} state="searching" paused={!refreshing} accessibilityLabel="Refreshing" />
+      <OrbLoader size={ORB} state="searching" paused={!refreshing} accessibilityLabel={tr('Refreshing')} />
     </View>
   );
 }
@@ -118,7 +119,7 @@ function AndroidOrb({ refreshing }: { refreshing: boolean }) {
 
   return (
     <Animated.View pointerEvents="none" style={[s.android, style]}>
-      {shown ? <OrbLoader size={ORB} state="searching" accessibilityLabel="Refreshing" /> : null}
+      {shown ? <OrbLoader size={ORB} state="searching" accessibilityLabel={tr('Refreshing')} /> : null}
     </Animated.View>
   );
 }

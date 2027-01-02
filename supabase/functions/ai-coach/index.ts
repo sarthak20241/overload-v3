@@ -197,6 +197,7 @@ import { voyageRerank } from "./rerank.ts";
 import { runGeneratePlan, type TextCaller } from "./generatePlan.ts";
 import { sessionCap } from "./sessionTime.ts";
 import { unitsForContext } from "./userUnits.ts";
+import { requestLanguage, withLanguage } from "./userLanguage.ts";
 import { countryForTimezone } from "./searchCountry.ts";
 import { type FoodRegion, foodRegionForTimezone, parseFoodRegionRulesMode, startEarlyRegionRead } from "./regionRules.ts";
 import { catalogFor, type CatalogRow } from "./planCatalog.ts";
@@ -3336,7 +3337,7 @@ function makeParseDeps(
   userId: string,
   /** Pro and trialing only. A web lookup is Anthropic's or Exa's fee, the
    *  same reason Precise is Pro-only; absent means no web. */
-  opts: { brandWeb?: boolean; fbTrace?: FoodBarTraceCollector } = {},
+  opts: { brandWeb?: boolean; fbTrace?: FoodBarTraceCollector; language?: string | null } = {},
 ): ParseMealDeps {
   // One read per request (readTimezone). A Precise request with region rules
   // on starts it early, through the food agent's `region`; Quick never reads it.
@@ -3345,6 +3346,7 @@ function makeParseDeps(
   const aliases = preciseAliasStore(admin, userId);
   return {
     anthropicApiKey: ANTHROPIC_API_KEY!,
+    language: opts.language ?? null,
     model: PARSE_MEAL_MODEL,
     maxTokens: PARSE_MEAL_MAX_TOKENS,
     timeoutMs: ANTHROPIC_TIMEOUT_MS,
@@ -4453,7 +4455,7 @@ async function handleParseMealRequest(args: {
       // for its wait. It shows rows with no owner only (catalogTextSearch).
       ...(photoMark ? { photo: photoMark.forParse } : {}),
       searchText: catalogTextSearch(admin, catalogRowToCandidate),
-      parseDeps: (fb) => ({ ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }), ...photoLook }),
+      parseDeps: (fb) => ({ ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb, language: requestLanguage(body) }), ...photoLook }),
       web: oneMode.web,
       supportsCreate: o.supportsCreate,
       guessSwap: Array.isArray(body?.supports) && (body.supports as unknown[]).includes(CLIENT_CAP_GUESS_SWAP),
@@ -4464,6 +4466,7 @@ async function handleParseMealRequest(args: {
       coach: o.coach,
       logUsage: (row) => void logTokenUsage(admin, row),
       userId,
+      language: requestLanguage(body),
       onStatus: o.onStatus,
       fbTrace,
     });
@@ -4480,7 +4483,7 @@ async function handleParseMealRequest(args: {
     // path (type, send, close the app), so cancel() is a no-op and the parse
     // runs through to the diary write. parseAbortFor scopes that to the flag.
     const abort = parseAbortFor(autoLogArmed);
-    const deps = { ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }), abortSignal: abort.signal };
+    const deps = { ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace, language: requestLanguage(body) }), abortSignal: abort.signal };
     const stream = new ReadableStream({
       cancel() {
         abort.cancel();
@@ -4517,7 +4520,7 @@ async function handleParseMealRequest(args: {
           intentP, supportsCreate, text, mealHint, localHour, localDate, mode: parseMode, savedMealsP, readDiary, readDiaryLines,
           contextPromise, userId, recentTurns, pendingMeal: foodContext.pendingMeal,
           card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
-          parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
+          parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb, language: requestLanguage(body) }),
           logUsage: (row) => void logTokenUsage(admin, row),
           // Builds that do not know this event skip it (dietData ignores
           // unknown events), so this needs no capability of its own.
@@ -4584,7 +4587,7 @@ async function handleParseMealRequest(args: {
             streamFirstParse = firstParse;
             let outcome = one ? one.outcome : await resolveFoodBarOutcome({
               result: firstParse!, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentP ?? startAgent(), recentTurns, cardOpen,
-              earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
+              earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach, language: requestLanguage(body),
             });
             // The agent's meal replaces the first parse when it finished with a log.
             const result = one ? one.result : outcome.result ?? firstParse!;
@@ -4809,12 +4812,13 @@ async function handleParseMealRequest(args: {
     const coach = foodCoach();
     const agentArgs = {
       coach,
+      language: requestLanguage(body),
       intentP, supportsCreate, text, mealHint, localHour, localDate,
       mode: parseMode,
       savedMealsP, readDiary, readDiaryLines, contextPromise, userId, recentTurns,
       pendingMeal: foodContext.pendingMeal,
       card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
-      parseDeps: (fb?: FoodBarTraceCollector) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
+      parseDeps: (fb?: FoodBarTraceCollector) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb, language: requestLanguage(body) }),
       // The agent's own instructions take the region's examples (Precise only).
       region: FOOD_REGION_RULES === "on" && preciseReq
         ? readTimezone(userClient).then(foodRegionForTimezone) as Promise<FoodRegion | null>
@@ -4850,7 +4854,7 @@ async function handleParseMealRequest(args: {
         ? foodContext.pendingMeal : null;
       return await runParseMeal(
         {
-          ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
+          ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace, language: requestLanguage(body) }),
           ...photoLook,
         },
         {
@@ -4914,7 +4918,7 @@ async function handleParseMealRequest(args: {
       firstParseSeen = firstParse;
       const outcome = await resolveFoodBarOutcome({
         result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentPOf(), recentTurns, cardOpen,
-        earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
+        earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach, language: requestLanguage(body),
       });
       outcomeSeen = outcome;
       // The agent's meal replaces the first parse when it finished with a log.
@@ -5199,11 +5203,12 @@ async function handleAnonOnboardingProgram(args: {
     sanitizeAnonIntake(intake as AnonIntake),
     new Date().toISOString().slice(0, 10),
   );
-  const { system, tools } = buildSystemPrompt({
+  const { system: prompt, tools } = buildSystemPrompt({
     userContext: null,
     retrievedResearch: [],
     mode: "generate_program",
   });
+  const system = withLanguage(prompt, requestLanguage(body));
 
   // Required, not forced (Sonnet rejects forced tool_choice): the tool is
   // named in a system note, and a text-only answer gets one second ask.
@@ -5336,7 +5341,8 @@ async function handleAnonProgramEdit(args: {
   // The patch names phases by number, so the model's list has to be the app's.
   const sentPhases = shown ? ((body.program as { phases?: unknown[] }).phases ?? []).length : 0;
   const message = buildAnonEditMessage(sane, shown, change, new Date().toISOString().slice(0, 10), history);
-  const { system, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
+  const { system: prompt, tools } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_program" });
+  const system = withLanguage(prompt, requestLanguage(body));
 
   const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_edit_slot", { p_device_id: deviceId, p_ip: ip });
   if (gateErr) {
@@ -5375,7 +5381,7 @@ async function handleAnonProgramEdit(args: {
       const res = await callAnthropic({
         model: MODEL,
         max_tokens: ask.max_tokens,
-        system: ask.system,
+        system: withLanguage(ask.system, requestLanguage(body)),
         tools: ask.tools,
         messages: [{ role: "user", content: ask.user }, requireTool("edit_plan")],
         ...SONNET_SETTINGS,
@@ -5526,7 +5532,8 @@ async function handleAnonPhaseBuild(args: {
   // none (the brief's 45-60 line is guidance for the model, not a cap).
   const capMinutes = sessionCap({ profileMinutes: sane.sessionMinutes, preferences: sane.routinePrefs });
   const message = buildAnonPhaseMessage(sane, phase, capMinutes);
-  const { system } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_plan" });
+  const { system: prompt } = buildSystemPrompt({ userContext: null, retrievedResearch: [], mode: "generate_plan" });
+  const system = withLanguage(prompt, requestLanguage(body));
 
   // Fail closed, like the program route: the app builds after sign-up instead.
   const { data: gate, error: gateErr } = await admin.rpc("reserve_anon_phase_slot", {
@@ -6180,7 +6187,7 @@ function makeFoodCoach(a: {
         appActions: true, appActionsV2: true, appActionsV3: true, appActionsV4: true, appActionsV5: true, actionApprovalReceipts: false,
       });
       return {
-        system: a.freeTier ? [...(built.system as unknown[]), FREE_TIER_BLOCK] : built.system as unknown[],
+        system: withLanguage(a.freeTier ? [...(built.system as unknown[]), FREE_TIER_BLOCK] : built.system as unknown[], requestLanguage(a.body)),
         tools: a.freeTier
           ? (built.tools as { name?: string }[]).filter((t) => !TERMINAL_TOOLS.has(t.name ?? ""))
           : built.tools as unknown[],
@@ -6789,6 +6796,7 @@ Deno.serve(async (req) => {
     ] as typeof system;
   }
   // After every cached block, so the prompt-cache prefix is unchanged.
+  system = withLanguage(system, requestLanguage(body));
   if (voiceTurn) system = withVoiceBlock(system) as typeof system;
   trace.model = turnModel;
   // Record the resolved mode on EVERY turn. This was previously assigned only

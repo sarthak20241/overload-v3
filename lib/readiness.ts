@@ -23,6 +23,7 @@
  */
 
 import { Colors } from '@/constants/theme';
+import { tr } from './i18n.ts';
 
 /** Trailing-window stats for one signal (mean/sd over the baseline period). */
 export interface BaselineStat {
@@ -213,9 +214,9 @@ function dietAdjustment(n: { proteinRatio: number; energyRatio: number }): numbe
 
 /** Plain-language note for the diet contributor, by direction (no em dashes). */
 function dietNote(delta: number): string {
-  if (delta > 0) return 'Your recent fueling supports recovery.';
-  if (delta < 0) return 'Recent fueling came up short, so readiness eased down.';
-  return 'Your recent fueling looks about right.';
+  if (delta > 0) return tr('Your recent fueling supports recovery.');
+  if (delta < 0) return tr('Recent fueling came up short, so readiness eased down.');
+  return tr('Your recent fueling looks about right.');
 }
 
 /**
@@ -306,7 +307,7 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
       tier: 'none',
       band: null,
       provisional: false,
-      rationale: 'No sleep yet. Log last night or wear your tracker to bed, and readiness kicks in.',
+      rationale: tr('No sleep yet. Log last night or wear your tracker to bed, and readiness kicks in.'),
       contributors,
       parts,
     };
@@ -316,9 +317,9 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
   const weights = haveHrv ? { hrv: 0.5, rhr: 0.3, sleep: 0.2 } : { hrv: 0, rhr: 0.5, sleep: 0.5 };
   let wSum = 0;
   let zSum = 0;
-  if (haveHrv && zHrv != null) { zSum += weights.hrv * zHrv; wSum += weights.hrv; contributors.push({ key: 'hrv', z: zHrv, note: 'HRV vs your baseline' }); }
-  if (zRhr != null) { zSum += weights.rhr * zRhr; wSum += weights.rhr; contributors.push({ key: 'rhr', z: zRhr, note: 'resting heart rate vs your baseline' }); }
-  zSum += weights.sleep * zSleep; wSum += weights.sleep; contributors.push({ key: 'sleep', z: zSleep, note: 'sleep vs your baseline' });
+  if (haveHrv && zHrv != null) { zSum += weights.hrv * zHrv; wSum += weights.hrv; contributors.push({ key: 'hrv', z: zHrv, note: tr('HRV vs your baseline') }); }
+  if (zRhr != null) { zSum += weights.rhr * zRhr; wSum += weights.rhr; contributors.push({ key: 'rhr', z: zRhr, note: tr('resting heart rate vs your baseline') }); }
+  zSum += weights.sleep * zSleep; wSum += weights.sleep; contributors.push({ key: 'sleep', z: zSleep, note: tr('sleep vs your baseline') });
 
   const weightedZ = wSum > 0 ? zSum / wSum : 0;
   let score = zToScore(weightedZ);
@@ -339,7 +340,7 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
       parts.load.points = -penalty;
       if (penalty > 0) {
         score = clamp(score - penalty, 0, 100);
-        contributors.push({ key: 'load', dir: -1, note: `recent training load ${Math.round(ratio * 100)}% of typical` });
+        contributors.push({ key: 'load', dir: -1, note: tr('recent training load {round}% of typical', { round: Math.round(ratio * 100) }) });
       }
     }
   }
@@ -362,13 +363,13 @@ export function computeReadiness(input: ReadinessInput): ReadinessResult {
 }
 
 function rationaleFor(score: number, band: ReadinessBand, tier: ReadinessTier): string {
-  const lens = tier === 'A3' ? 'your sleep' : tier === 'A2' ? 'your sleep and resting heart rate' : 'your recovery markers';
+  const lens = tier === 'A3' ? tr('your sleep') : tier === 'A2' ? tr('your sleep and resting heart rate') : tr('your recovery markers');
   // The A3 lens ("your sleep") is singular; the A1/A2 lenses are plural. Agree the
   // verb so the narration doesn't read "your sleep are down…".
   const singular = tier === 'A3';
-  if (band === 'high') return `Readiness ${score}. ${capitalize(lens)} ${singular ? 'looks' : 'look'} strong, so push today.`;
-  if (band === 'moderate') return `Readiness ${score}. ${capitalize(lens)} ${singular ? 'is' : 'are'} about normal, so train as planned.`;
-  return `Readiness ${score}. ${capitalize(lens)} ${singular ? 'is' : 'are'} down, so ease off and protect recovery.`;
+  if (band === 'high') return (singular ? tr('Readiness {score}. {lens} looks strong, so push today.', { score, lens: capitalize(lens) }) : tr('Readiness {score}. {lens} look strong, so push today.', { score, lens: capitalize(lens) }));
+  if (band === 'moderate') return (singular ? tr('Readiness {score}. {lens} is about normal, so train as planned.', { score, lens: capitalize(lens) }) : tr('Readiness {score}. {lens} are about normal, so train as planned.', { score, lens: capitalize(lens) }));
+  return (singular ? tr('Readiness {score}. {lens} is down, so ease off and protect recovery.', { score, lens: capitalize(lens) }) : tr('Readiness {score}. {lens} are down, so ease off and protect recovery.', { score, lens: capitalize(lens) }));
 }
 
 function capitalize(s: string): string {
@@ -406,9 +407,9 @@ export function bandColor(band: ReadinessBand): string {
 
 /** Two-to-three word directive derived from the band (Drona voice, no em dashes). */
 export function directive(band: ReadinessBand): string {
-  if (band === 'high') return 'Push today';
-  if (band === 'moderate') return 'Train as planned';
-  return 'Ease off today';
+  if (band === 'high') return tr('Push today');
+  if (band === 'moderate') return tr('Train as planned');
+  return tr('Ease off today');
 }
 
 /** AA-tuned band text colour; pass the active theme object from useTheme(). */

@@ -36,6 +36,7 @@ import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { SheetHandle } from '@/components/ui/SheetHandle';
 import { SheetLayer, type SheetLayerHandle } from '@/components/ui/SheetLayer';
 import { useNativeSheet } from '@/hooks/useNativeSheet';
+import { tr } from '@/lib/i18n';
 
 // Shared routine-detail / session-preview sheet. Used by the Routines screen
 // (tap a routine) and by the dashboard's "today" card (tap the suggestion).
@@ -113,7 +114,7 @@ function routineSlotLabel(re: RoutineExerciseRaw, unit: DistanceUnit): string {
   const target = slotTargetLabel(re.exercises?.metric_type, readRoutineTargets(re), unit);
   if (target) return `${target} · `;
   if (!usesReps(re.exercises?.metric_type)) return '';
-  return `${re.reps_min === re.reps_max ? re.reps_min : `${re.reps_min}-${re.reps_max}`} reps · `;
+  return tr('{x} reps · ', { x: re.reps_min === re.reps_max ? re.reps_min : `${re.reps_min}-${re.reps_max}` });
 }
 
 // The row clips start one after the other once the sheet is up. Each one builds
@@ -332,11 +333,11 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
             {/* Exercises list */}
             <View style={s.detailExercisesLabel}>
               <Text style={[s.exercisesLabel, { color: C.textMuted }]}>
-                EXERCISES ({sortedExercises.length})
+                {tr('EXERCISES ({n})', { n: sortedExercises.length })}
               </Text>
               {swapCount > 0 ? (
                 <Text style={[s.swapCount, { color: C.accentText }]}>
-                  {swapCount} swapped for today
+                  {tr('{swapCount} swapped for today', { swapCount })}
                 </Text>
               ) : null}
             </View>
@@ -364,8 +365,8 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                     })}
                   </View>
                   <View style={s.detailExMain}>
-                    <Text style={[s.detailExName, { color: C.foreground }]}>{warmupMinutes(poses)} min yoga warm-up</Text>
-                    <Text style={[s.detailExMeta, { color: C.textMuted }]}>{poses.length} easy poses</Text>
+                    <Text style={[s.detailExName, { color: C.foreground }]}>{tr('{poses} min yoga warm-up', { poses: warmupMinutes(poses) })}</Text>
+                    <Text style={[s.detailExMeta, { color: C.textMuted }]}>{tr('{n} easy poses', { n: poses.length })}</Text>
                   </View>
                 </View>
               ) : null}
@@ -391,7 +392,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                     {isFirstInGroup ? (
                       <View style={s.supersetLabelRow}>
                         <Icon name="link" size={10} color={C.accentText} />
-                        <Text style={[s.supersetLabel, { color: C.accentText }]}>SUPERSET</Text>
+                        <Text style={[s.supersetLabel, { color: C.accentText }]}>{tr('SUPERSET')}</Text>
                       </View>
                     ) : null}
                     <View
@@ -423,18 +424,18 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                         onPress={() => openExerciseDetails(shown, details)}
                         style={({ pressed }) => [s.detailExMain, { opacity: pressed ? 0.6 : 1 }]}
                         accessibilityRole="button"
-                        accessibilityHint="Opens how to do it and the coach's tip"
+                        accessibilityHint={tr("Opens how to do it and the coach's tip")}
                       >
                         <Text style={[s.detailExName, { color: C.foreground }]}>
-                          {shown?.name || 'Unknown'}
+                          {shown?.name || tr('Unknown')}
                         </Text>
                         {swapped ? (
                           <Text style={[s.detailExSwapped, { color: C.accentText }]}>
-                            Swapped from {re.exercises?.name || 'the plan'}
+                            {tr('Swapped from {name}', { name: re.exercises?.name || tr('the plan') })}
                           </Text>
                         ) : null}
                         <Text style={[s.detailExMeta, { color: C.textMuted }]}>
-                          {re.sets} {re.sets === 1 ? 'set' : 'sets'} · {routineSlotLabel(re, units.distance)}{re.rest_seconds}s rest
+                          {re.sets === 1 ? tr('{sets} set · {re}{rest_seconds}s rest', { sets: re.sets, re: routineSlotLabel(re, units.distance), rest_seconds: re.rest_seconds }) : tr('{sets} sets · {re}{rest_seconds}s rest', { sets: re.sets, re: routineSlotLabel(re, units.distance), rest_seconds: re.rest_seconds })}
                         </Text>
                       </Pressable>
                       {canSwap ? (
@@ -443,7 +444,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                           onPress={() => openSwap(re)}
                           style={[s.swapBtn, { backgroundColor: swapped ? C.primaryMuted : C.closeBtn }]}
                           hitSlop={8}
-                          accessibilityLabel={`Swap ${shown?.name ?? 'this exercise'}`}
+                          accessibilityLabel={tr('Swap {name}', { name: shown?.name ?? tr('this exercise') })}
                         >
                           <Icon name="shuffle" size={12} color={swapped ? C.accentText : C.foreground} />
                         </TouchableOpacity>
@@ -469,7 +470,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                   activeOpacity={0.8}
                 >
                   <Icon name="edit-2" size={14} color={C.foreground} />
-                  <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Edit</Text>
+                  <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>{tr('Edit')}</Text>
                 </TouchableOpacity>
               ) : null}
               {askCoach ? (
@@ -479,7 +480,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                   activeOpacity={0.8}
                 >
                   <Icon name="message-circle" size={14} color={C.accentText} />
-                  <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>Ask Drona AI</Text>
+                  <Text style={[s.secondaryBtnText, { color: C.foreground }]} maxFontSizeMultiplier={1.15}>{tr('Ask Drona AI')}</Text>
                 </TouchableOpacity>
               ) : null}
               <TouchableOpacity
@@ -492,7 +493,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
                 {/* The buttons share one row. On a 360 px phone, big text ran
                     to the edges of this one, so it grows only a little. */}
                 <Text style={[s.startWorkoutBtnText, { color: C.primaryFg }]} maxFontSizeMultiplier={1.15} numberOfLines={1}>
-                  Start Workout
+                  {tr('Start Workout')}
                 </Text>
               </TouchableOpacity>
             </View>

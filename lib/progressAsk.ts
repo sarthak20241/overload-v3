@@ -13,6 +13,7 @@
  * on the phone (lib/progressPhotoStore readAsks / writeAsks).
  */
 import { dayNumber, gapText, type ProgressPhoto } from './progressPhotos';
+import { tr } from './i18n.ts';
 
 export const DUE_DAYS = 28;
 /** Between two "due" asks, and between two weigh-in lines. */
@@ -82,12 +83,12 @@ export function asked(kind: PhotoAskKind | 'weighIn', f: Facts, programId?: stri
 }
 
 /** Said only while there is no photo yet: later a person can sync them, and let their own AI see them. */
-export const PRIVATE_LINE = 'Saved on your phone. Only for your eyes.';
+export const PRIVATE_LINE = tr('Saved on your phone. Only for your eyes.');
 
 /** Few words: the picture on the card says the rest. `saved`: the small line about where a
  *  before photo goes. With photos already there it leaves out "only for your eyes": they can
  *  be synced, and shared with the person's own AI. */
 export function photoAskWords(kind: PhotoAskKind, photos: ProgressPhoto[], today: string): { title: string; line: string; saved: string | null } {
-  if (kind === 'goal') return { title: 'Your before photo', line: "You'll want it later.", saved: photos.length ? 'Saved on your phone.' : PRIVATE_LINE };
-  return { title: `${gapText(lastDay(photos), today)} later`, line: 'See what changed.', saved: null };
+  if (kind === 'goal') return { title: tr('Your before photo'), line: tr("You'll want it later."), saved: photos.length ? tr('Saved on your phone.') : PRIVATE_LINE };
+  return { title: tr('{photos} later', { photos: gapText(lastDay(photos), today) }), line: tr('See what changed.'), saved: null };
 }

@@ -26,6 +26,7 @@ import { useUnits } from '@/hooks/useBasicInfo';
 import { weightText, type WeightUnit } from '@/lib/unitPrefs';
 import { S, T } from '@/components/program/finish';
 import { Colors, FontWeight, colorWithAlpha } from '@/constants/theme';
+import { locale, tr } from '@/lib/i18n';
 
 export type Pillar = 'train' | 'eat' | 'recover';
 
@@ -59,7 +60,7 @@ const ROW_PAD = 9;
 
 function fmtShortISO(iso: string): string {
   const [y, m, d] = iso.split('-').map((n) => parseInt(n, 10));
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString(locale('en-US'), { month: 'short', day: 'numeric' });
 }
 
 function addDaysISO(iso: string, delta: number): string {
@@ -74,13 +75,14 @@ function addDaysISO(iso: string, delta: number): string {
  * program means to end up), else null (the timeline shows the title).
  */
 function goalLineOf(program: ActiveProgram, bodyUnit: WeightUnit): string | null {
-  if (program.target_weight_kg != null) return `Reach ${weightText(program.target_weight_kg, bodyUnit, ' ')}`;
+  if (program.target_weight_kg != null) return tr('Reach {target_weight_kg}', { target_weight_kg: weightText(program.target_weight_kg, bodyUnit, ' ') });
   const last = [...program.phases].reverse().find((p) => p.metrics.length > 0);
   const hero = last ? heroOf(last.metrics) : null;
   if (!hero) return null;
   const unit = hero.unit ? ` ${hero.unit}` : '';
   if (hero.kind === 'bodyweight') {
-    return `${hero.direction === 'hold' ? 'Hold' : 'Reach'} ${goalText('bodyweight', hero.target_value)}${unit || ` ${bodyUnit}`}`;
+    const weight = `${goalText('bodyweight', hero.target_value)}${unit || ` ${bodyUnit}`}`;
+    return hero.direction === 'hold' ? tr('Hold {weight}', { weight }) : tr('Reach {target_weight_kg}', { target_weight_kg: weight });
   }
   if (isWeeklyKind(hero.kind)) return defaultJobText(hero);
   return `${metricLabel(hero)} ${goalText(hero.kind, hero.target_value, hero.unit)}${unit}`;
@@ -103,7 +105,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
   const endISO = program.target_date ?? addDaysISO(program.start_date, totalWeeks * 7);
   const goalLine = goalLineOf(program, body);
   const goalTitle = goalLine ?? program.title;
-  const goalWhen = `${ended ? 'Ended' : 'By'} ${fmtShortISO(endISO)}`;
+  const goalWhen = `${ended ? tr('Ended') : tr('By')} ${fmtShortISO(endISO)}`;
 
   const isPast = (s: number) => (program.currentPhaseSeq != null ? s < program.currentPhaseSeq : ended);
   // The rail below a node: lime-tinted once that phase is done.
@@ -125,8 +127,8 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
           const prevDone = i > 0 && isPast(program.phases[i - 1].seq);
           const wkStart = p.start_offset_weeks + 1;
           const wkEnd = p.start_offset_weeks + p.duration_weeks;
-          const weeks = wkStart === wkEnd ? `Week ${wkStart}` : `Weeks ${wkStart}-${wkEnd}`;
-          const weekOf = cur && program.weekInPhase != null ? `Week ${program.weekInPhase} of ${p.duration_weeks}` : null;
+          const weeks = wkStart === wkEnd ? tr('Week {wkStart}', { wkStart }) : tr('Weeks {wkStart}-{wkEnd}', { wkStart, wkEnd });
+          const weekOf = cur && program.weekInPhase != null ? tr('Week {weekInPhase} of {duration_weeks}', { weekInPhase: program.weekInPhase, duration_weeks: p.duration_weeks }) : null;
           const pHero = cur ? heroOf(p.metrics) : null;
           const pPct = pHero ? Math.round(jobFraction(pHero) * 100) : null;
           return (
@@ -135,7 +137,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
               onPress={() => { haptics.tick(); onSelectSeq(cur ? null : p.seq); track('program_phase_viewed', { seq: p.seq, current: cur }); }}
               accessibilityRole="tab"
               accessibilityState={{ selected: sel }}
-              accessibilityLabel={`Phase ${i + 1}, ${p.name}, ${weeks}${cur ? `, current${weekOf ? `, ${weekOf}` : ''}${pPct != null ? `, ${pPct} percent of the phase target` : ''}` : past ? ', done' : ''}`}
+              accessibilityLabel={tr('Phase {i}, {name}, {weeks}{x}', { i: i + 1, name: p.name, weeks, x: cur ? `${tr(', current')}${weekOf ? `, ${weekOf}` : ''}${pPct != null ? tr(', {pct} percent of the phase target', { pct: pPct }) : ''}` : past ? tr(', done') : '' })}
               style={({ pressed }) => [styles.row, sel && { backgroundColor: C.muted }, pressed && { opacity: 0.7 }]}
             >
               <View style={styles.rail}>
@@ -174,7 +176,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
                 {(weekOf || pPct != null) && (
                   <View style={styles.curBlock}>
                     <View style={styles.curTop}>
-                      <Text style={[styles.rowMeta, { color: C.mutedFg }]}>{weekOf ?? 'This phase'}</Text>
+                      <Text style={[styles.rowMeta, { color: C.mutedFg }]}>{weekOf ?? tr('This phase')}</Text>
                       {pPct != null && <Text style={[T.status, { color: C.accentText }]}>{pPct}%</Text>}
                     </View>
                     {pPct != null && (
@@ -191,7 +193,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
       </View>
 
       {/* The end of the road: the goal itself, not a phase. */}
-      <View style={styles.row} accessible accessibilityLabel={`Goal: ${goalTitle}, ${goalWhen}`}>
+      <View style={styles.row} accessible accessibilityLabel={tr('Goal: {goalTitle}, {goalWhen}', { goalTitle, goalWhen })}>
         <View style={styles.rail}>
           <View style={[styles.railTop, { backgroundColor: lastIdx >= 0 ? railColor(isPast(program.phases[lastIdx].seq)) : 'transparent' }]} />
           <View style={[styles.node, { backgroundColor: C.primaryMuted, borderColor: 'transparent' }]}>
@@ -211,10 +213,10 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
       {showViewing && (
         <View style={styles.viewingRow}>
           <Text style={[T.meta, { color: C.mutedFg, flex: 1, fontSize: 12, lineHeight: 16 }]}>
-            {ph.seq < program.currentPhaseSeq! ? 'A phase you have done.' : 'A phase still to come.'}
+            {ph.seq < program.currentPhaseSeq! ? tr('A phase you have done.') : tr('A phase still to come.')}
           </Text>
-          <Pressable onPress={() => { haptics.selection(); onSelectSeq(null); }} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to the current phase">
-            <Text style={[T.status, { color: C.accentText }]}>Back to now</Text>
+          <Pressable onPress={() => { haptics.selection(); onSelectSeq(null); }} hitSlop={10} accessibilityRole="button" accessibilityLabel={tr('Back to the current phase')}>
+            <Text style={[T.status, { color: C.accentText }]}>{tr('Back to now')}</Text>
           </Pressable>
         </View>
       )}
@@ -222,7 +224,7 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
       {/* The viewed phase's job. Its progress bar sits on the current
           phase's timeline row, so the number shows here and the bar there. */}
       {job && (
-        <View style={[styles.job, { backgroundColor: C.muted }]} accessibilityLabel={`${job}${isCur && phHero ? `, ${pct} percent done` : ''}`}>
+        <View style={[styles.job, { backgroundColor: C.muted }]} accessibilityLabel={`${job}${isCur && phHero ? tr(', {pct} percent done', { pct }) : ''}`}>
           <View style={styles.jobTop}>
             <Text style={[T.status, { color: C.foreground, flexShrink: 1 }]} numberOfLines={2}>{job}</Text>
             {isCur && phHero && <Text style={[T.status, { color: C.accentText }]}>{pct}%</Text>}
@@ -234,13 +236,13 @@ export function PhaseDetail({ program, seq, ended, onSelectSeq }: Props) {
         <View style={[styles.notice, { backgroundColor: colorWithAlpha(Colors.warning, 0.12) }]}>
           <Icon name="alert-circle" size={12} color={C.warningText} />
           <Text style={[T.status, { color: C.warningText, flex: 1, fontWeight: FontWeight.semibold }]}>
-            This phase has no workouts yet. Build them before your next session.
+            {tr('This phase has no workouts yet. Build them before your next session.')}
           </Text>
         </View>
       )}
 
       {line && (
-        <View style={styles.coachRow} accessibilityLabel={`Drona AI: ${line}`}>
+        <View style={styles.coachRow} accessibilityLabel={tr('Drona AI: {line}', { line })}>
           <View style={[styles.coachAv, { backgroundColor: C.primary }]}>
             <Icon name="navigation" size={10} color={C.primaryFg} />
           </View>

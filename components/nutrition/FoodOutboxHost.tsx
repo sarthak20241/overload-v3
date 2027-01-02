@@ -9,6 +9,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { foodOutbox, hostFoodOutbox } from '@/lib/dietData';
 import { useSupabaseClient } from '@/lib/supabase';
+import { tr } from '@/lib/i18n';
 
 export function FoodOutboxHost() {
   const supabase = useSupabaseClient();
@@ -20,13 +21,13 @@ export function FoodOutboxHost() {
   useEffect(() => {
     hostFoodOutbox(supabase, user?.id ?? null, (names, what) => {
       if (what === 'change') {
-        toastRef.current.error(`Your change to ${names[0]} could not be saved. Please try it again.`);
+        toastRef.current.error(tr('Your change to {x} could not be saved. Please try it again.', { x: names[0] }));
         return;
       }
       // The database will never take it, so it left the diary. Say so.
       toastRef.current.error(names.length === 1
-        ? `${names[0]} could not be saved. Please log it again.`
-        : `${names.length} foods could not be saved. Please log them again.`);
+        ? tr('{x} could not be saved. Please log it again.', { x: names[0] })
+        : tr('{n} foods could not be saved. Please log them again.', { n: names.length }));
     });
   }, [supabase, user?.id]);
 

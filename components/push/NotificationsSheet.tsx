@@ -24,6 +24,7 @@ import { getPushPermission } from '@/lib/notifications';
 import { DEFAULT_AT, reminderOn, stepTime, TIME_CHIPS, timeLabel, usualReminder, type PushPrefs } from '@/lib/pushPrefs';
 import { getPushPrefs, savePushPrefs } from '@/lib/pushPrefsApi';
 import { requestPushPermission } from '@/lib/pushRegistration';
+import { tr } from '@/lib/i18n';
 
 export function NotificationsSheet({ visible, ask, onClose }: {
   visible: boolean;
@@ -77,7 +78,7 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
     setSaving(true);
     const ok = await savePushPrefs(change);
     setSaving(false);
-    if (!ok) { toast.error('Could not save that. Try again.'); return false; }
+    if (!ok) { toast.error(tr('Could not save that. Try again.')); return false; }
     track('push_prefs_changed', { ...change, from: ask ? 'ask' : 'profile' });
     return true;
   };
@@ -99,58 +100,58 @@ function Sheet({ ask, onClose }: { ask: PushPrefs | null; onClose: () => void })
     if (saving) return;
     if (!(await save(on ? { workout: true, workoutAt: at } : { workout: false }))) return;
     track('workout_reminder_ask_answered', { answer: on ? 'yes' : 'no', at: on ? at : null, usual: !!usual });
-    if (on) toast.success(`Set. I'll remind you at ${timeLabel(at)} on training days.`);
+    if (on) toast.success(tr("Set. I'll remind you at {at} on training days.", { at: timeLabel(at) }));
     onClose();
   };
 
   return (
     <>
       <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: C.overlay }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel={tr('Close')} />
       </Animated.View>
       <SheetSlide>
         <View style={[s.sheet, { backgroundColor: C.elevated, borderTopColor: C.borderSubtle, paddingBottom: insets.bottom + Spacing.lg }]}>
           <SheetHandle style={[s.bar, { backgroundColor: C.handle }]} onClose={close} />
           <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
             <Text accessibilityRole="header" style={[s.title, { color: C.foreground }]}>
-              {ask ? 'When should I nudge you?' : 'Notifications'}
+              {ask ? tr('When should I nudge you?') : tr('Notifications')}
             </Text>
             <Text style={[s.sub, { color: C.textMuted }]}>
               {ask
                 // Only while the time on screen is still the one we worked out.
-                ? (usual && at === usual ? 'This is about an hour before you usually train. Nothing on rest days, and nothing once you have trained.'
-                  : 'I tell you what is up today. Nothing on rest days, and nothing once you have trained.')
-                : 'Pick what I may send you.'}
+                ? (usual && at === usual ? tr('This is about an hour before you usually train. Nothing on rest days, and nothing once you have trained.')
+                  : tr('I tell you what is up today. Nothing on rest days, and nothing once you have trained.'))
+                : tr('Pick what I may send you.')}
             </Text>
 
-            {failed ? <Text style={[s.note, { color: C.textSecondary }]}>Could not load your settings. Try again later.</Text>
+            {failed ? <Text style={[s.note, { color: C.textSecondary }]}>{tr('Could not load your settings. Try again later.')}</Text>
               : !prefs ? <View style={s.loading}><OrbLoader /></View>
               : ask ? (
                 <>
                   <TimePick at={at} onPick={setPicked} />
                   <TouchableOpacity onPress={() => void answer(true)} disabled={saving} accessibilityRole="button" style={[s.main, { backgroundColor: C.accent, opacity: saving ? 0.5 : 1 }]}>
-                    <Text maxFontSizeMultiplier={1.3} style={[s.mainText, { color: C.primaryFg }]}>Remind me</Text>
+                    <Text maxFontSizeMultiplier={1.3} style={[s.mainText, { color: C.primaryFg }]}>{tr('Remind me')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={() => void answer(false)} disabled={saving} accessibilityRole="button" style={s.quiet}>
-                    <Text maxFontSizeMultiplier={1.3} style={[s.quietText, { color: C.textSecondary }]}>No thanks</Text>
+                    <Text maxFontSizeMultiplier={1.3} style={[s.quietText, { color: C.textSecondary }]}>{tr('No thanks')}</Text>
                   </TouchableOpacity>
                 </>
               ) : (
                 <>
                   {blocked ? (
                     <TouchableOpacity onPress={() => void Linking.openSettings()} accessibilityRole="button" style={[s.blocked, { backgroundColor: C.muted }]}>
-                      <Text style={[s.blockedText, { color: C.foreground }]}>Notifications are off for Overload on this phone. Tap to open Settings.</Text>
+                      <Text style={[s.blockedText, { color: C.foreground }]}>{tr('Notifications are off for Overload on this phone. Tap to open Settings.')}</Text>
                       <Icon name="chevron-right" size={16} color={C.textMuted} />
                     </TouchableOpacity>
                   ) : null}
                   {prefs.workoutAvailable ? (
                     <>
-                      <Row title="Workout reminder" sub="On training days, at your time" value={reminderOn(prefs)} onChange={(v) => void flip('workout', v)} />
+                      <Row title={tr('Workout reminder')} sub={tr('On training days, at your time')} value={reminderOn(prefs)} onChange={(v) => void flip('workout', v)} />
                       {reminderOn(prefs) ? <TimePick at={at} onPick={setPicked} /> : null}
                     </>
                   ) : null}
-                  <Row title="Food check-in" sub="In the evening when nothing is logged, and when your log goes quiet" value={prefs.food} onChange={(v) => void flip('food', v)} />
-                  <Row title="News from Drona" sub="New things in the app, now and then" value={prefs.news} onChange={(v) => void flip('news', v)} />
+                  <Row title={tr('Food check-in')} sub={tr('In the evening when nothing is logged, and when your log goes quiet')} value={prefs.food} onChange={(v) => void flip('food', v)} />
+                  <Row title={tr('News from Drona')} sub={tr('New things in the app, now and then')} value={prefs.news} onChange={(v) => void flip('news', v)} />
                 </>
               )}
           </ScrollView>
@@ -179,7 +180,7 @@ function TimePick({ at, onPick }: { at: string; onPick: (at: string) => void }) 
   const step = (dir: 1 | -1) => (
     <TouchableOpacity
       onPress={() => pick(stepTime(at, dir))} hitSlop={8}
-      accessibilityRole="button" accessibilityLabel={dir > 0 ? 'Half an hour later' : 'Half an hour earlier'}
+      accessibilityRole="button" accessibilityLabel={dir > 0 ? tr('Half an hour later') : tr('Half an hour earlier')}
       style={[s.step, { backgroundColor: C.muted }]}
     >
       <Icon name={dir > 0 ? 'plus' : 'minus'} size={18} color={C.foreground} />

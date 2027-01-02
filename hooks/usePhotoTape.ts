@@ -8,6 +8,7 @@ import { measurementLog } from '@/lib/bodyLogSync';
 import { dayTape, saveTape, type TapeEdit } from '@/lib/photoMeasures';
 import { useSupabaseClient } from '@/lib/supabase';
 import { tapeUnit } from '@/lib/unitPrefs';
+import { tr } from '@/lib/i18n';
 
 /** `want` false: not read yet (the photo after a workout reads only when it is kept). */
 export function usePhotoTape(userId: string | null, want = true) {
@@ -35,7 +36,7 @@ export function usePhotoTape(userId: string | null, want = true) {
       setRead({ userId, days: next });
       track('measurements_logged', { field_count: Object.values(edit).filter((v) => v !== null).length, unit, entry_count_after: next.length, from: 'progress_photo' });
     } catch {
-      toast.error("The photo is saved, but the measurements aren't. Add them in Analytics.");
+      toast.error(tr("The photo is saved, but the measurements aren't. Add them in Analytics."));
     }
   }, [supabase, userId, days, unit, toast]);
 

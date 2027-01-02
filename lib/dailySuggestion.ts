@@ -9,6 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { getFreshSupabaseAccessToken, getSupabaseAccessToken } from '@/lib/supabase';
 import { sendWithFreshTokenRetry } from '@/lib/authRetry';
 import { planIsSaved } from '@/lib/planSaved';
+import { tr } from './i18n.ts';
 
 export interface SavedSuggestion {
   day: string;
@@ -157,12 +158,12 @@ async function afterNoAnswer(
     saved = await readPlanSaved(supabase, clerkId, changes);
   }
   if (saved) return { suggestion: null, error: null };
-  if (saved === false) return { suggestion: null, error: 'That did not save. Try again.' };
+  if (saved === false) return { suggestion: null, error: tr('That did not save. Try again.') };
   return {
     suggestion: null,
     error: timedOut
-      ? 'Your connection is slow, so this may not have saved. Tap again to be sure.'
-      : 'No connection. Try again when you are online.',
+      ? tr('Your connection is slow, so this may not have saved. Tap again to be sure.')
+      : tr('No connection. Try again when you are online.'),
   };
 }
 
@@ -186,7 +187,7 @@ export async function requestPlanChange(
   const timer = setTimeout(() => controller.abort(), PLAN_TIMEOUT_MS);
   try {
     const token = await getSupabaseAccessToken();
-    if (!token) return { suggestion: null, error: 'Sign in to change your plan.' };
+    if (!token) return { suggestion: null, error: tr('Sign in to change your plan.') };
     const res = await sendWithFreshTokenRetry(
       (t) =>
         fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/daily-suggestion`, {
@@ -205,7 +206,7 @@ export async function requestPlanChange(
       if (res.status >= 500 && !(await afterNoAnswer(supabase, clerkId, changes, false)).error) {
         return { suggestion: null, error: null };
       }
-      return { suggestion: null, error: reason ?? 'Could not change it just now. Try again in a moment.' };
+      return { suggestion: null, error: reason ?? tr('Could not change it just now. Try again in a moment.') };
     }
     // The reply broke off on its way (the time ran out, or the line dropped): no answer either.
     if (!body) return await afterNoAnswer(supabase, clerkId, changes, controller.signal.aborted);
@@ -213,7 +214,7 @@ export async function requestPlanChange(
     // answers 200 with today's pick and saves no plan. Only the plan reply
     // carries `planned`, so its absence is that server, not a success.
     if (typeof body !== 'object' || !('planned' in body)) {
-      return { suggestion: null, error: 'Moving sessions is not switched on yet.' };
+      return { suggestion: null, error: tr('Moving sessions is not switched on yet.') };
     }
     return { suggestion: body.saved === true ? asSaved(body.suggestion) : null, error: null };
   } catch {

@@ -14,6 +14,7 @@ import { Toggle } from '@/components/ui/Toggle';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
+import { tr } from '@/lib/i18n';
 
 export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi, onConnect }: {
   /** The cloud can be offered and its state is known. */
@@ -25,9 +26,9 @@ export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi
   const close = useCallback(() => setOpen(false), []);
   useEffect(() => { if (!on) setOpen(false); }, [on]);
 
-  const title = on ? 'Photos synced to our cloud' : 'Photos only on this phone';
+  const title = on ? tr('Photos synced to our cloud') : tr('Photos only on this phone');
   // A line of its own only when there is something to know and no sheet to say it.
-  const note = !offered ? 'If you delete the app, they go too.' : on && failed > 0 ? 'Some photos are not synced yet.' : null;
+  const note = !offered ? tr('If you delete the app, they go too.') : on && failed > 0 ? tr('Some photos are not synced yet.') : null;
 
   const setting = (icon: IconName, name: string, text: string, control: React.ReactNode) => (
     <View style={s.setting}>
@@ -46,7 +47,7 @@ export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi
         onPress={() => { haptics.selection(); if (on) setOpen(true); else onSync(); }}
         disabled={!offered || busy}
         accessibilityRole={offered ? 'button' : undefined}
-        accessibilityLabel={offered ? `${title}. ${on ? 'Change' : 'See what a sync gives'}` : undefined}
+        accessibilityLabel={offered ? `${title}. ${on ? tr('Change||button') : tr('See what a sync gives')}` : undefined}
         style={({ pressed }) => [s.row, { backgroundColor: C.card, borderColor: C.borderSubtle, opacity: pressed ? 0.7 : 1 }]}
       >
         <Icon name={on ? 'cloud' : 'lock'} size={16} color={C.textSecondary} />
@@ -56,24 +57,24 @@ export function StorageCard({ offered, on, busy, failed, ai, onSync, onOff, onAi
         </View>
         {busy ? <OrbLoader size="small" color={C.textMuted} /> : offered && (
           <>
-            {!on && <Text style={[s.action, { color: C.textSecondary }]} maxFontSizeMultiplier={1.2}>Sync</Text>}
+            {!on && <Text style={[s.action, { color: C.textSecondary }]} maxFontSizeMultiplier={1.2}>{tr('Sync')}</Text>}
             <Icon name="chevron-right" size={16} color={C.textMuted} />
           </>
         )}
       </Pressable>
 
       <ProgressSheet visible={open} onClose={close}>
-        <Text style={[s.head, { color: C.foreground }]} accessibilityRole="header">Your photos</Text>
-        {setting('cloud', 'Sync to the Overload cloud',
-          failed > 0 ? 'Some photos are not synced yet. We will try again.' : 'Safe, private, and on all your devices.',
-          busy ? <OrbLoader size="small" color={C.textMuted} /> : <Toggle value={on} onChange={onOff} label="Sync to the Overload cloud" />)}
+        <Text style={[s.head, { color: C.foreground }]} accessibilityRole="header">{tr('Your photos')}</Text>
+        {setting('cloud', tr('Sync to the Overload cloud'),
+          failed > 0 ? tr('Some photos are not synced yet. We will try again.') : tr('Safe, private, and on all your devices.'),
+          busy ? <OrbLoader size="small" color={C.textMuted} /> : <Toggle value={on} onChange={onOff} label={tr('Sync to the Overload cloud')} />)}
         <View style={[s.line, { backgroundColor: C.borderSubtle }]} />
-        {setting('message-circle', 'Let your AI see them',
-          ai ? 'Ask it: "What changed in my progress photos?"' : 'Your own ChatGPT, Claude, Grok or Muse can compare your photos.',
-          <Toggle value={ai} onChange={onAi} label="Let your AI see your progress photos" />)}
+        {setting('message-circle', tr('Let your AI see them'),
+          ai ? tr('Ask it: "What changed in my progress photos?"') : tr('Your own ChatGPT, Claude, Grok or Muse can compare your photos.'),
+          <Toggle value={ai} onChange={onAi} label={tr('Let your AI see your progress photos')} />)}
         {ai && (
           <Pressable onPress={() => { close(); onConnect(); }} hitSlop={8} accessibilityRole="button" style={s.connect}>
-            <Text style={[s.name, { color: C.foreground }]}>Connect ChatGPT, Claude, Grok or Muse</Text>
+            <Text style={[s.name, { color: C.foreground }]}>{tr('Connect ChatGPT, Claude, Grok or Muse')}</Text>
             <Icon name="chevron-right" size={16} color={C.textMuted} />
           </Pressable>
         )}

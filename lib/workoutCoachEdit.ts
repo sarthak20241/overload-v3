@@ -15,6 +15,7 @@
  * testable without mounting a workout.
  */
 
+import { tr } from './i18n.ts';
 export type CoachEditAction = 'replace' | 'add' | 'remove' | 'update';
 
 /** One normalized operation. Indices are 0-based here; the tool speaks 1-based. */
@@ -135,7 +136,7 @@ export function parseCoachWorkoutEdit(input: Record<string, unknown>): CoachWork
 
   if (operations.length === 0) return null;
   return {
-    summary: strOrNull(input.summary) ?? 'Change to your session',
+    summary: strOrNull(input.summary) ?? tr('Change to your session'),
     operations,
   };
 }
@@ -143,27 +144,27 @@ export function parseCoachWorkoutEdit(input: Record<string, unknown>): CoachWork
 /** "3 sets of 8-12, 90s rest" for whichever targets the op actually sets. */
 export function describeTargets(op: CoachWorkoutEditOp): string {
   const parts: string[] = [];
-  if (op.sets !== null) parts.push(`${op.sets} set${op.sets === 1 ? '' : 's'}`);
+  if (op.sets !== null) parts.push((op.sets === 1 ? tr('{sets} set', { sets: op.sets }) : tr('{sets} sets', { sets: op.sets })));
   if (op.repsMin !== null || op.repsMax !== null) {
     const lo = op.repsMin ?? op.repsMax!;
     const hi = op.repsMax ?? op.repsMin!;
-    parts.push(lo === hi ? `${lo} reps` : `${lo}-${hi} reps`);
+    parts.push(lo === hi ? tr('{lo} reps', { lo }) : tr('{lo}-{hi} reps', { lo, hi }));
   }
-  if (op.restSeconds !== null) parts.push(`${op.restSeconds}s rest`);
+  if (op.restSeconds !== null) parts.push(tr('{restSeconds}s rest', { restSeconds: op.restSeconds }));
   return parts.join(', ');
 }
 
 /** One line for the confirm card, in the user's terms rather than the tool's. */
 export function describeCoachEditOp(op: CoachWorkoutEditOp): string {
   const targets = describeTargets(op);
-  const from = op.targetName ?? 'this exercise';
+  const from = op.targetName ?? tr('this exercise');
   switch (op.action) {
     case 'replace':
-      return `${from} becomes ${op.exerciseName ?? 'a different exercise'}${targets ? `, ${targets}` : ''}`;
+      return tr('{from} becomes {exerciseName}{x}', { from, exerciseName: op.exerciseName ?? tr('a different exercise'), x: targets ? `, ${targets}` : '' });
     case 'add':
-      return `Add ${op.exerciseName ?? 'an exercise'}${targets ? `, ${targets}` : ''}`;
+      return tr('Add {exerciseName}{x}', { exerciseName: op.exerciseName ?? tr('an exercise'), x: targets ? `, ${targets}` : '' });
     case 'remove':
-      return `Drop ${from}`;
+      return tr('Drop {from}', { from });
     case 'update':
       return `${from}${targets ? `: ${targets}` : ''}${op.note ? ` (${op.note})` : ''}`;
   }
@@ -213,12 +214,12 @@ export function planCoachWorkoutEdit(rows: CoachEditRow[], ops: CoachWorkoutEdit
     if (op.action === 'add') {
       const name = op.exerciseName;
       if (!name) {
-        skipped.push("One change didn't name an exercise to add, so it was left out.");
+        skipped.push(tr("One change didn't name an exercise to add, so it was left out."));
         continue;
       }
       const key = normalizeExerciseName(name);
       if (sim.some((r) => normalizeExerciseName(r.name) === key)) {
-        skipped.push(`${name} is already in this session, so it wasn't added again.`);
+        skipped.push(tr("{name} is already in this session, so it wasn't added again.", { name }));
         continue;
       }
       const at = op.position === null ? sim.length : Math.max(0, Math.min(op.position, sim.length));
@@ -229,15 +230,15 @@ export function planCoachWorkoutEdit(rows: CoachEditRow[], ops: CoachWorkoutEdit
 
     const at = resolveTarget(sim, op);
     if (at === null) {
-      const label = op.targetName ?? 'an exercise';
-      skipped.push(`Couldn't find ${label} in this session, so that change was skipped.`);
+      const label = op.targetName ?? tr(tr('an exercise'));
+      skipped.push(tr("Couldn't find {label} in this session, so that change was skipped.", { label }));
       continue;
     }
     const row = sim[at];
 
     if (op.action === 'remove') {
       if (row.hasLoggedSets) {
-        skipped.push(`${row.name} stays: you've already logged sets on it.`);
+        skipped.push(tr("{name} stays: you've already logged sets on it.", { name: row.name }));
         continue;
       }
       steps.push({ op, action: 'remove', index: at, targetName: row.name });
@@ -248,20 +249,20 @@ export function planCoachWorkoutEdit(rows: CoachEditRow[], ops: CoachWorkoutEdit
     if (op.action === 'replace') {
       const name = op.exerciseName;
       if (!name) {
-        skipped.push(`No replacement was named for ${row.name}, so it stays.`);
+        skipped.push(tr('No replacement was named for {name}, so it stays.', { name: row.name }));
         continue;
       }
       if (row.hasLoggedSets) {
-        skipped.push(`${row.name} stays: you've already logged sets on it.`);
+        skipped.push(tr("{name} stays: you've already logged sets on it.", { name: row.name }));
         continue;
       }
       const key = normalizeExerciseName(name);
       if (key === normalizeExerciseName(row.name)) {
-        skipped.push(`${row.name} is already what's in that slot.`);
+        skipped.push(tr("{name} is already what's in that slot.", { name: row.name }));
         continue;
       }
       if (sim.some((r, i) => i !== at && normalizeExerciseName(r.name) === key)) {
-        skipped.push(`${name} is already in this session, so nothing was swapped.`);
+        skipped.push(tr('{name} is already in this session, so nothing was swapped.', { name }));
         continue;
       }
       steps.push({ op, action: 'replace', index: at, targetName: row.name });
@@ -272,7 +273,7 @@ export function planCoachWorkoutEdit(rows: CoachEditRow[], ops: CoachWorkoutEdit
     // update
     if (op.sets === null && op.repsMin === null && op.repsMax === null
       && op.restSeconds === null && op.note === null) {
-      skipped.push(`Nothing to change on ${row.name}.`);
+      skipped.push(tr('Nothing to change on {name}.', { name: row.name }));
       continue;
     }
     steps.push({ op, action: 'update', index: at, targetName: row.name });
