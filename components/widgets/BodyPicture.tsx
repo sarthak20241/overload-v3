@@ -7,7 +7,8 @@ import { Image, StyleSheet, View, type ImageSourcePropType } from 'react-native'
 import { LinearGradient } from 'expo-linear-gradient';
 import { HOLOGRAM_AREAS, type HologramBody, type HologramGlow } from '@/lib/bodyHologram';
 
-const PARTS: Record<HologramBody, Record<'front' | 'back', ImageSourcePropType>> = {
+/** The body (tile 0) and its eight areas (HOLOGRAM_AREAS), three to a row. */
+export const BODY_PARTS: Record<HologramBody, Record<'front' | 'back', ImageSourcePropType>> = {
   m: { front: require('@/assets/widget-guide/body-m-front-parts.webp'), back: require('@/assets/widget-guide/body-m-back-parts.webp') },
   f: { front: require('@/assets/widget-guide/body-f-front-parts.webp'), back: require('@/assets/widget-guide/body-f-back-parts.webp') },
 };
@@ -38,7 +39,7 @@ export function BodyPicture({ width, height, figure, glow, zoom, body, lit, sky 
   const tall = height * zoom;
   const top = Math.min(0, Math.max(height - tall, height * 0.5 - tall * focus));
   const tile = { width: tall * SHAPE, height: tall };
-  const sheet = PARTS[figure][back ? 'back' : 'front'];
+  const sheet = BODY_PARTS[figure][back ? 'back' : 'front'];
   const part = (i: number, color: string, opacity: number) => (
     <View key={i} style={[StyleSheet.absoluteFill, styles.clip, { opacity }]}>
       <Image
