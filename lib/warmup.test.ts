@@ -162,7 +162,7 @@ Deno.test('the timer runs every move for its full time, and a one-sided move onc
   // A counted move too: its clip shows one side, so the second half shows it mirrored.
   const sides = (name: string) => timerSteps(WARMUP_MOVES.filter((m) => m.name === name)).filter((x) => x.kind === 'go').map((x) => [x.seconds, x.side]);
   assertEquals(sides('Bird Dog'), [[30, 'First side'], [30, 'Other side']]);
-  assertEquals(sides('Side Lunge'), [[50, undefined]]); // its clip shows both sides
+  assertEquals(sides('Side Lunge'), [[25, 'First side'], [25, 'Other side']]); // its clip shows one side
   assertEquals(sides('Bodyweight Squat'), [[45, undefined]]);
   const dog = timerSteps(WARMUP_MOVES.filter((m) => m.name === 'Bird Dog'));
   assertEquals(dog.map((x) => mirrored(x, 1)), [false, false, true, true]);
@@ -175,7 +175,7 @@ Deno.test('the moves whose clip is mirrored for the other side', () => {
   const all = [...WARMUP_MOVES, ...YOGA_FLOWS.flat()].filter(oneSided).map((m) => m.name);
   assertEquals([...new Set(all)].sort(), [
     'Ankle Rocks', 'Bird Dog', 'Fire Hydrant', 'Knee to Chest', 'Kneeling Back Rotation', 'Leg Circles', 'Leg Swings', 'Low Lunge',
-    'Pigeon Pose', 'Seated Twist', 'Side Bend', 'Standing Knee Hug', 'Supine Twist', 'Thread the Needle', 'Torso Twist', 'Tree Pose',
+    'Pigeon Pose', 'Seated Twist', 'Side Bend', 'Side Lunge', 'Standing Knee Hug', 'Supine Twist', 'Thread the Needle', 'Torso Twist', 'Tree Pose',
     'Triangle Pose', 'Warrior I', 'Warrior II', 'Wide-Leg Seated Fold', "World's Greatest Stretch",
   ]);
 });

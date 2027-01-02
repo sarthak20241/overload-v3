@@ -12,6 +12,9 @@ move or pose takes 1, because its still shares one picture with 15 others. Every
 Legs, push, pull, upper body, core, full body, run (a running exercise by name), other cardio. Three quarters of the
 exercises must agree, or it is an upper body or full body warm-up.
 
+The bundled clip of a move or pose is 720 px: the timer shows it on the full screen. Pace of one repetition = the dose
+(20 arm swings in 40 s = a 2 s clip). A move with "each side" shows one side: the timer mirrors it for the other.
+
 All clips: one person, no kit, plain floor, full body in the frame, a clean loop (the last frame meets the first).
 
 ## Warm-up moves
@@ -52,6 +55,8 @@ All clips: one person, no kit, plain floor, full body in the frame, a clean loop
 ## Yoga poses
 
 A hold is not a still picture: show the way into the pose, two slow breaths, and the way out.
+The clip of a held pose is 15 s: 3.5 s in, 8 s in the pose (`HOLD` in pairloop.py), 3.5 s out. Mountain Pose and
+Cat-Cow move with the breath, so they have no hold (8 s and 6 s).
 
 | Pose | In flow 1 | Clip | A right animation must show |
 |---|---|---|---|

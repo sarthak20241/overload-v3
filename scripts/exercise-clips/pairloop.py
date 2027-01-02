@@ -7,6 +7,7 @@
 # CYCLES = how many reps one file holds (default 1): a quick move repeats inside the file, so the player starts over less often,
 # DROP = "a-b": leave these frames out, for extra steps half way (frames a-1 and b+1 must show the same moment of the move); more than one: "a-b,c-d". Not together with EVEN,
 # EVEN = 1: leave out frames where the figure almost stands still half way, so the whole way has one even speed,
+# HOLD = seconds to stay in the end position, for a pose: the way in, slow breaths there (a small move of BREATH, default 0.03 of the way, 4 s each), the way out. Not together with DROP,
 # ANCHOR = L or R: put all the padding on the other side, for a weight that leaves the picture on that side.
 import os,subprocess,sys
 import numpy as np
@@ -28,11 +29,21 @@ if E.get('EVEN'):   # frames an even amount of movement apart; the small noise o
 k=len(keep)
 pick=[f'eq(n,{i})' for i in keep]; pick='+'.join('('+'+'.join(pick[i:i+40])+')' for i in range(0,k,40))   # in groups: ffmpeg refuses one sum of 100
 if k<12: sys.exit(f'{src} {side}: only {k} frames of movement ({t0} to {t1}), set T0 and T1 by hand')
-rep=float(E.get('REPSEC','4')); cyc=int(E.get('CYCLES','1')); slow=rep*FPS/(2*k)
+hold=float(E.get('HOLD',0)); rep=float(E.get('REPSEC','4')); cyc=int(E.get('CYCLES','1')); slow=rep*FPS/(2*k)
 pts=f"N/{FPS}/TB*{slow:.4f}"
 if ease:=float(E.get('EASE',0)):   # x = how far along its way a frame is, u(x) = when it shows: later near both ends, so the body slows down
     u=lambda x:f"({1-ease:.2f}*{x}+{ease}*acos(1-2*{x})/PI)"
     pts=f"{rep/2}/TB*if(lt(N,{k}),{u(f'(N/{k})')},2-{u(f'(({2*k}-N)/{k})')})"
+head=f"[0:v]{c},select='{pick}',setpts=N/{FPS}/TB,split[a][b];[b]reverse[r];[a][r]concat,setpts='{pts}',fps={FPS}"; one=rep; feed=['-i',src]; tmp=None
+if hold:   # the pictures are made here, each one mixed from the two source frames beside its moment, so a small slow breath does not jerk
+    m=round(rep/2*FPS); h=round(hold*FPS); x=np.arange(m)/m; br=float(E.get('BREATH',.03)); e=max(ease,.5)
+    way=(1-e)*x+e*(1-np.cos(np.pi*x))/2; breath=1-br*(1-np.cos(2*np.pi*np.arange(h)*max(1,round(hold/4))/h))/2
+    at=np.concatenate([way,breath,1-way])*(k-1); at=np.interp(at,np.arange(k),keep); lo=np.minimum(at.astype(int),n-2)   # back to source frames: two neighbours never leave a double line
+    raw=np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',src,'-vf',c,'-f','rawvideo','-pix_fmt','yuv420p','-'],capture_output=True,check=True,stdin=subprocess.DEVNULL).stdout,np.uint8).reshape(n,-1)
+    tmp=dst+'.yuv'
+    with open(tmp,'wb') as o:
+        for i,w in zip(lo,at-lo): o.write(np.rint(raw[i]*(1-w)+raw[i+1]*w).astype(np.uint8).tobytes())
+    one=len(at)/FPS; head='[0:v]null'; feed=['-f','rawvideo','-pix_fmt','yuv420p','-s',f'{half-6}x{H}','-r',str(FPS),'-i',tmp]
 # the half is 0.88 as wide as it is tall: pad it to a square with the plain stage colour of each side.
 # The side colour is the middle value over all frames and over 61 rows, so a hand at the edge is not smeared.
 pad=(H-(half-6))//2; x0=0 if side=='L' else half+6
@@ -48,11 +59,11 @@ A=E.get('ANCHOR',''); w=half-10; x=2*round({'L':0,'R':H-w}.get(A,pad+2)/2); X=np
 l=np.where(A=='L',1,(X-x+1)/14); r=np.where(A=='R',1,(x+w-X)/14)
 alpha=np.broadcast_to(255*(1-np.clip(np.minimum(l,r),0,1)),(H,H))
 png=np.concatenate([np.clip(plate,0,255).transpose(2,0,1),alpha[None]]).astype(np.uint8).tobytes()
-vf=(f"[0:v]{c},select='{pick}',setpts=N/{FPS}/TB,split[a][b];[b]reverse[r];[a][r]concat,"
-    f"setpts='{pts}',fps={FPS},loop={cyc-1}:{round(rep*FPS)}:0,setpts=N/{FPS}/TB,crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
+vf=(f"{head},loop={cyc-1}:{round(one*FPS)}:0,setpts=N/{FPS}/TB,crop=iw-4:ih:2:0,pad={H}:{H}:{x}:0[h];"
     f"[1:v]loop=-1:1:0,setpts=N/{FPS}/TB[p];[h][p]overlay=0:0:format=yuv444:shortest=1,"
     f"scale={size}:{size}:flags=lanczos,setsar=1[v]")
-subprocess.run(['ffmpeg','-v','error','-y','-i',src,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',
+subprocess.run(['ffmpeg','-v','error','-y',*feed,'-f','rawvideo','-pix_fmt','yuva444p','-s',f'{H}x{H}','-i','pipe:0',
   '-filter_complex',vf,'-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',E.get('CRF','28'),'-pix_fmt','yuv420p',
   '-movflags','+faststart',dst],input=png,check=True)
+if tmp: os.remove(tmp)
 print(side,'frames',t0,t1,'of',n,'slow',round(slow,2))
