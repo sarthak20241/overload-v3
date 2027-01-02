@@ -40,6 +40,11 @@ import { invalidateCustomExercisesCache } from '@/components/routines/ExercisePi
 import { EXERCISE_LIBRARY, MUSCLE_GROUPS, CATEGORIES, METRIC_TYPES, metricTypeOf, metricTypeDef, DEFAULT_METRIC_TYPE } from '@/lib/exercises';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
 import type { MetricType } from '@/lib/exercises';
+import {
+  EQUIPMENT_FILTERS, prepareSearch, searchExercises, trainsGroup, usesEquipment, type EquipmentFilter,
+} from '@/lib/exerciseSearch';
+import { getLocalLastDone } from '@/lib/previousPerformance';
+import { ExerciseFilters } from '@/components/exercises/ExerciseFilters';
 import { Portal } from '@/components/ui/Portal';
 import { SheetTextInput } from '@/components/ui/SheetTextInput';
 import { useSheetSlide } from '@/hooks/useSheetSlide';
@@ -64,6 +69,9 @@ interface DbExercise {
   metric_type?: MetricType;
   /** Form-check movement family (migration 0101). Absent on bundled library rows. */
   movement_pattern?: string | null;
+  /** What the search and the filters read. Catalog rows only. */
+  target_muscle?: string | null;
+  equipment?: string[] | null;
 }
 
 export default function ExerciseLibraryScreen() {
@@ -80,6 +88,12 @@ export default function ExerciseLibraryScreen() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [muscleFilter, setMuscleFilter] = useState<string | null>(null);
+  const [toolFilter, setToolFilter] = useState<EquipmentFilter | null>(null);
+  const listRef = useRef<FlatList>(null);
+  // A new search starts at its best match, not where the old list was scrolled to.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [search, muscleFilter, toolFilter]);
 
   // Edit sheet state (only ever opens for the user's own rows)
   const [editTarget, setEditTarget] = useState<DbExercise | null>(null);
@@ -151,7 +165,7 @@ export default function ExerciseLibraryScreen() {
     try {
       const { data, error } = await supabase
         .from('exercises')
-        .select('id, name, muscle_group, category, created_by, metric_type, movement_pattern')
+        .select('id, name, muscle_group, category, created_by, metric_type, movement_pattern, target_muscle, equipment')
         .order('created_at', { ascending: false });
       if (error) throw error;
       if (data) {
@@ -202,19 +216,23 @@ export default function ExerciseLibraryScreen() {
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }, [customs, rows]);
 
-  const matches = useCallback((e: DbExercise) => {
-    if (muscleFilter && e.muscle_group !== muscleFilter) return false;
-    const q = search.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      e.name.toLowerCase().includes(q) ||
-      e.muscle_group.toLowerCase().includes(q) ||
-      e.category.toLowerCase().includes(q)
-    );
-  }, [search, muscleFilter]);
-
-  const filteredCustoms = useMemo(() => customs.filter(matches), [customs, matches]);
-  const filteredLibrary = useMemo(() => library.filter(matches), [library, matches]);
+  const query = search.trim();
+  const all = useMemo(() => [...customs, ...library], [customs, library]);
+  useEffect(() => prepareSearch(all), [all]);
+  const searching = query.length > 0;
+  const lastDone = useMemo(
+    () => (searching ? getLocalLastDone(user?.id, isGuest) : undefined),
+    [searching, user?.id, isGuest],
+  );
+  const ownNames = useMemo(() => new Set(customs.map((c) => c.name.toLowerCase())), [customs]);
+  const found = useMemo(() => searchExercises(query, all, { lastDone, ownNames }), [query, all, lastDone, ownNames]);
+  const filtered = useMemo(
+    () => found.results.filter((e) =>
+      (!muscleFilter || trainsGroup(e, muscleFilter)) && (!toolFilter || usesEquipment(e, toolFilter))),
+    [found, muscleFilter, toolFilter],
+  );
+  const filteredCustoms = useMemo(() => filtered.filter((e) => e.created_by !== null), [filtered]);
+  const filteredLibrary = useMemo(() => filtered.filter((e) => e.created_by === null), [filtered]);
 
   // The list as one flat array for the FlatList: section labels, the empty
   // card and the rows, in the order the screen always showed them.
@@ -225,24 +243,31 @@ export default function ExerciseLibraryScreen() {
     | { kind: 'row'; key: string; ex: DbExercise; custom: boolean };
   const listItems = useMemo<ListItem[]>(() => {
     const out: ListItem[] = [];
+    // A search is one list, best match first. The two sections are for browsing.
+    if (query && filtered.length > 0) {
+      out.push({ kind: 'label', key: 'label:found', text: `${found.closest ? 'CLOSEST MATCHES' : 'RESULTS'} (${filtered.length})`, gap: false });
+      for (const ex of filtered) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: ex.created_by !== null });
+      return out;
+    }
     if (filteredCustoms.length > 0) {
       out.push({ kind: 'label', key: 'label:own', text: `YOUR EXERCISES (${filteredCustoms.length})`, gap: false });
       for (const ex of filteredCustoms) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: true });
     }
-    if (customs.length === 0 && !search && !muscleFilter) out.push({ kind: 'emptyCustoms', key: 'empty-own' });
+    if (customs.length === 0 && !query && !muscleFilter && !toolFilter) out.push({ kind: 'emptyCustoms', key: 'empty-own' });
     if (filteredLibrary.length > 0) {
       out.push({ kind: 'label', key: 'label:lib', text: `LIBRARY (${filteredLibrary.length})`, gap: filteredCustoms.length > 0 });
       for (const ex of filteredLibrary) out.push({ kind: 'row', key: `row:${ex.id}`, ex, custom: false });
     }
     if (filteredCustoms.length === 0 && filteredLibrary.length === 0) out.push({ kind: 'none', key: 'none' });
     return out;
-  }, [filteredCustoms, filteredLibrary, customs.length, search, muscleFilter]);
+  }, [filtered, filteredCustoms, filteredLibrary, found.closest, customs.length, query, muscleFilter, toolFilter]);
 
   const muscleOptions = useMemo(() => {
     const extras = [...new Set(customs.map(e => e.muscle_group))]
       .filter(mg => !(MUSCLE_GROUPS as readonly string[]).includes(mg));
     return [...MUSCLE_GROUPS, ...extras];
   }, [customs]);
+  const equipmentOptions = useMemo(() => EQUIPMENT_FILTERS.filter((f) => all.some((e) => usesEquipment(e, f))), [all]);
 
   const openEdit = (ex: DbExercise) => {
     setEditTarget(ex);
@@ -524,6 +549,10 @@ export default function ExerciseLibraryScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
+            // Gym words ("rdl", "zercher") are not in the dictionary.
+            autoCorrect={false}
+            spellCheck={false}
+            autoCapitalize="none"
             placeholder="Search exercises..."
             placeholderTextColor={C.textMuted}
             style={[styles.searchInput, { color: C.foreground }]}
@@ -537,45 +566,14 @@ export default function ExerciseLibraryScreen() {
       </View>
 
       <PageSheet style={{ flex: 1, paddingTop: Spacing.md, marginTop: 6 }}>
-      {/* Muscle filter pills */}
-      <View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          // Otherwise the first pill tap while the search keyboard is up only
-          // dismisses the keyboard and the filter never applies.
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 6, paddingBottom: 8 }}
-        >
-          <TouchableOpacity
-            onPress={() => setMuscleFilter(null)}
-            style={[
-              styles.filterPill,
-              { borderColor: C.border },
-              !muscleFilter && { backgroundColor: C.primary, borderColor: C.primary },
-            ]}
-          >
-            <Text style={[styles.filterPillText, { color: !muscleFilter ? C.primaryFg : C.mutedFg }]}>
-              All
-            </Text>
-          </TouchableOpacity>
-          {muscleOptions.map(mg => (
-            <TouchableOpacity
-              key={mg}
-              onPress={() => setMuscleFilter(muscleFilter === mg ? null : mg)}
-              style={[
-                styles.filterPill,
-                { borderColor: C.border },
-                muscleFilter === mg && { backgroundColor: C.primary, borderColor: C.primary },
-              ]}
-            >
-              <Text style={[styles.filterPillText, { color: muscleFilter === mg ? C.primaryFg : C.mutedFg }]}>
-                {mg}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+      <ExerciseFilters
+        muscles={muscleOptions}
+        muscle={muscleFilter}
+        onMuscle={setMuscleFilter}
+        equipment={equipmentOptions}
+        tool={toolFilter}
+        onTool={setToolFilter}
+      />
 
       {/* List: virtualized, so ~800 catalog rows never mount at once. */}
       {loading ? (
@@ -583,6 +581,7 @@ export default function ExerciseLibraryScreen() {
       ) : (
         <BackSwipeScroll onBack={() => router.back()} enabled={!editTarget}>
         <FlatList
+          ref={listRef}
           keyboardDismissMode="on-drag"
           data={listItems}
           keyExtractor={(item) => item.key}
@@ -606,7 +605,9 @@ export default function ExerciseLibraryScreen() {
               case 'none':
                 return (
                   <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-                    <Text style={{ color: C.textMuted, fontSize: FontSize.sm }}>No exercises found</Text>
+                    <Text style={{ color: C.textMuted, fontSize: FontSize.sm, textAlign: 'center' }}>
+                      {found.results.length > 0 ? 'Nothing fits these filters.' : `Nothing called “${query}” yet.`}
+                    </Text>
                   </View>
                 );
               default:
@@ -815,8 +816,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   searchInput: { flex: 1, fontSize: FontSize.base, padding: 0 },
-  filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.full, borderWidth: 1 },
-  filterPillText: { fontSize: 11, fontWeight: FontWeight.semibold },
   sectionLabel: {
     fontSize: 10,
     fontWeight: FontWeight.semibold,
