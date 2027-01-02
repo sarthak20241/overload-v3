@@ -2427,6 +2427,8 @@ async function loadExerciseCatalog(admin: SupabaseClient): Promise<CatalogRow[]>
     const read = (cols: string) => admin.from("exercises").select(cols).is("created_by", null).limit(2000);
     let { data, error } = await read("id, name, category, metric_type, equipment, muscle_group, target_muscle, swap_pattern");
     // equipment comes with migration 20261221100000; before it nothing is hidden.
+    // The swap tags are older (20261117120000), so they are not lost with it.
+    if (error?.code === "42703") ({ data, error } = await read("id, name, category, metric_type, muscle_group, target_muscle, swap_pattern"));
     if (error?.code === "42703") ({ data, error } = await read("id, name, category, metric_type"));
     if (error || !data) throw new Error(error?.message ?? "no data");
     const rows = (data as unknown as CatalogRow[]).filter((r) => r.name);
@@ -5590,6 +5592,8 @@ async function handleAnonPhaseBuild(args: {
       // Passed straight through: the brief is never re-read for a limit.
       sessionMinutes: capMinutes,
       keepCardio: !!cardioAsk([sane.routinePrefs]),
+      // No `typed`: what they wrote at sign-up is a standing preference, and
+      // that does not beat a limit for an account either.
       limits: { words: [message], rows, kit: kitFromWords(sane.routinePrefs) },
     });
   } catch (e) {

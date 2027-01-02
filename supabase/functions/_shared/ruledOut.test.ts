@@ -83,6 +83,16 @@ Deno.test("a limit on how, not on what, rules nothing out", () => {
   assertEquals(out("no dips but deadlifts are fine"), ["Bench Dips"]);
 });
 
+Deno.test("a no on a no asks for the lift, it does not rule it out", () => {
+  for (const t of ["never skip squats", "Don't skip deadlifts", "do not skip leg press", "no need to avoid squats", "I no longer avoid squats", "not skipping deadlifts", "stop avoiding squats", "I can't skip bench press", "no running late", "without skipping squats"]) {
+    assertEquals(rulesFrom([t]).map((r) => r.said), [], t);
+  }
+  // One plain "no" still counts, also right after another sentence.
+  for (const [t, said] of [["skip deadlifts", "deadlifts"], ["No pain please, avoid squats", "squats"], ["I do not want to get hurt. Skip squats", "squats"], ["never do squats", "squats"]]) {
+    assertEquals(rulesFrom([t]).map((r) => r.said), [said], t);
+  }
+});
+
 Deno.test("it says which words it broke, as they were written", () => {
   const rules = rulesFrom(["no barbell pressing, back squats or heavy deadlifts"]);
   assertEquals(breaks(ROWS[0], rules), "barbell pressing");

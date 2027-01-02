@@ -177,6 +177,8 @@ export interface ReplacedSlot {
   from: string;
   to: string | null;
   said: string;
+  /** It broke the limit and stayed: the day's only lift, with no stand-in. */
+  kept?: true;
 }
 
 export interface GeneratePlanResult {
@@ -185,7 +187,7 @@ export interface GeneratePlanResult {
   usage: PlanUsage;
   calls: number;
   stages: PlanStage[];
-  /** Set when the check changed the plan. */
+  /** Set when a pick broke a limit: what the check did with it. */
   replaced?: ReplacedSlot[];
 }
 
@@ -440,7 +442,7 @@ export function holdToLimits(skeleton: PlanSkeleton, limits: PlanLimits): Replac
       // Not one the week holds already, when there is a choice.
       const week = new Set(skeleton.days.flatMap((x) => x.slots));
       const to = (safeSwap(ex, rows, rules, week, limits.kit) ?? safeSwap(ex, rows, rules, new Set(day.slots), limits.kit))?.name ?? null;
-      if (!to && day.slots.length === 1) continue;
+      if (!to && day.slots.length === 1) { out.push({ day: d + 1, from: slot, to, said, kept: true }); continue; }
       day.slots = to ? day.slots.map((s) => (s === slot ? to : s)) : day.slots.filter((s) => s !== slot);
       out.push({ day: d + 1, from: slot, to, said });
     }
