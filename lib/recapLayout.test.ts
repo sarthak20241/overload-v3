@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert';
-import { nameSize, photoHeight, topMuscles } from './share/recapLayout.ts';
+import { BODY_TOP, bodyHeight, nameSize, photoHeight, topMuscles } from './share/recapLayout.ts';
 import { titleWidth } from './todayTitle.ts';
 
 Deno.test('a tall photo is 3:4, a wide one a square, an unknown size is 3:4', () => {
@@ -27,6 +27,15 @@ Deno.test('a long word makes the name smaller, never cut in two', () => {
     assert(size < 124, name);
     for (const word of name.split(' ')) assert(titleWidth(word, size) <= 424, `${word} at ${size}`);
   }
+});
+
+Deno.test('with no photo the bodies give way to the words, and never stand in them', () => {
+  const all = { lead: true, note: true, muscles: true };
+  assertEquals(bodyHeight('Push Day', 124, 920, { lead: false, note: false, muscles: true }), 1170);
+  const size = nameSize('Upper Body Power', 920, 2);
+  const wordsTop = 1540 - (2 * size * 1.02 + 66 + 66 + 62);
+  assert(bodyHeight('Upper Body Power', size, 920, all) + BODY_TOP <= wordsTop + 20 + 1);
+  assert(bodyHeight('Upper Body Power', size, 920, all) > 900);
 });
 
 Deno.test('the muscle line: most sets first, three at most, only what the body can show', () => {

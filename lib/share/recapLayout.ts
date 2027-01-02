@@ -25,8 +25,8 @@ function linesAt(words: string[], size: number, room: number): number | null {
   return lines;
 }
 
-/** The biggest size at which the whole name fits, with no word cut in two. `small` still holds one
- *  word of 27 letters beside a photo; past that the name is too long for a picture. */
+/** The biggest size at which the whole name fits, with no word cut in two. `small` holds
+ *  a word of 27 letters beside a photo; a longer one is broken over the lines by the text itself. */
 export function nameSize(name: string, room: number, maxLines: number, big = 124, small = 24): number {
   const words = name.trim().split(/\s+/);
   for (let size = big; size > small; size -= 2) {
@@ -34,6 +34,20 @@ export function nameSize(name: string, room: number, maxLines: number, big = 124
     if (lines != null && lines <= maxLines) return size;
   }
   return small;
+}
+
+/** The words under the bodies end here; they grow upward from it. */
+export const WORDS_END = 1540;
+/** With no photo the two bodies start here and are this tall at most. */
+export const BODY_TOP = 118;
+const BODY_MAX = 1170;
+
+/** How tall the two big bodies may be, so that the words under them never stand on their feet. */
+export function bodyHeight(name: string, size: number, room: number, other: { lead: boolean; note: boolean; muscles: boolean }): number {
+  const lines = linesAt(name.trim().split(/\s+/), size, room - 4) ?? 2;
+  const words = Math.min(2, lines) * size * 1.02 + (other.lead ? 66 : 0) + (other.note ? 66 : 0) + (other.muscles ? 62 : 0);
+  // The feet end a little above the picture's own foot.
+  return Math.round(Math.min(BODY_MAX, WORDS_END - words + 20 - BODY_TOP));
 }
 
 /** The trained muscles, most sets first. Only groups the body can show; at most three. */

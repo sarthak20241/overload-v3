@@ -11,7 +11,7 @@ import { PhotoPane } from '@/components/progress/PhotoPane';
 import { FULL_FRAME } from '@/lib/progressPhotos';
 import { BODY_PARTS } from '@/components/widgets/BodyPicture';
 import { hologramBody, hologramGlow, type HologramBody, type HologramGlow } from '@/lib/bodyHologram';
-import { CARD_H, CARD_W, nameSize, photoHeight, topMuscles } from '@/lib/share/recapLayout';
+import { BODY_TOP, bodyHeight, CARD_H, CARD_W, nameSize, photoHeight, topMuscles, WORDS_END } from '@/lib/share/recapLayout';
 import { formatDate } from '@/lib/share/shareCopy';
 import { splitTodayTitle, TITLE_LETTER_SPACING } from '@/lib/todayTitle';
 import { useUnits } from '@/hooks/useBasicInfo';
@@ -86,6 +86,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
   const beside = !!photo && trained;
   const room = beside ? 424 : CARD_W - SIDE * 2;
   const size = nameSize(title, room, beside ? 3 : 2);
+  const tall = bodyHeight(title, size, room, { lead: !!lead, note: !!note, muscles: !!muscles });
   const photoH = photo ? photoHeight(photo.width, photo.height) : 0;
 
   return (
@@ -110,8 +111,8 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
       ) : (
         <>
           <LinearGradient colors={['#24386e', '#151d35', BG]} locations={[0, 0.42, 0.7]} style={StyleSheet.absoluteFill} />
-          <Figure figure={figure} side="front" glow={glow} x={302} y={118} height={1170} />
-          <Figure figure={figure} side="back" glow={glow} x={778} y={118} height={1170} />
+          <Figure figure={figure} side="front" glow={glow} x={302} y={BODY_TOP} height={tall} />
+          <Figure figure={figure} side="back" glow={glow} x={778} y={BODY_TOP} height={tall} />
           {/* The ground under the feet goes dark, in the colour the page has there. */}
           <LinearGradient colors={[`${BG}00`, `${BG}cc`, BG]} locations={[0, 0.6, 1]} style={[s.wide, { top: 1000, height: CARD_H * 0.7 - 1000 }]} />
         </>
@@ -120,7 +121,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
       <View style={[s.words, { width: room }]}>
         {lead ? <Text allowFontScaling={false} numberOfLines={1} style={s.part}>{lead}</Text> : null}
         <Text allowFontScaling={false} numberOfLines={beside ? 3 : 2} style={[s.name, { fontSize: size, lineHeight: Math.round(size * 1.02) }]}>{title}</Text>
-        {note ? <Text allowFontScaling={false} numberOfLines={2} style={s.part}>{note}</Text> : null}
+        {note ? <Text allowFontScaling={false} numberOfLines={beside ? 2 : 1} style={s.part}>{note}</Text> : null}
         {muscles ? <Text allowFontScaling={false} numberOfLines={2} style={s.muscles}>{muscles}</Text> : null}
       </View>
 
@@ -167,7 +168,7 @@ const s = StyleSheet.create({
   card: { width: CARD_W, height: CARD_H, backgroundColor: BG, overflow: 'hidden' },
   clip: { overflow: 'hidden' },
   wide: { position: 'absolute', left: 0, right: 0 },
-  words: { position: 'absolute', left: SIDE, bottom: CARD_H - 1540, gap: 18 },
+  words: { position: 'absolute', left: SIDE, bottom: CARD_H - WORDS_END, gap: 18 },
   name: { fontFamily: FONT_BOLD, color: FG, letterSpacing: TITLE_LETTER_SPACING },
   part: { fontFamily: FONT_MEDIUM, fontSize: 40, lineHeight: 48, color: FG },
   muscles: { fontFamily: FONT_MEDIUM, fontSize: 34, lineHeight: 44, color: MUTED },
