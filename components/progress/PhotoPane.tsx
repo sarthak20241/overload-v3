@@ -1,5 +1,5 @@
 /**
- * One progress photo in its 3:4 frame. With `lineUp` on, two fingers zoom it
+ * One progress photo in its frame (3:4, or `aspect` on the share picture). With `lineUp` on, two fingers zoom it
  * and one finger moves it, so the bodies in two photos match in size.
  *
  * PostHogMaskView: these are photos of a person's body, and our session replay
@@ -10,7 +10,7 @@ import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { PostHogMaskView } from 'posthog-react-native';
-import { clampFrame, coverSize, type Frame, type ProgressPhoto } from '@/lib/progressPhotos';
+import { clampFrame, coverSize, PANE_ASPECT, type Frame, type ProgressPhoto } from '@/lib/progressPhotos';
 import { tr } from '@/lib/i18n';
 
 export interface Cover { x: number; y: number }
@@ -21,6 +21,8 @@ interface Props {
   photo: Pick<ProgressPhoto, 'width' | 'height' | 'frame' | 'pose' | 'day'>;
   uri: string;
   width: number;
+  /** The frame's shape, width by height. Not with `lineUp`, whose limits are for 3:4. */
+  aspect?: number;
   lineUp?: boolean;
   onFrame?: (f: Frame) => void;
   /** The face cover's middle, in parts of the frame. */
@@ -28,9 +30,9 @@ interface Props {
   onCover?: (c: Cover) => void;
 }
 
-export function PhotoPane({ photo, uri, width, lineUp = false, onFrame, cover, onCover }: Props) {
-  const height = (width * 4) / 3;
-  const size = coverSize(photo.width, photo.height);
+export function PhotoPane({ photo, uri, width, aspect = PANE_ASPECT, lineUp = false, onFrame, cover, onCover }: Props) {
+  const height = width / aspect;
+  const size = coverSize(photo.width, photo.height, aspect);
   const { width: pw, height: ph } = photo;
   const at = useSharedValue<Frame>(photo.frame);
   const from = useSharedValue<Frame>(photo.frame);

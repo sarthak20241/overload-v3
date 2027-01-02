@@ -12,12 +12,6 @@ export function bodyHeadline(counts: Record<string, number>): string {
   return tr('Where the sets went.');
 }
 
-export function recapCoachLine(prCount: number, durationSeconds: number): string {
-  if (prCount > 0) return (prCount > 1 ? tr('{prCount} new PRs. Keep it moving.', { prCount }) : tr('{prCount} new PR. Keep it moving.', { prCount }));
-  if (durationSeconds < 1800) return tr('In and out. Still counts.');
-  return tr('Logged. Onward.');
-}
-
 export function formatDate(date: Date | string): string {
   const d = typeof date === 'string' ? new Date(date) : date;
   return d.toLocaleDateString(locale('en-US'), { day: 'numeric', month: 'short' });

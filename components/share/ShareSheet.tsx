@@ -125,17 +125,17 @@ export function ShareSheet({ visible, onClose, card, source, options }: Props) {
           {options}
 
           <TouchableOpacity
-            style={[styles.shareBtn, sharing && styles.shareBtnDisabled]}
+            style={[styles.shareBtn, { backgroundColor: C.accent }, sharing && styles.shareBtnDisabled]}
             onPress={handleShare}
             activeOpacity={0.8}
             disabled={sharing}
           >
             {sharing ? (
-              <OrbLoader color="#0a0a0a" size="small" />
+              <OrbLoader color={C.accentFg} size="small" />
             ) : (
               <>
-                <Icon name="share" size={16} color="#0a0a0a" />
-                <Text style={styles.shareBtnText}>{tr('Share to Stories')}</Text>
+                <Icon name="share" size={16} color={C.accentFg} />
+                <Text style={[styles.shareBtnText, { color: C.accentFg }]}>{tr('Share to Stories')}</Text>
               </>
             )}
           </TouchableOpacity>
@@ -204,7 +204,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: '#c8ff00',
     borderRadius: 14,
     paddingVertical: 16,
   },
@@ -214,7 +213,6 @@ const styles = StyleSheet.create({
   shareBtnText: {
     fontSize: FontSize.md,
     fontWeight: FontWeight.semibold,
-    color: '#0a0a0a',
   },
   offscreen: {
     position: 'absolute',

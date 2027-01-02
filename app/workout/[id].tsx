@@ -75,7 +75,7 @@ import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
 import { haptics } from '@/lib/haptics';
 import { askForReview, noteWorkoutSaved } from '@/lib/storeReview';
-import { hasSavedPr } from '@/lib/reviewPrompt';
+import { savedPrCount } from '@/lib/reviewPrompt';
 import { roundVolume, abbreviateNumber, formatDuration, parseDuration } from '@/lib/format';
 import { useUnits } from '@/hooks/useBasicInfo';
 import { UnitSwitch } from '@/components/ui/UnitSwitch';
@@ -106,8 +106,7 @@ import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
 import { ShareSheet } from '@/components/share/ShareSheet';
 import { RecapShareCard } from '@/components/share/RecapShareCard';
-import { WorkoutPhotoRow } from '@/components/progress/WorkoutPhoto';
-import type { PickedShot } from '@/lib/progressPhotoStore';
+import { canAskWorkoutPhoto, FinishPhotoRow, KeepPhotoRow, useWorkoutPhoto } from '@/components/progress/WorkoutPhoto';
 import { isShareAvailable } from '@/lib/share/captureAndShare';
 import { WorkoutSettingsSheet } from '@/components/workout/WorkoutSettingsSheet';
 import { WarmupBlock } from '@/components/workout/WarmupBlock';
@@ -250,6 +249,8 @@ interface WorkoutRecap {
   setCount: number;
   exerciseCount: number;
   counts: Record<string, number>;
+  /** Exercises with a new best weight, from the saved sets. */
+  prCount: number;
   /** Drives which body silhouette the card draws; null falls back to male. */
   gender: string | null;
 }
@@ -431,12 +432,12 @@ export default function ActiveWorkoutScreen() {
   // clears it), parked in a ref so the routine-sync answer can pick it up after.
   const pendingRecapRef = useRef<WorkoutRecap | null>(null);
   const [shareRecap, setShareRecap] = useState<WorkoutRecap | null>(null);
-  // Their own photo in the share picture (components/progress/WorkoutPhoto).
-  const [recapPhoto, setRecapPhoto] = useState<PickedShot | null>(null);
+  // Added in the finish sheet, shown in the share picture.
+  const [recapPhoto, setRecapPhoto] = useWorkoutPhoto();
   // Whether the session just saved earned a store rating ask (lib/storeReview).
   // Asked only after the share card is gone, never on top of it.
   const reviewDueRef = useRef<Promise<boolean> | null>(null);
-  // Whether the workout as saved holds a PR (hasSavedPr), set at save time
+  // Whether the workout as saved holds a PR (savedPrCount), set at save time
   // because finishWorkout() empties the exercises before the review ask runs.
   const savedPrRef = useRef(false);
   // PRs hit this session, reported on workout_completed. Screen-local: the
@@ -2368,8 +2369,9 @@ export default function ActiveWorkoutScreen() {
     // The screen reloads in place, so the PR counter does not reset by unmount.
     prCountRef.current = 0;
     setFinishEffort({ value: null, guessed: true });
+    setRecapPhoto(null);
     setReloadKey((k) => k + 1);
-  }, [stopRestTimer, workout.finishWorkout]);
+  }, [stopRestTimer, workout.finishWorkout, setRecapPhoto]);
 
   // Suggest a legible default name for a blank workout from what was actually
   // trained, so even a no-edit save reads well in history ("Chest & Back"
@@ -2936,7 +2938,7 @@ export default function ActiveWorkoutScreen() {
       // heatmap: completed sets per muscle group, warmups included (they're
       // work the body did, even though they don't count toward volume).
       const savedExercises = exercises.filter(keepInSavedWorkout);
-      savedPrRef.current = hasSavedPr(savedExercises.map((e) => ({
+      const recapPrs = savedPrCount(savedExercises.map((e) => ({
         allTimeBestWeight: e.allTimeBestWeight,
         previousSets: e.previousSets,
         sets: e.sets.map((s) => ({
@@ -2947,6 +2949,7 @@ export default function ActiveWorkoutScreen() {
           weight_kg_right: s.weight_kg_right,
         })),
       })));
+      savedPrRef.current = recapPrs > 0;
       const recapCounts: Record<string, number> = {};
       savedExercises.forEach((e) => {
         const group = e.exercise.muscle_group;
@@ -2964,6 +2967,7 @@ export default function ActiveWorkoutScreen() {
         setCount: allCompleted.length,
         exerciseCount: savedExercises.length,
         counts: recapCounts,
+        prCount: recapPrs,
         gender: readCache<{ profile: { gender?: string | null } | null }>('profile', user?.id)
           ?.profile?.gender ?? null,
       };
@@ -4408,6 +4412,7 @@ export default function ActiveWorkoutScreen() {
                       style={[finishRow.input, finishRow.lines, { color: C.foreground }]}
                     />
                   </FinishRow>
+                  {canAskWorkoutPhoto() && <FinishPhotoRow shot={recapPhoto} onShot={setRecapPhoto} />}
                   {/* Editable, for a workout that was started late. */}
                   <StartTimeEditor value={finishStartedAt} onChange={setFinishStartedAt} />
                   {/* Blank workouts only: a routine workout is a routine already. */}
@@ -4551,11 +4556,12 @@ export default function ActiveWorkoutScreen() {
               setCount={shareRecap.setCount}
               exerciseCount={shareRecap.exerciseCount}
               counts={shareRecap.counts}
+              prCount={shareRecap.prCount}
               gender={shareRecap.gender}
               photo={recapPhoto}
             />
           }
-          options={<WorkoutPhotoRow onShot={setRecapPhoto} />}
+          options={recapPhoto ? <KeepPhotoRow shot={recapPhoto} onShot={setRecapPhoto} /> : undefined}
         />
       )}
 

@@ -87,13 +87,13 @@ export interface SavedExerciseForPr {
 }
 
 /**
- * Whether the workout as saved holds a weight PR: a completed working set
- * heavier than anything before this session. Same test the live PR badge uses
+ * How many exercises of the workout as saved hold a weight PR (one each): a
+ * completed working set heavier than anything before this session. Same test the live PR badge uses
  * (handleLogSet in app/workout/[id].tsx), run on what was kept, so a PR set
  * deleted or edited down before saving does not earn a rating ask.
  */
-export function hasSavedPr(exercises: SavedExerciseForPr[]): boolean {
-  return exercises.some((e) => {
+export function savedPrCount(exercises: SavedExerciseForPr[]): number {
+  return exercises.filter((e) => {
     const prior = e.previousSets ?? [];
     if (!((e.allTimeBestWeight ?? 0) > 0 || prior.length > 0)) return false;
     const before = Math.max(0, e.allTimeBestWeight ?? 0, ...prior.map((s) => s.weight_kg));
@@ -104,7 +104,7 @@ export function hasSavedPr(exercises: SavedExerciseForPr[]): boolean {
         .map((s) => Math.max(s.weight_kg, s.is_unilateral ? (s.weight_kg_right ?? s.weight_kg) : 0)),
     );
     return best > before;
-  });
+  }).length;
 }
 
 // Store ids: eas.json submit.production.ios.ascAppId and app.json android.package.
