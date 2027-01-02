@@ -52,7 +52,12 @@ const read = async (lang) => {
 };
 const vars = (s) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join(' ');
 const all = fs.readdirSync('lib/i18n').filter((f) => /^[a-z]{2}\.ts$/.test(f)).map((f) => f.slice(0, 2));
-const asked = process.argv.slice(2).filter((a) => all.includes(a));
+const asked = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const unknown = asked.filter((a) => !all.includes(a));
+if (unknown.length) {
+  console.error(`No such language: ${unknown.join(', ')}. There are: ${all.join(', ')}.`);
+  process.exit(1);
+}
 
 // German lists the words that come from data too; every language needs the same ones.
 const { SHOWN } = await read('de');
