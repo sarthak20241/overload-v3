@@ -3531,11 +3531,16 @@
  },
  "f21116c6-cdfc-4437-9ac9-774c4304c40c": {
   "name": "Ab Roller",
-  "src": "gen/ab-roller.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-abroller_r-bulg.mp4",
+  "side": "L",
   "env": {
-   "WIDE": "1",
-   "XF": "0.4"
+   "T0": "81",
+   "T1": "161",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.8"
   }
  },
  "c0305277-ab5a-4529-bff7-f15c97ea2272": {
@@ -4967,11 +4972,15 @@
  },
  "323f546a-6a68-4912-984f-7204ae5d8208": {
   "name": "Assault Bike",
-  "src": "gen/assault-bike.mp4",
   "style": "gen",
-  "env": {
-   "XF": "0.3"
-  }
+  "src": "gen/pairs/p-assault-bike2_star-jump2.mp4",
+  "side": "L",
+  "live": [
+   "142",
+   "215",
+   "cycle",
+   "2.9"
+  ]
  },
  "ba32746f-d951-44ca-9d52-d6cac84588e5": {
   "name": "Recumbent Bike",
@@ -5080,11 +5089,16 @@
  },
  "b85937f8-2721-4012-bd6c-2e81fa2fd30d": {
   "name": "Hip Lift with Band",
-  "src": "gen/hip-lift-band.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-hip-lift-band2_smith-shrug2.mp4",
+  "side": "L",
   "env": {
-   "WIDE": "1",
-   "XF": "0.3"
+   "T0": "28",
+   "T1": "87",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
   }
  },
  "4e245e35-7416-41f5-9b53-a245148cc042": {
@@ -6838,13 +6852,15 @@
  "8c27a61d-532b-53ef-a187-f7f26065205a": {
   "name": "Shrug (Smith Machine)",
   "style": "gen",
-  "src": "gen/pairs/o-smith-shrug.mp4",
-  "side": "L",
+  "src": "gen/pairs/p-hip-lift-band2_smith-shrug2.mp4",
+  "side": "R",
   "env": {
-   "T0": "6",
-   "T1": "54",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "89",
+   "T1": "116",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.2"
   }
  },
  "83e19775-9cb9-469d-a2a9-fe61d79ca766": {
@@ -7471,14 +7487,14 @@
  "ce39b46d-3062-43ba-935c-03544f063adf": {
   "name": "Dumbbell Clean",
   "style": "gen",
-  "src": "gen/pairs/p-dumbbell-clean_body-tricep-press.mp4",
+  "src": "gen/pairs/p-r-db-clean2_r-db-clean2.mp4",
   "side": "L",
-  "env": {
-   "T0": "16",
-   "T1": "115",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "live": [
+   "6",
+   "114",
+   "cycle",
+   "4.500"
+  ]
  },
  "025beb25-a430-4782-8ac3-deb27460108f": {
   "name": "Body Tricep Press",
@@ -7495,14 +7511,14 @@
  "f29f5872-db91-4b5b-9571-fdd2dcb460b4": {
   "name": "Power Snatch",
   "style": "gen",
-  "src": "gen/pairs/p-power-snatch_kb-windmill.mp4",
+  "src": "gen/pairs/p-power-snatch2_star-jump2.mp4",
   "side": "L",
-  "env": {
-   "T0": "5",
-   "T1": "166",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "live": [
+   "14",
+   "98",
+   "once",
+   "2.5"
+  ]
  },
  "4c317d68-736e-4bcc-a358-91caffd3ac14": {
   "name": "Kettlebell Windmill",
@@ -7639,14 +7655,14 @@
  "ec7ce598-f248-459e-bef9-818179f8d312": {
   "name": "Split Jump",
   "style": "gen",
-  "src": "gen/pairs/p-bench-mid-row_split-jump.mp4",
-  "side": "R",
-  "env": {
-   "T0": "16",
-   "T1": "78",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "src": "gen/pairs/p-r-split-jump2_r-split-jump2.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "51",
+   "cycle",
+   "1.875"
+  ]
  },
  "634dc46f-7307-4527-8da5-cf8ad5938230": {
   "name": "Alternating Renegade Row",
@@ -7845,14 +7861,14 @@
  "a801a503-e0fc-4827-bc7b-b68871ac95fe": {
   "name": "Star Jump",
   "style": "gen",
-  "src": "gen/pairs/p-xx_star-jump.mp4",
+  "src": "gen/pairs/p-assault-bike2_star-jump2.mp4",
   "side": "R",
-  "env": {
-   "T0": "0",
-   "T1": "58",
-   "EASE": "0.4",
-   "CYCLES": "3"
-  }
+  "live": [
+   "36",
+   "82",
+   "cycle",
+   "1.8"
+  ]
  },
  "72e1c5ee-a50a-46c5-9f15-94dbd2f6a377": {
   "name": "Weighted Jump Squat",
