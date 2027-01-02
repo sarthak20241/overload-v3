@@ -375,6 +375,19 @@ Deno.test("ideas: no proof, a message that is not there, or too many are refused
 Deno.test("jobs: ideas wait for an open round and never hold up the next one", () => {
   assertEquals([C.turnOf("ideas", "cause"), C.turnOf("ideas", null), C.turnOf("truth", null)], ["wait", "run", "run"]);
 });
+Deno.test("jobs: nothing to do comes with the reason, and a broken truth job does not look like a quiet day", () => {
+  const now = "2026-12-30T04:19:00Z", at = "2026-12-30T03:41:00Z";
+  const quiet: C.PullNote = { at, how: "quiet", said: "Only 9 new messages in finished talks." };
+  const good = C.whyNothing(null, quiet, now);
+  assertEquals([good.includes("Only 9 new messages"), good.includes("PROBLEM")], [true, false]);
+  assertEquals(C.whyNothing(null, { ...quiet, at: "2026-12-29T03:41:00Z" }, now).startsWith("PROBLEM"), true);
+  const bad = C.whyNothing(null, { at, how: "failed", said: "no network" }, now);
+  assertEquals([bad.startsWith("PROBLEM"), bad.includes("no network")], [true, true]);
+  assertEquals(C.whyNothing(null, { at, how: "looking", said: "" }, now).startsWith("PROBLEM"), true);
+  assertEquals(C.whyNothing(null, { at, how: "started", said: "Round r1." }, now).includes("PROBLEM"), false);
+  assertEquals(C.whyNothing(null, null, now).includes("not known"), true);
+  assertEquals(C.whyNothing({ id: "r1", stage: "cause" }, quiet, now), "Round r1 is already at the cause step.");
+});
 Deno.test("pull: the last message of a round does not come again in the next one", () => {
   // A round ends on the millisecond, the database keeps microseconds: "after .257" gives .257714 again.
   const last = row("a", "P1", "2026-12-23T15:25:20.257714+00:00", "x"), fresh = row("b", "P1", "2026-12-23T15:26:00.1+00:00", "y");

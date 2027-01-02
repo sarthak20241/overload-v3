@@ -25,6 +25,7 @@ One agent never does two steps. An agent that knows the code finds excuses for i
 Claude scheduled tasks `food-loop-truth`, `food-loop-judge` and `food-loop-cause` run `job truth --min 15`, `job judge` and `job cause` each day.
 Each is a new session that does only its own step. `job` waits for the step before it, so it is safe when the app opens late and all three start together.
 A round starts at 15 new messages (`--min 15`; with no `--min` it starts at one). A job that stops half way is picked up by its next run.
+When a job has nothing to do it says why. The truth job leaves a note in `pull.json` each time it looks for new messages: how many it found, or that it failed. The other jobs print it, and say PROBLEM when the note is old.
 The cause job gets `PIPELINE.md` (the map, `briefs/pipeline.md`: keep it true when the food agent changes) and the complete caches in `data/`.
 
 The ideas step is a fourth job, `food-loop-ideas` (`job ideas`). It reads finished rounds only, so it never holds up the next round.
