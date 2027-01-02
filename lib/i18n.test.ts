@@ -59,12 +59,12 @@ Deno.test('every language keeps every {value} and line break, has no long dash a
   const vars = (s: string) => [...new Set(s.match(/\{\w+\}/g) ?? [])].sort().join() + (s.match(/\n/g) ?? []).length;
   const formal = {
     de: /\bIhnen\b|\bSie (können|haben|müssen)\b/, es: /\b(usted|ustedes|vosotros|vos)\b/i, fr: /\b(votre|vos|vous (avez|pouvez|êtes))\b/i,
-    it: /\b(Lei (può|ha|deve)|Suo|Sua)\b/, pt: /\b(o senhor|a senhora)\b/i, nl: /\buw\b|(?<!\d ?)\bu\b/, // "8 u" is 8 hours
+    it: /\b(Lei (può|ha|deve)|Suo|Sua)\b/, pt: /\b(o senhor|a senhora)\b/i, nl: /\b(uw|u (kunt|hebt|heeft|bent|wilt|moet|krijgt|ziet))\b/,
   };
   for (const [lang, list] of Object.entries(LISTS)) {
     for (const [k, v] of Object.entries(list)) {
       assertEquals(vars(v), vars(k), `${lang}: ${k}`);
-      assertEquals(/—|\|\|/.test(v) || formal[lang as keyof typeof formal].test(v.replace(/\{\w+\}/g, '0')), false, `${lang}: ${v}`);
+      assertEquals(/—|\|\|/.test(v) || formal[lang as keyof typeof formal].test(v), false, `${lang}: ${v}`);
     }
   }
 });

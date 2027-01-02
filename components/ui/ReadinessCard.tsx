@@ -34,7 +34,7 @@ import { formatSleepMinutes } from '@/lib/format';
 import { Colors, Radius, Spacing, FontSize, FontWeight, colorWithAlpha } from '@/constants/theme';
 import { ReadinessRing } from '@/components/ui/ReadinessRing';
 import { OrbLoader } from '@/components/ui/OrbLoader';
-import { tr } from '@/lib/i18n';
+import { lc, tr } from '@/lib/i18n';
 
 interface CardState {
   loading: boolean;
@@ -162,7 +162,7 @@ export function ReadinessCard({ targetRef, renderTile, tileStyle }: {
         style={tileStyle}
       >
         {renderTile(hasScore
-          ? { value: String(result!.score), caption: 'readiness', score: result!.score }
+          ? { value: String(result!.score), caption: lc(tr('Readiness')), score: result!.score }
           : { value: state.loading ? '…' : tr('Log'), caption: tr('last night'), score: null })}
       </Pressable>
     );

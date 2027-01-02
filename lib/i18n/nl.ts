@@ -4161,4 +4161,5 @@ export const nl: Record<string, string> = {
   "Behind this week": "Deze week achter",
   "Phase target reached": "Fasedoel gehaald",
   "First reading this week": "Eerste meting deze week",
+  "carbs": "koolhydraten",
 };

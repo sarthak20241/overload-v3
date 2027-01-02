@@ -4161,4 +4161,5 @@ export const it: Record<string, string> = {
   "Behind this week": "Indietro questa settimana",
   "Phase target reached": "Obiettivo della fase raggiunto",
   "First reading this week": "Prima lettura questa settimana",
+  "carbs": "carboidrati",
 };
