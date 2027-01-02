@@ -18,10 +18,14 @@ import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme
 import { useTheme } from '@/hooks/useTheme';
 import { track } from '@/lib/analytics';
 import {
-  EXERCISE_LIBRARY, MUSCLE_GROUPS, CATEGORIES, searchExercises,
+  EXERCISE_LIBRARY, MUSCLE_GROUPS, CATEGORIES,
   METRIC_TYPES, metricTypeDef, metricTypeOf, DEFAULT_METRIC_TYPE,
 } from '@/lib/exercises';
 import type { ExerciseDef, MetricType } from '@/lib/exercises';
+import {
+  EQUIPMENT_FILTERS, prepareSearch, searchExercises, trainsGroup, usesEquipment, type EquipmentFilter,
+} from '@/lib/exerciseSearch';
+import { getLocalLastDone } from '@/lib/previousPerformance';
 import { useSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { useClerkUser } from '@/hooks/useClerkUser';
 import { useIsGuestSession } from '@/lib/guestMode';
@@ -30,9 +34,17 @@ import { hydrateCache, readCache, writeCache } from '@/lib/localCache';
 import { saveLocalCustomExercise, type CachedExercise } from '@/lib/exerciseResolve';
 import { useExerciseNotes } from '@/hooks/useExerciseNotes';
 import { MuscleGroupPicker } from '@/components/exercises/MuscleGroupPicker';
+import { ExerciseFilters } from '@/components/exercises/ExerciseFilters';
 import { ExerciseClipThumb, FormLinkMark } from '@/components/exercises/ExerciseClip';
 import { useClipManifestVersion } from '@/lib/exerciseClips';
 import { SheetHandle } from '@/components/ui/SheetHandle';
+
+/** How many exercises done lately stand on top before a search. */
+const MAX_RECENT = 8;
+
+type ListItem =
+  | { key: string; label: string }
+  | { key: string; ex: ExerciseDef; recent: boolean };
 
 // Generous ceiling on per-exercise set targets (10x10 GVT still fits).
 const MAX_CUSTOM_SETS = 20;
@@ -122,6 +134,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
     setOnScreen(new Set(viewableItems.map((v) => v.key)));
   }).current;
   const [muscleFilter, setMuscleFilter] = useState<string | null>(null);
+  const [toolFilter, setToolFilter] = useState<EquipmentFilter | null>(null);
   const [showCustom, setShowCustom] = useState(false);
   // Sub-screen: the "Select Exercise Type" card list, opened from the Type row.
   const [showTypePicker, setShowTypePicker] = useState(false);
@@ -142,6 +155,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   // via marginBottom — same pattern as analytics.tsx's BottomDrawer.
   const [kbHeight, setKbHeight] = useState(0);
   const searchInputRef = useRef<TextInput>(null);
+  const listRef = useRef<FlatList<ListItem>>(null);
   // Gated on `visible` like every other fetch in this sheet — it stays mounted
   // behind the active-workout and routine-editor screens, so an ungated load
   // would fetch on screens where the picker is never opened.
@@ -231,7 +245,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
       try {
         const { data, error } = await supabase
           .from('exercises')
-          .select('id, name, muscle_group, category, metric_type, image_urls')
+          .select('id, name, muscle_group, category, metric_type, image_urls, target_muscle, equipment')
           .is('created_by', null)
           .order('name', { ascending: true });
         if (error) throw error;
@@ -243,6 +257,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
           category: r.category,
           metric_type: metricTypeOf(r),
           image_urls: r.image_urls ?? [],
+          target_muscle: r.target_muscle,
+          equipment: r.equipment,
         }));
         globalCatalogCache = { rows, at: Date.now() };
         writeCache('catalog', userId, rows);
@@ -282,6 +298,17 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
       .filter(mg => !(MUSCLE_GROUPS as readonly string[]).includes(mg));
     return [...MUSCLE_GROUPS, ...extras];
   }, [library]);
+  const equipmentOptions = useMemo(
+    () => EQUIPMENT_FILTERS.filter((f) => library.some((e) => usesEquipment(e, f))),
+    [library],
+  );
+  // Read after the slide, so the first letter typed does not wait for it.
+  useEffect(() => (slid ? prepareSearch(library) : undefined), [slid, library]);
+  // What they trained lately, from the workouts on this phone.
+  const lastDone = useMemo(
+    () => (visible ? getLocalLastDone(userId, isGuest) : new Map<string, number>()),
+    [visible, userId, isGuest],
+  );
   useEffect(() => {
     if (!visible) { setKbHeight(0); return; }
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -303,6 +330,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
     if (!visible) {
       setSearch('');
       setMuscleFilter(null);
+      setToolFilter(null);
       setShowCustom(false);
       setShowTypePicker(false);
       setCustomName('');
@@ -316,18 +344,50 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
     }
   }, [visible]);
 
-  const filtered = useMemo(() => {
-    let list = searchExercises(search, library);
-    if (muscleFilter) list = list.filter(e => e.muscle_group === muscleFilter);
-    return list;
-  }, [search, muscleFilter, library]);
+  const query = search.trim();
+  const found = useMemo(
+    () => searchExercises(query, library, { lastDone, ownNames: customNames }),
+    [query, library, lastDone, customNames],
+  );
+  const filtered = useMemo(
+    () => found.results.filter((e) =>
+      (!muscleFilter || trainsGroup(e, muscleFilter)) && (!toolFilter || usesEquipment(e, toolFilter))),
+    [found, muscleFilter, toolFilter],
+  );
+  // Nothing has this name: the button at the foot offers to make it.
+  const noSuchName = query.length > 0 && (found.closest || found.results.length === 0);
 
-  const handleSelectExercise = (ex: ExerciseDef) => {
+  const already = selectedNames.join('\n');
+  const listItems = useMemo<ListItem[]>(() => {
+    const rows = filtered.map((ex) => ({ key: ex.name, ex, recent: false }));
+    if (found.closest && rows.length > 0) return [{ key: 'label:closest', label: 'CLOSEST MATCHES' }, ...rows];
+    if (query || muscleFilter || toolFilter) return rows;
+    const inUse = new Set(already.toLowerCase().split('\n'));
+    const byName = new Map(library.map((e) => [e.name.toLowerCase(), e]));
+    const recent: ListItem[] = [];
+    for (const name of lastDone.keys()) {
+      const ex = byName.get(name);
+      if (ex && !inUse.has(name)) recent.push({ key: `recent:${ex.name}`, ex, recent: true });
+      if (recent.length === MAX_RECENT) break;
+    }
+    if (recent.length === 0) return rows;
+    return [{ key: 'label:recent', label: 'RECENT' }, ...recent, { key: 'label:all', label: 'ALL EXERCISES' }, ...rows];
+  }, [filtered, found.closest, query, muscleFilter, toolFilter, library, lastDone, already]);
+
+  // A new search starts at its best match, not where the old list was scrolled to.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [query, muscleFilter, toolFilter]);
+
+  const handleSelectExercise = (ex: ExerciseDef, recent: boolean) => {
     track('exercise_selected', {
       muscle_group: ex.muscle_group ?? null,
       metric_type: ex.metric_type ?? null,
-      search_active: search.trim().length > 0,
-      filter_active: !!muscleFilter,
+      search_active: query.length > 0,
+      filter_active: !!muscleFilter || !!toolFilter,
+      equipment_filter: toolFilter,
+      from_recent: recent,
+      closest_match: found.closest,
       result_count: filtered.length,
     });
     onSelect(ex);
@@ -397,6 +457,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
   const resetAndClose = () => {
     setSearch('');
     setMuscleFilter(null);
+    setToolFilter(null);
     setShowCustom(false);
     onClose();
   };
@@ -444,7 +505,8 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
               // guard analytics.tsx's BottomDrawer uses).
               maxHeight: (windowHeight - kbHeight) * 0.9,
               // Flush to the screen bottom now, so clear the gesture/nav bar.
-              paddingBottom: insets.bottom,
+              // Above the keyboard there is no bar, and the list needs the room.
+              paddingBottom: kbHeight > 0 ? 0 : insets.bottom,
             },
           ]}
         >
@@ -687,58 +749,20 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   </View>
                 </View>
 
-                {/* Muscle group filter pills */}
-                {/* A ScrollView defaults to flexShrink: 1, so once the keyboard
-                    shrinks the sheet this row collapsed to a sliver and the
-                    filters became unusable mid-search. Pin it to its content
-                    height and let the exercise list absorb the squeeze. */}
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  // Same reason as the list below: without this the first tap on
-                  // a pill mid-search is swallowed dismissing the keyboard, so
-                  // the filter never applies.
-                  keyboardShouldPersistTaps="handled"
-                  style={s.filterPillScroll}
-                  contentContainerStyle={{ paddingHorizontal: Spacing.xl, gap: 6, paddingBottom: 8 }}
-                >
-                  <TouchableOpacity
-                    onPress={() => setMuscleFilter(null)}
-                    style={[
-                      s.filterPill,
-                      { borderColor: C.border },
-                      !muscleFilter && { backgroundColor: C.primary, borderColor: C.primary },
-                    ]}
-                  >
-                    <Text style={[
-                      s.filterPillText,
-                      { color: C.mutedFg },
-                      !muscleFilter && { color: C.primaryFg },
-                    ]}>All</Text>
-                  </TouchableOpacity>
-                  {muscleOptions.map(mg => (
-                    <TouchableOpacity
-                      key={mg}
-                      onPress={() => setMuscleFilter(muscleFilter === mg ? null : mg)}
-                      style={[
-                        s.filterPill,
-                        { borderColor: C.border },
-                        muscleFilter === mg && { backgroundColor: C.primary, borderColor: C.primary },
-                      ]}
-                    >
-                      <Text style={[
-                        s.filterPillText,
-                        { color: C.mutedFg },
-                        muscleFilter === mg && { color: C.primaryFg },
-                      ]}>{mg}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
+                <ExerciseFilters
+                  muscles={muscleOptions}
+                  muscle={muscleFilter}
+                  onMuscle={setMuscleFilter}
+                  equipment={equipmentOptions}
+                  tool={toolFilter}
+                  onTool={setToolFilter}
+                />
 
                 {/* Exercise list */}
                 <FlatList
-                  data={filtered}
-                  keyExtractor={(item) => item.name}
+                  ref={listRef}
+                  data={listItems}
+                  keyExtractor={(item) => item.key}
                   // Single tap selects even while the keyboard is up — without
                   // this the first tap only dismisses the keyboard.
                   keyboardShouldPersistTaps="handled"
@@ -746,11 +770,15 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   viewabilityConfig={viewability}
                   onViewableItemsChanged={onViewable}
                   contentContainerStyle={{ paddingHorizontal: Spacing.xl, paddingBottom: 20 }}
-                  renderItem={({ item }) => {
+                  renderItem={({ item: row }) => {
+                    if ('label' in row) {
+                      return <Text style={[s.sectionLabel, { color: C.textDim }]}>{row.label}</Text>;
+                    }
+                    const item = row.ex;
                     const isSelected = selectedNames.includes(item.name);
                     return (
                       <TouchableOpacity
-                        onPress={() => handleSelectExercise(item)}
+                        onPress={() => handleSelectExercise(item, row.recent)}
                         style={[s.exerciseRow, { borderColor: C.borderSubtle }]}
                         activeOpacity={0.7}
                       >
@@ -762,7 +790,7 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                           exercise={item}
                           subject={{ muscleGroup: item.muscle_group, from: 'picker' }}
                           size={40}
-                          live={slid && onScreen.has(item.name)}
+                          live={slid && onScreen.has(row.key)}
                           style={{ marginRight: 12 }}
                           fallback={
                             <View style={[s.thumb, { backgroundColor: C.muted, marginRight: 0 }]}>
@@ -813,19 +841,35 @@ export function ExercisePickerSheet({ visible, onClose, onSelect, selectedNames 
                   }}
                   ListEmptyComponent={
                     <View style={{ alignItems: 'center', paddingVertical: 30 }}>
-                      <Text style={[s.emptyText, { color: C.textMuted }]}>No exercises found</Text>
+                      <Text style={[s.emptyText, { color: C.textMuted }]}>
+                        {noSuchName
+                          ? `Nothing called “${query}” yet. Make it your own below.`
+                          : 'Nothing fits these filters.'}
+                      </Text>
+                      {found.results.length > 0 && (
+                        <TouchableOpacity
+                          onPress={() => { setMuscleFilter(null); setToolFilter(null); }}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          style={{ marginTop: 10 }}
+                        >
+                          <Text style={[s.clearFilters, { color: C.foreground }]}>Clear filters</Text>
+                        </TouchableOpacity>
+                      )}
                     </View>
                   }
                 />
 
                 {/* Create custom button */}
-                <View style={{ paddingHorizontal: Spacing.xl, paddingBottom: 30 }}>
+                <View style={{ paddingHorizontal: Spacing.xl, paddingBottom: kbHeight > 0 ? 10 : 30 }}>
                   <TouchableOpacity
                     onPress={openCustomForm}
                     style={[s.customBtn, { borderColor: C.primaryBorder, backgroundColor: C.primarySubtle }]}
                   >
                     <Icon name="edit-3" size={14} color={C.accentText} />
-                    <Text style={[s.customBtnText, { color: C.accentText }]}>Create Custom Exercise</Text>
+                    <Text style={[s.customBtnText, { color: C.accentText }]} numberOfLines={1}>
+                      {noSuchName ? `Create “${query}”` : 'Create Custom Exercise'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </>
@@ -870,9 +914,7 @@ const s = StyleSheet.create({
   searchWrap: { marginBottom: 10 },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: Radius.lg, paddingHorizontal: 12, paddingVertical: 10 },
   searchInput: { flex: 1, fontSize: FontSize.base, padding: 0 },
-  filterPillScroll: { flexGrow: 0, flexShrink: 0 },
-  filterPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.full, borderWidth: 1 },
-  filterPillText: { fontSize: 11, fontWeight: FontWeight.semibold },
+  sectionLabel: { fontSize: 10, fontWeight: FontWeight.semibold, letterSpacing: 0.6, marginTop: 12 },
   exerciseRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1 },
   thumb: { width: 40, height: 40, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
   thumbImg: { width: '100%', height: '100%' },
@@ -884,7 +926,8 @@ const s = StyleSheet.create({
   exerciseMeta: { fontSize: FontSize.sm, marginTop: 2 },
   exerciseNoteRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
   exerciseNote: { flex: 1, fontSize: FontSize.xs },
-  emptyText: { fontSize: FontSize.sm },
-  customBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: Radius.xl, borderWidth: 1 },
-  customBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  emptyText: { fontSize: FontSize.sm, textAlign: 'center' },
+  clearFilters: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold },
+  customBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: Spacing.lg, borderRadius: Radius.xl, borderWidth: 1 },
+  customBtnText: { fontSize: FontSize.base, fontWeight: FontWeight.semibold, flexShrink: 1 },
 });
