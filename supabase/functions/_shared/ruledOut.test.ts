@@ -130,6 +130,34 @@ Deno.test("the same lift under another name is no way round it", () => {
   assertEquals(hit("no spinal loading"), more.map((r) => r.name));
 });
 
+Deno.test("no bench pressing: every bar press on a bench, also when its name does not say bench", () => {
+  const rows = [
+    ex("Incline Barbell Press", "Barbell", "Upper Chest", "horizontal_press", ["barbell", "rack", "bench"]),
+    ex("Neck Press", "Barbell", "Upper Chest", "horizontal_press", ["barbell", "rack", "bench"]),
+    ex("Machine Bench Press", "Machine", "Mid Chest", "horizontal_press", ["machine"]),
+    ex("Barbell Floor Press", "Barbell", "Mid Chest", "horizontal_press", ["barbell", "rack"]),
+    ex("Incline Dumbbell Press", "Dumbbell", "Upper Chest", "horizontal_press", ["dumbbells", "bench"]),
+  ];
+  const hit = (w: string) => rows.filter((r) => breaks(r, rulesFrom([w]))).map((r) => r.name);
+  assertEquals(hit("no bench press"), ["Incline Barbell Press", "Neck Press", "Machine Bench Press"]);
+  assertEquals(hit("no barbell bench pressing"), ["Incline Barbell Press", "Neck Press"]);
+});
+
+Deno.test("special gear counts as a bar only where it is lifted like one: a sled, chains and a belt do not", () => {
+  const gear = [
+    ex("Forward Drag with Press", "Other", "Mid Chest", "other", ["special"]),
+    ex("Chain Press", "Other", "Mid Chest", "horizontal_press", ["special"]),
+    ex("Weighted Squat", "Other", "Quads", "squat", ["bench", "special"]),
+    ex("Log Lift", "Other", "Front Delts", "vertical_press", ["special"]),
+    ex("Axle Deadlift", "Other", "Lower Back", "hinge", ["special"]),
+  ];
+  const hit = (w: string) => gear.filter((r) => breaks(r, rulesFrom([w]))).map((r) => r.name);
+  assertEquals(hit("no barbell pressing"), ["Log Lift"]);
+  assertEquals(hit("no back squats"), []);
+  assertEquals(hit("no heavy deadlifts"), ["Axle Deadlift"]);
+  assertEquals(hit("no spinal loading"), ["Log Lift", "Axle Deadlift"]);
+});
+
 Deno.test("a stand-in is not another free bar lift when something steadier works the muscle", () => {
   const rows = [
     ex("Deadlift", "Barbell", "Lower Back", "hinge", ["barbell"]),

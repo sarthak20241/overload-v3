@@ -40,9 +40,11 @@ const named = (e: RuledExercise, re: RegExp) => re.test(lower(e.name));
 const untagged = (e: RuledExercise) => !lower(e.swap_pattern) || lower(e.swap_pattern) === 'other';
 const move = (e: RuledExercise, p: string[], re: RegExp) => pattern(e, ...p) || (untagged(e) && named(e, re));
 
-/** A free bar, or strongman kit used like one. Not a smith machine. */
+/** A free bar. Not a smith machine. Special gear only where it is lifted like a
+ *  bar (trap bar, axle, log): a sled, chains or a belt squat is not one. */
 const onBar = (e: RuledExercise) =>
-  lower(e.category) === 'barbell' || /\bbarbell\b/.test(lower(e.name)) || !!e.equipment?.some((x) => x === 'barbell' || x === 'special');
+  lower(e.category) === 'barbell' || /\bbarbell\b/.test(lower(e.name)) || !!e.equipment?.includes('barbell')
+  || (!!e.equipment?.includes('special') && pattern(e, 'hinge', 'vertical_press'));
 
 const KIT_WORDS: Record<string, (e: RuledExercise) => boolean> = {
   barbell: onBar,
@@ -59,6 +61,10 @@ const isSquat = (e: RuledExercise) => move(e, ['squat'], /\bsquats?\b/) && named
 const isPress = (e: RuledExercise) => move(e, ['horizontal_press', 'vertical_press'], /\bpress(es)?\b/) && !named(e, /push-?\s?ups?\b/);
 const isOverhead = (e: RuledExercise) => move(e, ['vertical_press'], /\b(overhead|shoulder|military) press/) || named(e, /\boverhead .*squat/);
 
+/** Named so, or a bar pressed on a bench under another name ("Incline Barbell Press"). */
+const isBench = (e: RuledExercise) => move(e, ['horizontal_press'], /\bbench press/)
+  && (named(e, /\bbench press|^bench$/) || (onBar(e) && !!e.equipment?.includes('bench')));
+
 /** Matched at the start of an item, kit words and "heavy" taken off. First match wins. */
 const LIFTS: [RegExp, (e: RuledExercise) => boolean][] = [
   [/^(conventional )?deadlift(s|ing)?( from the floor)?\b/, (e) => named(e, /\b(deadlifts?|dealift|rack pulls?|stiff legs)\b/)],
@@ -67,7 +73,7 @@ const LIFTS: [RegExp, (e: RuledExercise) => boolean][] = [
   [/^(bulgarian )?split squats?\b/, (e) => named(e, /split squat|bulgarian/)],
   [/^squat(s|ting)?\b/, isSquat],
   [/^good mornings?\b/, (e) => named(e, /\bgood mornings?\b/)],
-  [/^bench(ing| press(es|ing)?)\b/, (e) => move(e, ['horizontal_press'], /\bbench press/) && named(e, /\bbench press|^bench$/)],
+  [/^bench(ing| press(es|ing)?)\b/, isBench],
   [/^(overhead|shoulder|military)( press(es|ing)?| work| loading| lifts?| lifting| moves?| movements?)?(?= |$)/, isOverhead],
   [/^leg press(es|ing)?\b/, (e) => named(e, /\bleg press/)],
   [/^press(es|ing)\b/, isPress],

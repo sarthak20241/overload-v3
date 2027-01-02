@@ -188,7 +188,7 @@ export function ExerciseSwapList({
                 >
                   <View style={{ flex: 1 }}>
                     <Text style={[s.rowName, { color: C.foreground }]}>{o.exercise.name}</Text>
-                    <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={1}>
+                    <Text style={[s.rowMeta, { color: C.textMuted }]} numberOfLines={o.avoid ? 2 : 1}>
                       {o.avoid ? tr('Your plan or notes: no {what}', { what: o.avoid }) : [describe(o.exercise), o.exercise.category && o.exercise.category !== 'Other' && o.exercise.category !== 'Custom' ? o.exercise.category : '']
                         .filter(Boolean).join(' · ')}
                     </Text>
