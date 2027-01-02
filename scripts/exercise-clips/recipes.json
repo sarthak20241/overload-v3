@@ -289,7 +289,10 @@
   "style": "gen",
   "side": "L",
   "env": {
-   "EASE": "0.7"
+   "EASE": "0.5",
+   "REPSEC": "3.6",
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "1425f3d6-5372-439f-b82f-56d4b91fe174": {
@@ -637,8 +640,15 @@
  },
  "270f5634-6af3-49eb-9ca7-fff4decda0d5": {
   "name": "Zottman Preacher Curl",
-  "src": "rawB/men__biceps__Dumbbell_One_Arm_Zottman_Preacher_Curl.mp4",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-zzp_zzp.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "204",
+   "cycle",
+   "7.5"
+  ]
  },
  "2710804d-4822-4322-87fe-ae550e5d0ae3": {
   "name": "Incline Dumbbell Press",
@@ -2669,7 +2679,10 @@
   "style": "gen",
   "side": "L",
   "env": {
-   "EASE": "0.7"
+   "EASE": "0.5",
+   "REPSEC": "3.6",
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "c133eb99-9878-46b2-a538-57cd4ea06936": {
@@ -4071,8 +4084,15 @@
  },
  "7c83d52f-4132-4d9c-8427-6f75358621b5": {
   "name": "Zottman Curl",
-  "src": "fetzo/zottman_curl.gif",
-  "style": "white"
+  "style": "gen",
+  "src": "gen/pairs/p-zzs_zzs.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "203",
+   "cycle",
+   "7.5"
+  ]
  },
  "7d5d1cb5-7ddf-4aaf-819e-fd891f09efb4": {
   "name": "T-Bar Row with Handle",
@@ -5564,10 +5584,10 @@
   "env": {
    "T0": "8",
    "T1": "124",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "4.4"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "1b7ce4ac-f544-50be-b176-e5677656cb75": {
@@ -5578,24 +5598,24 @@
   "env": {
    "T0": "24",
    "T1": "168",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "f45d28d9-8bb4-5439-8e0b-f2e6a63a6ae2": {
   "name": "Puppy Pose",
   "style": "gen",
-  "src": "gen/pairs/p-w-boat-pose_w-puppy-pose.mp4",
+  "src": "gen/pairs/p-w2-wide-fold_w2-puppy.mp4",
   "side": "R",
   "env": {
    "T0": "14",
-   "T1": "132",
-   "EASE": "0.35",
-   "CYCLES": "3",
+   "T1": "236",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "2e1de975-626a-5341-b9d0-aa19d1871fe1": {
@@ -5606,10 +5626,10 @@
   "env": {
    "T0": "18",
    "T1": "150",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "4.8"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "c88669e1-a0a1-56b1-9360-2f218cdfab3e": {
@@ -5620,10 +5640,10 @@
   "env": {
    "T0": "18",
    "T1": "160",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "f6f86c55-734a-52dd-b487-4417ceb51d30": {
@@ -5634,7 +5654,10 @@
   "env": {
    "T0": "2",
    "T1": "100",
-   "EASE": "0.7"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "9455981f-354f-5be5-8a72-3c3450963c05": {
@@ -5645,7 +5668,10 @@
   "env": {
    "T0": "2",
    "T1": "100",
-   "EASE": "0.7"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "d8aef352-d49d-5347-ab6a-137fcf5fd04f": {
@@ -5656,7 +5682,10 @@
   "env": {
    "T0": "16",
    "T1": "140",
-   "EASE": "0.7"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "fb9a8241-d806-5967-be7e-dcd886e2c1bc": {
@@ -5667,7 +5696,9 @@
   "env": {
    "T0": "8",
    "T1": "222",
-   "REPSEC": "5"
+   "REPSEC": "8",
+   "EASE": "0.5",
+   "EVEN": "1"
   }
  },
  "3a6d4d9a-b8d6-5cc5-bf6f-9fa2b5ee2e70": {
@@ -5678,7 +5709,10 @@
   "env": {
    "T0": "18",
    "T1": "168",
-   "REPSEC": "5"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "207c86cb-69ba-45df-a0e9-6e95a9d18c4e": {
@@ -5687,7 +5721,9 @@
   "style": "gen",
   "side": "R",
   "env": {
-   "EASE": "0.7"
+   "EASE": "0.5",
+   "REPSEC": "6",
+   "EVEN": "1"
   }
  },
  "c58204a4-5085-586a-87e9-7b4e79e7ae9c": {
@@ -5697,7 +5733,11 @@
   "side": "L",
   "env": {
    "T0": "16",
-   "T1": "217"
+   "T1": "217",
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "fd33f5d7-2008-5b1d-b9bf-eb9a68ff88dd": {
@@ -5708,7 +5748,10 @@
   "env": {
    "T0": "88",
    "T1": "172",
-   "EASE": "0.7"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "28a0da95-9d03-53b3-bff6-5e30f309a5b9": {
@@ -5719,7 +5762,10 @@
   "env": {
    "T0": "2",
    "T1": "130",
-   "EASE": "0.7"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "66ca2244-2cbc-5e84-878a-acb129a21f76": {
@@ -5729,7 +5775,11 @@
   "side": "R",
   "env": {
    "T0": "14",
-   "T1": "112"
+   "T1": "112",
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "b9db473d-0fe2-5f2a-b561-8a0a0880c499": {
@@ -5749,7 +5799,11 @@
   "side": "R",
   "env": {
    "T0": "98",
-   "T1": "158"
+   "T1": "158",
+   "REPSEC": "2",
+   "CYCLES": "3",
+   "EASE": "0.5",
+   "EVEN": "1"
   }
  },
  "0136bfbe-e4f0-555b-b70a-cc447996759e": {
@@ -5781,8 +5835,10 @@
   "env": {
    "T0": "74",
    "T1": "152",
-   "EASE": "1",
-   "REPSEC": "6"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "6caf85a2-a5f1-59b1-8a37-1e88c851256a": {
@@ -5793,7 +5849,10 @@
   "env": {
    "T0": "10",
    "T1": "158",
-   "EASE": "0.7"
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "f7fc00c6-640f-5e8b-a7ba-4adff8fc09a4": {
@@ -5804,7 +5863,10 @@
   "env": {
    "T0": "14",
    "T1": "184",
-   "EASE": "0.7"
+   "EASE": "0.5",
+   "REPSEC": "3",
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "7d0f97f3-218c-581b-b719-9e7ba24b003f": {
@@ -5815,7 +5877,10 @@
   "env": {
    "T0": "84",
    "T1": "146",
-   "EASE": "0.7"
+   "EASE": "0.7",
+   "REPSEC": "2.4",
+   "CYCLES": "3",
+   "EVEN": "1"
   }
  },
  "317ff527-5be0-501e-9fb3-cb84c368d875": {
@@ -5835,14 +5900,14 @@
  },
  "db91b3e9-ea22-55c5-857e-9fef4fb06691": {
   "name": "Arm Circles",
-  "src": "gen/pairs/y12.mp4",
   "style": "gen",
-  "side": "R",
+  "src": "gen/pairs/p-arm-circles-side_none.mp4",
+  "side": "L",
   "live": [
-   "190",
-   "225",
+   "6",
+   "42",
    "cycle",
-   "2"
+   "1.5"
   ],
   "env": {
    "REPS": "4"
@@ -5960,24 +6025,24 @@
   "env": {
    "T0": "4",
    "T1": "82",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "3.6"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "ddd6aa6b-7254-5b22-8b46-5060abbbf912": {
   "name": "Wide-Leg Seated Fold",
   "style": "gen",
-  "src": "gen/pairs/p-w-camel-pose_w-wide-leg-fold.mp4",
-  "side": "R",
+  "src": "gen/pairs/p-w2-wide-fold_w2-puppy.mp4",
+  "side": "L",
   "env": {
-   "T0": "22",
-   "T1": "168",
-   "EASE": "0.35",
-   "CYCLES": "3",
+   "T0": "4",
+   "T1": "236",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "45ea86a2-17ca-5a62-93b4-1574623b7307": {
@@ -5988,10 +6053,10 @@
   "env": {
    "T0": "22",
    "T1": "150",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "5"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "f00181f7-9291-5066-ba47-9a7352cadf40": {
@@ -6002,10 +6067,10 @@
   "env": {
    "T0": "20",
    "T1": "128",
-   "EASE": "0.35",
-   "CYCLES": "3",
    "EVEN": "1",
-   "REPSEC": "4.4"
+   "REPSEC": "7",
+   "HOLD": "8",
+   "EASE": "0.5"
   }
  },
  "6e7286d9-9a61-5b90-be27-28643a59473a": {
@@ -6027,6 +6092,9 @@
   "env": {
    "T0": "14",
    "T1": "170",
+   "HOLD": "8",
+   "EVEN": "1",
+   "REPSEC": "7",
    "EASE": "0.5"
   }
  },
@@ -6062,9 +6130,11 @@
   "side": "L",
   "env": {
    "T0": "4",
-   "T1": "122",
+   "T1": "88",
    "EASE": "0.5",
-   "EVEN": "1"
+   "EVEN": "1",
+   "REPSEC": "3.6",
+   "CYCLES": "3"
   }
  },
  "c6dcd85a-7fee-59d4-95d6-7b94c88fae1f": {
@@ -6076,8 +6146,8 @@
    "T0": "62",
    "T1": "130",
    "EASE": "0.6",
-   "REPSEC": "1",
-   "CYCLES": "4"
+   "REPSEC": "0.6",
+   "CYCLES": "6"
   }
  },
  "f73ff0d9-21dd-5c35-8971-8f01084e9b98": {
@@ -6088,9 +6158,10 @@
   "env": {
    "T0": "4",
    "T1": "232",
-   "EASE": "0.5",
    "EVEN": "1",
-   "REPSEC": "5"
+   "HOLD": "8",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "8387d7b4-9f81-5e3a-8112-5d344d62da12": {
@@ -6101,9 +6172,10 @@
   "env": {
    "T0": "14",
    "T1": "205",
-   "EASE": "0.5",
    "EVEN": "1",
-   "REPSEC": "5"
+   "HOLD": "8",
+   "REPSEC": "7",
+   "EASE": "0.5"
   }
  },
  "51059672-00fb-51d1-bdb4-80b6e10973c3": {

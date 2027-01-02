@@ -275,12 +275,9 @@ export interface TimerStep {
   last: boolean;
 }
 
-/** Its clip shows both sides by itself, so it runs as one countdown. */
-const BOTH_SIDES_IN_CLIP = new Set(['Side Lunge']);
-
 /** True for a move whose clip shows one side only: the timer runs it side by side, and mirrors the clip for the second. */
 export const oneSided = (move: WarmupMove): boolean =>
-  /each side/.test(move.dose) && !BOTH_SIDES_IN_CLIP.has(move.name);
+  /each side/.test(move.dose);
 
 /** The moves as the timer runs them: 5 s to get in place, and 3 s to change sides. */
 export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
