@@ -4881,11 +4881,15 @@
  },
  "e9e47503-960f-42ad-9e93-d93b077464c4": {
   "name": "Glute Kickback",
-  "src": "gen/glute-kickback.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-cg-push-db_r-glute-kick.mp4",
+  "side": "R",
   "env": {
-   "WIDE": "1",
-   "XF": "0.3"
+   "T0": "36",
+   "T1": "84",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
   }
  },
  "abd9b768-de6d-4849-88ff-f27e260e4fb9": {
@@ -4999,11 +5003,15 @@
  },
  "0dd9bd1d-21f1-4e06-a9e1-50df851e7321": {
   "name": "Incline Bench Pull",
-  "src": "gen/incline-bench-pull.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-incline-pull_r-bb-calf.mp4",
+  "side": "L",
   "env": {
-   "WIDE": "1",
-   "XF": "0.3"
+   "T0": "22",
+   "T1": "66",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
   }
  },
  "323f546a-6a68-4912-984f-7204ae5d8208": {
@@ -5020,19 +5028,27 @@
  },
  "ba32746f-d951-44ca-9d52-d6cac84588e5": {
   "name": "Recumbent Bike",
-  "src": "gen/recumbent-bike.mp4",
   "style": "gen",
-  "env": {
-   "XF": "0.3"
-  }
+  "src": "gen/pairs/p-r-recumbent2_r-recumbent2.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "38",
+   "cycle",
+   "1.333"
+  ]
  },
  "18fd8b64-b012-4486-90ff-03c9f52141a9": {
   "name": "Close-Grip Push-Up off of a Dumbbell",
-  "src": "gen/close-pushup-db.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-cg-push-db_r-glute-kick.mp4",
+  "side": "L",
   "env": {
-   "WIDE": "1",
-   "XF": "0.3"
+   "T0": "32",
+   "T1": "77",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
   }
  },
  "5a59c985-9669-42b9-a60c-b413ce32c0cf": {
@@ -5304,9 +5320,17 @@
  },
  "dcf1f2e4-ec1d-48c4-8bcc-7da21faa27cd": {
   "name": "Bent Over Two-Dumbbell Row With Palms In",
-  "src": "gen/pairs/p15.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-kbfsq_r-rowpalms.mp4",
+  "side": "R",
+  "env": {
+   "T0": "23",
+   "T1": "61",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "b45c11d5-8286-40d2-82a0-f4d2395b5f23": {
   "name": "Kettlebell Pistol Squat",
@@ -5352,9 +5376,17 @@
  },
  "cea7f2ad-6f7d-4fde-988f-d6bb7f9e1efa": {
   "name": "Front Squats With Two Kettlebells",
-  "src": "gen/pairs/p19.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-kbsq_r-kbsq.mp4",
+  "side": "L",
+  "env": {
+   "T0": "0",
+   "T1": "75",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.6"
+  }
  },
  "0995f4a3-1566-4039-8b8c-08d2e00b3460": {
   "name": "Dumbbell Lying Rear Lateral Raise",
@@ -5496,9 +5528,16 @@
  },
  "88960fb7-8de2-439c-ac8d-61aa64e44a83": {
   "name": "Close-Grip EZ-Bar Press",
-  "src": "gen/pairs/p31.mp4",
   "style": "gen",
-  "side": "L"
+  "src": "gen/pairs/p-r-ez-press_r-handstand.mp4",
+  "side": "L",
+  "env": {
+   "T0": "14",
+   "T1": "104",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
+  }
  },
  "26cf3a29-ea8c-4ba2-b6fa-15c1eeced5f6": {
   "name": "Barbell Side Bend",
@@ -7591,13 +7630,14 @@
  "ccb004f2-d4e1-475a-ac5f-69d56d482126": {
   "name": "Two-Arm Kettlebell Row",
   "style": "gen",
-  "src": "gen/pairs/p-handstand-push-up_two-arm-kb-row.mp4",
-  "side": "R",
+  "src": "gen/pairs/p-r-kb-row2_r-bench-row.mp4",
+  "side": "L",
   "env": {
-   "T0": "18",
-   "T1": "80",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "92",
+   "T1": "129",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
   }
  },
  "dc8453e3-6c4b-4c1f-8d07-6481baab255b": {
@@ -7663,37 +7703,40 @@
  "7b02f0af-a798-41c4-bc50-3751578c4791": {
   "name": "Dumbbell One-Arm Shoulder Press",
   "style": "gen",
-  "src": "gen/pairs/p-db-one-arm-press_board-press.mp4",
-  "side": "L",
+  "src": "gen/pairs/p-r-board_r-db-one-arm.mp4",
+  "side": "R",
   "env": {
-   "T0": "114",
-   "T1": "182",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "90",
+   "T1": "128",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
   }
  },
  "604a6eba-56ce-4700-aaaf-ac43251964e5": {
   "name": "Board Press",
   "style": "gen",
-  "src": "gen/pairs/p-db-one-arm-press_board-press.mp4",
-  "side": "R",
+  "src": "gen/pairs/p-r-board_r-db-one-arm.mp4",
+  "side": "L",
   "env": {
-   "T0": "106",
-   "T1": "186",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "2",
+   "T1": "51",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.4"
   }
  },
  "4a3901d0-7f03-4e3b-b2b5-299981577906": {
   "name": "Straight Bar Bench Mid Rows",
   "style": "gen",
-  "src": "gen/pairs/p-bench-mid-row_split-jump.mp4",
-  "side": "L",
+  "src": "gen/pairs/p-r-kb-row2_r-bench-row.mp4",
+  "side": "R",
   "env": {
-   "T0": "16",
-   "T1": "52",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "T0": "92",
+   "T1": "129",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
   }
  },
  "ec7ce598-f248-459e-bef9-818179f8d312": {
