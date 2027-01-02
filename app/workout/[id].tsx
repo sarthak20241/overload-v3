@@ -35,6 +35,7 @@ import { clearDayWorkoutStart, peekDayWorkoutStart } from '@/lib/dayWorkout';
 import { applySessionSwaps, canSwapLive, clearSessionSwaps, peekSessionSwaps, swapLiveSlot } from '@/lib/sessionSwaps';
 import { useSwapCatalog, type SwapCatalogRow } from '@/hooks/useSwapCatalog';
 import type { SwapTier } from '@/lib/exerciseSwaps';
+import { breaks } from '@/lib/ruledOut';
 import { ExerciseSwapSheet } from '@/components/workout/ExerciseSwapSheet';
 import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { ExercisePillStrip, type ExercisePillStripHandle } from '@/components/workout/ExercisePillStrip';
@@ -1969,6 +1970,7 @@ export default function ActiveWorkoutScreen() {
       exercise_index: currentIdx,
       done_before: !!prevSets?.length,
       tagged: !!row.swap_pattern,
+      ruled_out: !!breaks(row, swapCatalog.ruledOut),
       workout_elapsed_seconds: elapsedClock.get(),
     });
     haptics.selection();
@@ -4253,6 +4255,7 @@ export default function ActiveWorkoutScreen() {
           exercises={swapCatalog.exercises}
           doneIds={swapCatalog.doneIds}
           kit={swapCatalog.kit}
+          ruledOut={swapCatalog.ruledOut}
           excludeIds={new Set(exercises.map((e) => e.exercise.id))}
           onPick={(row, tier) => swapCurrentExercise(row, tier)}
           onRestore={() => {

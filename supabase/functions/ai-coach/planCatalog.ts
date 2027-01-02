@@ -20,6 +20,10 @@ export interface CatalogRow {
   metric_type?: string | null;
   /** exercises.equipment. Absent on a database from before the labels. */
   equipment?: string[] | null;
+  /** The swap tags: what a lift that is ruled out is replaced by (ruledOut.ts). */
+  muscle_group?: string | null;
+  target_muscle?: string | null;
+  swap_pattern?: string | null;
 }
 
 /** The names to show. Never an empty list: that would leave only inventions. */

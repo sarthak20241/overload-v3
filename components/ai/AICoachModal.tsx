@@ -102,6 +102,7 @@ import { ExerciseSwapList } from '@/components/routines/ExerciseSwapList';
 import { ClipRow, ClipScrollView } from '@/components/exercises/ClipScroll';
 import { ExerciseClipThumb, FormLinkMark, openExerciseDetails } from '@/components/exercises/ExerciseClip';
 import { useSwapCatalog } from '@/hooks/useSwapCatalog';
+import { breaks } from '@/lib/ruledOut';
 import { phaseBuildPrompt } from '@/lib/phaseBuild';
 import { writeWithTargetFallback } from '@/lib/routineTargets';
 import { findCatalogExerciseByName } from '@/lib/exerciseResolve';
@@ -3957,7 +3958,7 @@ function GeneratePlanScreen({
   // preview (lib/planSwap.ts). The swap is the plan's: the draft keeps it and
   // Save writes it. Guests have no catalog, so they get no swap button.
   const [swapping, setSwapping] = useState<{ day: number; index: number } | null>(null);
-  const swapCatalog = useSwapCatalog(!!result, !!swapping, phaseId);
+  const swapCatalog = useSwapCatalog(!!result, !!swapping, phaseId, !!result, phaseId);
   const openPlanSwap = (day: number, index: number) => {
     track('plan_swap_opened', { signup: !!signup, swapped_already: !!result?.workouts[day]?.exercises[index]?.planned });
     setSwapping({ day, index });
@@ -4059,12 +4060,19 @@ function GeneratePlanScreen({
         exercises={swapCatalog.exercises}
         doneIds={swapCatalog.doneIds}
         kit={swapCatalog.kit}
+        ruledOut={swapCatalog.ruledOut}
         excludeIds={swapExcludeIds(workout, index, swapCatalog.exercises)}
         scopeNote={tr('It saves with your plan.')}
         backLabel={tr('Back to the plan')}
         emptyNote={tr('No close match for this one. Keep it, or ask Drona AI to change it.')}
         onPick={(row, tier) => {
-          track('plan_exercise_swapped', { signup: !!signup, tier, done_before: swapCatalog.doneIds.has(row.id), tagged: !!row.swap_pattern });
+          track('plan_exercise_swapped', {
+            signup: !!signup, tier, done_before: swapCatalog.doneIds.has(row.id), tagged: !!row.swap_pattern,
+            // Which lift was the plan's and which is theirs. Without it a check
+            // of the saved plan blames Drona for the person's own pick.
+            planned: (swapEx.planned ?? swapEx).name, to: row.created_by ? 'own exercise' : row.name,
+            ruled_out: !!breaks(row, swapCatalog.ruledOut),
+          });
           haptics.selection();
           const next = swapPlanExercise(result, day, index, row);
           setResult(next);

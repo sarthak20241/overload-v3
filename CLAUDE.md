@@ -240,6 +240,7 @@ deno test --allow-all --no-check --unstable-sloppy-imports lib/foodOrigin.test.t
 deno run --node-modules-dir=none --allow-read --allow-env --allow-net --allow-write --allow-sys supabase/tests/food_memory_local.ts # food memory triggers on PGlite (downloads it; not in CI)
 deno test --allow-all --unstable-sloppy-imports lib/planExercise.test.ts # Drona plan exercise -> exercises + routine rows
 deno test --allow-all --unstable-sloppy-imports lib/routineTargets.test.ts # "45s" / "5km" -> routine time + distance targets
+deno test --allow-all supabase/functions/_shared/ruledOut.test.ts lib/phaseBuildPrompt.test.ts # lifts a phase or an injury note says no to ("no barbell pressing", "can't do deadlifts"), read by code with no model: a plan build puts the closest allowed lift in their place (coach_traces.spans.ruled_out), and the swap lists show them last, closed, never as best match. Only what is said outright; an injury alone rules nothing out; English only
 deno test --allow-all --unstable-sloppy-imports lib/exerciseSwaps.test.ts # swap list for one exercise: same exact muscle first, then the group; done-before and well-known lead a tier
 deno test --allow-all lib/sessionSwaps.test.ts # swaps for this session only: Today preview hand-over, in-workout swap before the first logged set, back to the plan
 deno test --allow-all supabase/functions/_shared/handWeights.test.ts lib/sets.test.ts # dumbbells: people log the weight of ONE; which lifts hold two, and volume counts both (workout_sets.weights_held, 1 on every older set)

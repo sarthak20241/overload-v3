@@ -1,4 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
+import { breaks, rulesFrom } from "./ruledOut.ts";
 import { rankSwaps, swapTier, type SwapExercise } from "./exerciseSwaps.ts";
 
 const ex = (
@@ -142,4 +143,21 @@ Deno.test('swaps: only what the person has the kit for; no label and no list hid
   assertEquals(names(['dumbbells']), ['fl', 'old', 'own', 'pu']);
   assertEquals(names(['gym']).length, 5);
   assertEquals(names(null).length, 5);
+});
+
+Deno.test("a lift the plan rules out is never the best match: it goes last, with the reason", () => {
+  // A machine press in a plan that says no barbell pressing: Bench Press, the
+  // well-known one, was at the top of its swap list.
+  const from = ex("lever", "Leverage Chest Press", "Mid Chest", "horizontal_press", { category: "Machine" });
+  const exercises = [
+    ex("bench", "Bench Press", "Mid Chest", "horizontal_press", { category: "Barbell" }),
+    ex("machine", "Machine Bench Press", "Mid Chest", "horizontal_press", { category: "Machine" }),
+    ex("fly", "Cable Fly", "Mid Chest", "fly", { category: "Cable" }),
+  ];
+  const commonNames = new Set(["bench press"]);
+  const rules = rulesFrom(["No barbell pressing or back squats."]);
+  assertEquals(rankSwaps({ from, exercises, commonNames }).map((o) => o.exercise.id), ["bench", "machine", "fly"]);
+  // Also when they did it before: having done it does not make it fit the plan.
+  const got = rankSwaps({ from, exercises, commonNames, doneIds: new Set(["bench"]), avoid: (e) => breaks(e, rules) });
+  assertEquals(got.map((o) => [o.exercise.id, o.avoid]), [["machine", null], ["fly", null], ["bench", "barbell pressing"]]);
 });

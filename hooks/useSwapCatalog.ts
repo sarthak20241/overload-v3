@@ -1,7 +1,8 @@
 /**
  * What the swap list ranks from: every exercise the person can pick (the
  * shared catalog and their own), with ids and swap tags, plus the names they
- * have logged before and the equipment they have.
+ * have logged before, the equipment they have, and the lifts their plan or
+ * injury note says no to.
  *
  * Cache-first, then one read per app run: the list must open with no wait in
  * the gym, and it must work with no signal once it has loaded one time.
@@ -17,6 +18,7 @@ import { getLocalPreviousPerformance } from '@/lib/previousPerformance';
 import type { SwapExercise } from '@/lib/exerciseSwaps';
 import { missingColumn } from '@/lib/missingColumn';
 import { useKit } from '@/hooks/useKit';
+import { useRuledOut } from '@/hooks/useRuledOut';
 
 export type SwapCatalogRow = SwapExercise & { muscle_group: string; category: string };
 
@@ -37,13 +39,15 @@ const readThisRun = new Set<string>();
  * `kitKey`: when it changes, the equipment is read again (useKit).
  * `read`: false = only what this phone has saved, no network (a drawer that is
  * built before it is opened).
+ * `phaseId`: the phase whose limits count (useRuledOut); absent = today's.
  */
-export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown, read = enabled) {
+export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unknown, read = enabled, phaseId?: string) {
   const supabase = useSupabaseClient();
   const { user } = useClerkUser();
   const isGuest = useIsGuestSession();
   const userId = isGuest ? null : (user?.id ?? null);
   const kit = useKit(read, kitKey);
+  const ruledOut = useRuledOut(read, phaseId, kitKey);
   const [rows, setRows] = useState<SwapCatalogRow[]>(() => (userId ? readCache<SwapCatalogRow[]>('swapCatalog', userId) ?? [] : []));
 
   useEffect(() => {
@@ -98,5 +102,5 @@ export function useSwapCatalog(enabled: boolean, listOpen: boolean, kitKey?: unk
     return new Set(rows.filter((r) => names.has(r.name)).map((r) => r.id));
   }, [enabled, listOpen, userId, rows]);
 
-  return { exercises: rows, doneIds, kit, available: !!userId && rows.length > 0 };
+  return { exercises: rows, doneIds, kit, ruledOut, available: !!userId && rows.length > 0 };
 }

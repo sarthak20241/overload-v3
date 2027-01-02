@@ -393,3 +393,73 @@ Deno.test("a singular or plural spelling folds to the catalog's own", () => {
   assertEquals(s.days[0].slots, ["Incline Dumbbell Curls", "Kettlebell Swing", "Bench Press"]);
   assertEquals(s.new_exercises, undefined);
 });
+
+// ── What the phase or the injury note rules out ─────────────────────────────
+
+const row = (name: string, category: string, target_muscle: string, swap_pattern: string, equipment: string[]) =>
+  ({ id: name, name, category, metric_type: "weight_reps", muscle_group: target_muscle, target_muscle, swap_pattern, equipment });
+const LIFTS = [
+  row("Bench Press", "Barbell", "Mid Chest", "horizontal_press", ["barbell", "rack", "bench"]),
+  row("Machine Bench Press", "Machine", "Mid Chest", "horizontal_press", ["machine"]),
+  row("Push-up", "Bodyweight", "Mid Chest", "horizontal_press", []),
+  row("Squat", "Barbell", "Quads", "squat", ["barbell", "rack"]),
+  row("Leg Press", "Machine", "Quads", "squat", ["machine"]),
+  row("Star Jump", "Bodyweight", "Quads", "jump", []),
+  row("Seated Cable Row", "Cable", "Upper Back", "horizontal_pull", ["cable"]),
+];
+
+/** One build with a fixed skeleton: the plan, what the app was shown first, and what the fills were told. */
+async function buildWith(skeleton: string, words: string[], more: { kit?: string[] | null; typed?: string } = {}) {
+  const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  let shown: string[] = [];
+  let fill = "";
+  const r = await runGeneratePlan("Build me a plan.", {
+    call: ({ label, messages }) => {
+      if (label === "fill:d1") fill = String(messages[0].content);
+      return Promise.resolve({ text: label === "skeleton" ? skeleton : label === "rationale" ? "Because." : "EX | x | 4 | 6-8 | 120", usage });
+    },
+    catalog: LIFTS.map((l) => l.name), system: [],
+    limits: { words, rows: LIFTS, kit: more.kit ?? null, typed: more.typed },
+    onSkeleton: (s) => { shown = s.days[0].slots; },
+  });
+  return { names: r.plan!.workouts[0].exercises.map((e) => e.name), shown, fill, calls: r.calls, replaced: r.replaced };
+}
+
+Deno.test("a slot the phase rules out gets a stand-in, before anyone sees the plan", async () => {
+  const got = await buildWith("DAY | Upper A | Press\nSLOT | Bench Press\nSLOT | Seated Cable Row\nSLOT | Squat",
+    ["Slow and steady, no barbell pressing, back squats or heavy deadlifts."]);
+  assertEquals(got.names, ["Machine Bench Press", "Seated Cable Row", "Leg Press"]);
+  assertEquals(got.shown, got.names);
+  assertEquals(got.fill.includes("- Machine Bench Press"), true);
+  assertEquals(got.fill.includes("- Bench Press"), false);
+  // No extra model call: one skeleton, one fill, one rationale.
+  assertEquals(got.calls, 3);
+  assertEquals(got.replaced, [
+    { day: 1, from: "Bench Press", to: "Machine Bench Press", said: "barbell pressing" },
+    { day: 1, from: "Squat", to: "Leg Press", said: "back squats" },
+  ]);
+});
+
+Deno.test("the injury note counts too, and the stand-in is one they have the kit for", async () => {
+  const got = await buildWith("DAY | A | b\nSLOT | Bench Press\nSLOT | Seated Cable Row", ["Full body, RIR 2.", "sore wrist, no barbell pressing"], { kit: [] });
+  assertEquals(got.names, ["Push-up", "Seated Cable Row"]);
+});
+
+Deno.test("nothing ruled out: the plan is what the model wrote", async () => {
+  const got = await buildWith("DAY | A | b\nSLOT | Bench Press\nSLOT | Squat", ["RIR 2, no grinding reps.", "sore back"]);
+  assertEquals(got.names, ["Bench Press", "Squat"]);
+  assertEquals(got.replaced, undefined);
+});
+
+Deno.test("a lift they typed by name in this request stays", async () => {
+  const got = await buildWith("DAY | A | b\nSLOT | Bench Press\nSLOT | Squat", ["No barbell pressing or back squats."],
+    { typed: "I am cleared now, please put the bench press back" });
+  assertEquals(got.names, ["Bench Press", "Leg Press"]);
+});
+
+Deno.test("no stand-in: an invented jump is left out, but never the last exercise of a day", async () => {
+  const jump = "NEW | Skater Jumps | Cardio | Bodyweight | duration";
+  const got = await buildWith(`DAY | A | b\nSLOT | Leg Press\n${jump}`, ["no jumping"]);
+  assertEquals(got.names, ["Leg Press"]);
+  assertEquals((await buildWith(`DAY | A | b\n${jump}`, ["no jumping"])).names, ["Skater Jumps"]);
+});

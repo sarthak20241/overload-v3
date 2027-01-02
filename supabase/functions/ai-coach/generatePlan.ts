@@ -54,7 +54,10 @@ import {
   normalizeNewExercise,
   type NewExerciseDef,
 } from "../_shared/exerciseVocab.ts";
+import { askedFor, type Kit } from "../_shared/exerciseKit.ts";
+import { breaks, rulesFrom, safeSwap } from "../_shared/ruledOut.ts";
 import { isLongCardio } from "./cardioAsk.ts";
+import type { CatalogRow } from "./planCatalog.ts";
 import { fitWorkoutToMinutes, maxExercisesFor, restCeiling } from "./sessionTime.ts";
 
 export interface PlanExercise {
@@ -155,6 +158,25 @@ export interface GeneratePlanDeps {
   sessionMinutes?: number | null;
   /** They asked for cardio in their sessions (cardioAsk.ts): the trim keeps it. */
   keepCardio?: boolean;
+  /** What this person must not be given. Absent: nothing is checked. */
+  limits?: PlanLimits;
+}
+
+export interface PlanLimits {
+  /** Every text that may say no to a lift: the request (it carries the phase's line), the injury note, the preferences. */
+  words: (string | null | undefined)[];
+  rows: CatalogRow[];
+  kit: Kit;
+  /** What they typed themselves in this request: a lift they ask for by name there stays. */
+  typed?: string;
+}
+
+/** A slot that broke a limit, and what took its place (null = left out). */
+export interface ReplacedSlot {
+  day: number;
+  from: string;
+  to: string | null;
+  said: string;
 }
 
 export interface GeneratePlanResult {
@@ -163,6 +185,8 @@ export interface GeneratePlanResult {
   usage: PlanUsage;
   calls: number;
   stages: PlanStage[];
+  /** Set when the check changed the plan. */
+  replaced?: ReplacedSlot[];
 }
 
 // ── Format specs ────────────────────────────────────────────────────────────
@@ -391,6 +415,40 @@ export function groundSkeleton(skeleton: PlanSkeleton, catalog: string[]): PlanS
   // A day the caps emptied would ship as a workout with nothing in it.
   if (skeleton.days.some((d) => d.slots.length > 0)) skeleton.days = skeleton.days.filter((d) => d.slots.length > 0);
   return skeleton;
+}
+
+/**
+ * Hold the skeleton to what the phase and the injury note rule out
+ * (_shared/ruledOut.ts). The prompt says it too, and the model mostly listens;
+ * this is the part that does not depend on it. A slot that breaks a limit gets
+ * the closest exercise that does not, with no model call, so a build takes no
+ * longer. With none to be had it is left out, unless the day would be empty.
+ * Mutates the skeleton and returns what changed.
+ */
+export function holdToLimits(skeleton: PlanSkeleton, limits: PlanLimits): ReplacedSlot[] {
+  const rules = rulesFrom(limits.words);
+  const out: ReplacedSlot[] = [];
+  if (rules.length === 0) return out;
+  const rows = limits.rows.map((r) => ({ ...r, id: r.id ?? r.name }));
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  skeleton.days.forEach((day, d) => {
+    for (const slot of [...day.slots]) {
+      const def = templateOf(skeleton.new_exercises, slot);
+      const ex = byName.get(slot) ?? { id: slot, name: slot, muscle_group: def?.muscle_group ?? null, category: def?.category ?? null, metric_type: def?.metric_type ?? null };
+      const said = breaks(ex, rules);
+      if (!said || askedFor(slot, limits.typed ?? "")) continue;
+      // Not one the week holds already, when there is a choice.
+      const week = new Set(skeleton.days.flatMap((x) => x.slots));
+      const to = (safeSwap(ex, rows, rules, week, limits.kit) ?? safeSwap(ex, rows, rules, new Set(day.slots), limits.kit))?.name ?? null;
+      if (!to && day.slots.length === 1) continue;
+      day.slots = to ? day.slots.map((s) => (s === slot ? to : s)) : day.slots.filter((s) => s !== slot);
+      out.push({ day: d + 1, from: slot, to, said });
+    }
+  });
+  const kept = new Set(skeleton.days.flatMap((d) => d.slots));
+  const defs = skeleton.new_exercises;
+  for (const name of Object.keys(defs ?? {})) if (!kept.has(name)) delete defs![name];
+  return out;
 }
 
 /**
@@ -668,6 +726,8 @@ export async function runGeneratePlan(
       };
     }
   }
+  const changed = deps.limits ? holdToLimits(skeleton, deps.limits) : [];
+  const replaced = changed.length > 0 ? changed : undefined;
   deps.onSkeleton?.(skeleton);
   const sk = skeleton;
   // A day as the client sees it: assembled from the fill, then held to the cap.
@@ -810,6 +870,7 @@ export async function runGeneratePlan(
     plan,
     error: deadFills > 0 ? `${deadFills}/${totalDays} day-fills failed, defaults applied${reasonSuffix}` : undefined,
     usage, calls, stages,
+    ...(replaced ? { replaced } : {}),
   };
 }
 
