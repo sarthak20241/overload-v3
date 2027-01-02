@@ -588,6 +588,7 @@ Every stored number is metric (kg, cm, m, g). What a person reads and types foll
 
 English and German (`lib/i18n.ts`, words in `lib/i18n/de.ts`). German is not for everyone yet: `LIVE` in `lib/i18nStart.ts` has only `en`. A development build follows the phone's language, or `EXPO_PUBLIC_LANG=de npx expo start`.
 
+- The language is set once, when the app starts (`lib/i18nStart.ts`, the first import in `index.js`). A new phone language shows after a restart.
 - Every text a person reads goes in `tr('English sentence')`. The English sentence is the key. Then add the German one to `lib/i18n/de.ts` and run `node scripts/i18n/check.mjs`.
 - Write whole sentences with values: `tr('{n} sets left', { n })`, never `` `${n} ${tr('sets left')}` ``. German puts words in another order. One and many are two sentences.
 - A word that is saved, compared or sent to Drona (a muscle, a goal, a list label) stays English. Translate it where it is shown: `tr(value)`, `trMuscle(name)`. Add such words to `SHOWN` in `de.ts`.

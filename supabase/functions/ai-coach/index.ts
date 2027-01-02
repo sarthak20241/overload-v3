@@ -3337,7 +3337,7 @@ function makeParseDeps(
   userId: string,
   /** Pro and trialing only. A web lookup is Anthropic's or Exa's fee, the
    *  same reason Precise is Pro-only; absent means no web. */
-  opts: { brandWeb?: boolean; fbTrace?: FoodBarTraceCollector } = {},
+  opts: { brandWeb?: boolean; fbTrace?: FoodBarTraceCollector; language?: string | null } = {},
 ): ParseMealDeps {
   // One read per request (readTimezone). A Precise request with region rules
   // on starts it early, through the food agent's `region`; Quick never reads it.
@@ -3346,6 +3346,7 @@ function makeParseDeps(
   const aliases = preciseAliasStore(admin, userId);
   return {
     anthropicApiKey: ANTHROPIC_API_KEY!,
+    language: opts.language ?? null,
     model: PARSE_MEAL_MODEL,
     maxTokens: PARSE_MEAL_MAX_TOKENS,
     timeoutMs: ANTHROPIC_TIMEOUT_MS,
@@ -4454,7 +4455,7 @@ async function handleParseMealRequest(args: {
       // for its wait. It shows rows with no owner only (catalogTextSearch).
       ...(photoMark ? { photo: photoMark.forParse } : {}),
       searchText: catalogTextSearch(admin, catalogRowToCandidate),
-      parseDeps: (fb) => ({ ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }), ...photoLook }),
+      parseDeps: (fb) => ({ ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb, language: requestLanguage(body) }), ...photoLook }),
       web: oneMode.web,
       supportsCreate: o.supportsCreate,
       guessSwap: Array.isArray(body?.supports) && (body.supports as unknown[]).includes(CLIENT_CAP_GUESS_SWAP),
@@ -4482,7 +4483,7 @@ async function handleParseMealRequest(args: {
     // path (type, send, close the app), so cancel() is a no-op and the parse
     // runs through to the diary write. parseAbortFor scopes that to the flag.
     const abort = parseAbortFor(autoLogArmed);
-    const deps = { ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }), abortSignal: abort.signal };
+    const deps = { ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace, language: requestLanguage(body) }), abortSignal: abort.signal };
     const stream = new ReadableStream({
       cancel() {
         abort.cancel();
@@ -4519,7 +4520,7 @@ async function handleParseMealRequest(args: {
           intentP, supportsCreate, text, mealHint, localHour, localDate, mode: parseMode, savedMealsP, readDiary, readDiaryLines,
           contextPromise, userId, recentTurns, pendingMeal: foodContext.pendingMeal,
           card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
-          parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
+          parseDeps: (fb) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb, language: requestLanguage(body) }),
           logUsage: (row) => void logTokenUsage(admin, row),
           // Builds that do not know this event skip it (dietData ignores
           // unknown events), so this needs no capability of its own.
@@ -4586,7 +4587,7 @@ async function handleParseMealRequest(args: {
             streamFirstParse = firstParse;
             let outcome = one ? one.outcome : await resolveFoodBarOutcome({
               result: firstParse!, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentP ?? startAgent(), recentTurns, cardOpen,
-              earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
+              earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach, language: requestLanguage(body),
             });
             // The agent's meal replaces the first parse when it finished with a log.
             const result = one ? one.result : outcome.result ?? firstParse!;
@@ -4811,12 +4812,13 @@ async function handleParseMealRequest(args: {
     const coach = foodCoach();
     const agentArgs = {
       coach,
+      language: requestLanguage(body),
       intentP, supportsCreate, text, mealHint, localHour, localDate,
       mode: parseMode,
       savedMealsP, readDiary, readDiaryLines, contextPromise, userId, recentTurns,
       pendingMeal: foodContext.pendingMeal,
       card: card.length ? { lines: card, total: fromApp.total, previousText: previousText ?? null, previousWords, previousItems } : null,
-      parseDeps: (fb?: FoodBarTraceCollector) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb }),
+      parseDeps: (fb?: FoodBarTraceCollector) => makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace: fb, language: requestLanguage(body) }),
       // The agent's own instructions take the region's examples (Precise only).
       region: FOOD_REGION_RULES === "on" && preciseReq
         ? readTimezone(userClient).then(foodRegionForTimezone) as Promise<FoodRegion | null>
@@ -4852,7 +4854,7 @@ async function handleParseMealRequest(args: {
         ? foodContext.pendingMeal : null;
       return await runParseMeal(
         {
-          ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace }),
+          ...makeParseDeps(userClient, admin, userId, { brandWeb: !parseFreeTier, fbTrace, language: requestLanguage(body) }),
           ...photoLook,
         },
         {
@@ -4916,7 +4918,7 @@ async function handleParseMealRequest(args: {
       firstParseSeen = firstParse;
       const outcome = await resolveFoodBarOutcome({
         result: firstParse, intentP, supportsCreate, text, mealHint, readDiary, agentP: agentPOf(), recentTurns, cardOpen,
-        earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach,
+        earlierCards: await earlierCardsFor(intentP, supportsCreate), fbTrace, coach, language: requestLanguage(body),
       });
       outcomeSeen = outcome;
       // The agent's meal replaces the first parse when it finished with a log.

@@ -4,6 +4,8 @@ import {
   paceDateText, paceDirection, paceLine, paceWeeks, planIntakeAnswers, reviewRows, stepDone, suggestedTargetKg, timelineDetail, usesPace,
   wheelStartKg, type GoalIntakeAnswers,
 } from './goalIntake.ts';
+import { setLanguage } from './i18n.ts';
+import { de } from './i18n/de.ts';
 
 const full: GoalIntakeAnswers = {
   goals: ['fat_loss'],
@@ -249,4 +251,17 @@ Deno.test('what Drona is sent: picked pace, floor pace, or no pace and Drona pic
   // No pace step (no target weight): untouched, whatever the rate says.
   const noTarget: GoalIntakeAnswers = { ...full, hasTarget: false, targetKg: null };
   assertEquals(planIntakeAnswers(noTarget, null), noTarget);
+});
+
+Deno.test('a German app: the person reads German, Drona is sent the same English message', () => {
+  const english = goalIntakeMessage({ ...full, timeline: '12w', weeklyRateKg: null });
+  setLanguage('de', de);
+  const sent = goalIntakeMessage({ ...full, timeline: '12w', weeklyRateKg: null });
+  const shown = goalIntakeSummary({ ...full, timeline: 'none', weeklyRateKg: null, constraints: '' });
+  const rows = reviewRows({ ...full, timeline: '12w', weeklyRateKg: null }).map((r) => r.value);
+  setLanguage('en');
+  assertEquals(sent, english);
+  assertEquals([rows.includes('12 Wochen'), rows.includes('4 pro Woche'), rows.includes('Fitnessstudio')], [true, true, true]);
+  // No limits and no length of their own: neither has a place in the short line.
+  assertEquals([/Nichts/.test(shown), /Drona/.test(shown)], [false, false]);
 });

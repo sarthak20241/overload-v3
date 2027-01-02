@@ -73,11 +73,12 @@ export type IntakeStep = 'goal' | 'target' | 'timeline' | 'days' | 'minutes' | '
 
 export const INTAKE_STEPS: IntakeStep[] = ['goal', 'target', 'timeline', 'days', 'minutes', 'place', 'constraints', 'review'];
 
+/** English: Drona is sent these. Shown through tr(). */
 export const TIMELINE_LABELS: Record<IntakeTimeline, string> = {
   '8w': '8 weeks',
   '12w': '12 weeks',
   '16w': '16 weeks',
-  none: tr('Let Drona AI pick'),
+  none: 'Let Drona AI pick',
 };
 
 /** The weeks each choice stands for. 'none' has none: Drona AI picks. */
@@ -88,10 +89,11 @@ export const TIMELINE_WEEKS: Record<Exclude<IntakeTimeline, 'none'>, number> = {
 /** Drona's pick first: most people do not know a sensible length. */
 export const TIMELINE_CHOICES: IntakeTimeline[] = ['none', '8w', '12w', '16w'];
 
+/** English: Drona is sent these. Shown through tr(). */
 export const PLACE_LABELS: Record<IntakePlace, string> = {
-  gym: tr('Full gym'),
-  home: tr('Home, with some weights'),
-  bodyweight: tr('Bodyweight only'),
+  gym: 'Full gym',
+  home: 'Home, with some weights',
+  bodyweight: 'Bodyweight only',
 };
 
 export const DAY_CHOICES = [2, 3, 4, 5, 6] as const;
@@ -313,15 +315,15 @@ export function targetText(a: GoalIntakeAnswers): string {
 export function reviewRows(a: GoalIntakeAnswers, today: Date = new Date()): { step: IntakeStep; label: string; value: string }[] {
   // A pace goal with no pace (the calorie floor left none) falls to the
   // timeline answer, which is then 'none': Drona picks the weeks.
-  const listed = a.timeline === 'none' ? tr('Drona AI picks') : a.timeline ? TIMELINE_LABELS[a.timeline] : '';
+  const listed = a.timeline === 'none' ? tr('Drona AI picks') : a.timeline ? tr(TIMELINE_LABELS[a.timeline]) : '';
   const timeline = usesPace(a) ? paceText(a, today) ?? listed : listed;
   return [
     { step: 'goal', label: tr('Goal'), value: goalText(a) },
     { step: 'target', label: tr('Target'), value: targetText(a) },
     { step: 'timeline', label: usesPace(a) ? tr('Pace') : tr('Timeline'), value: timeline },
-    { step: 'days', label: tr('Training days'), value: a.days ? `${a.days} a week` : '' },
+    { step: 'days', label: tr('Training days'), value: a.days ? tr('{n} a week', { n: a.days }) : '' },
     { step: 'minutes', label: tr('Session length'), value: a.minutes ? `${a.minutes} min` : '' },
-    { step: 'place', label: tr('Where'), value: a.place ? PLACE_LABELS[a.place] : '' },
+    { step: 'place', label: tr('Where'), value: a.place ? tr(PLACE_LABELS[a.place]) : '' },
     { step: 'constraints', label: tr('Work around'), value: clean(a.constraints, 300) || tr('Nothing') },
   ];
 }
@@ -444,7 +446,7 @@ export function dronaLead(step: IntakeStep, a: GoalIntakeAnswers): string | null
 /** The short line the chat shows for the answers (the full message is sent). */
 export function goalIntakeSummary(a: GoalIntakeAnswers): string {
   return reviewRows(a)
-    .filter((r) => r.value && !(r.step === 'constraints' && r.value === tr('Nothing')) && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && r.value === tr('Drona AI picks')))
+    .filter((r) => r.value && !(r.step === 'constraints' && !clean(a.constraints, 300)) && !(r.step === 'target' && !a.hasTarget) && !(r.step === 'timeline' && a.timeline === 'none' && !(usesPace(a) && paceText(a, new Date()))))
     .map((r) => (r.step === 'days' ? tr('{days} days a week', { days: a.days }) : r.value))
     .join(' · ');
 }

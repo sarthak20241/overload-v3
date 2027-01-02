@@ -100,7 +100,7 @@ export async function coachInvokeError(error: unknown): Promise<{ message: strin
         const cooldown = cooldownMessageFromBody(ctx.status, body);
         if (cooldown) {
           console.warn('[coach] cooldown:', JSON.stringify(body));
-          return { message: cooldown, detail: tr('HTTP 429: cooldown') };
+          return { message: cooldown, detail: 'HTTP 429: cooldown' };
         }
         const inner = body?.error
           ? `${body.error}${body.debug ? ` (${body.debug})` : ''}`

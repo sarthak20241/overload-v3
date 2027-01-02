@@ -43,13 +43,16 @@ export function pickLanguage(phone: readonly (string | null | undefined)[], read
 const fill = (s: string, vars?: Vars): string =>
   vars ? s.replace(/\{(\w+)\}/g, (all, k) => (Object.hasOwn(vars, k) ? String(vars[k] ?? '') : all)) : s;
 
-/** A German short date ends with a dot ("9. Jan."), so at the end of a sentence it would show two. "..." stays. */
-const oneDot = (s: string): string => s.replace(/(?<!\.)\.\.(?!\.)/g, '.');
+/** fill, for a language whose short dates end with a dot ("9. Jan."): a value
+ *  that ends with one takes the place of the sentence's own dot, so no date
+ *  shows two. The value itself is never changed: it can be a person's words. */
+const fillOneDot = (s: string, vars?: Vars): string =>
+  fill(vars ? s.replace(/\{(\w+)\}\.(?!\.)/g, (all, k) => (/(^|[^.])\.$/.test(String(vars[k] ?? '')) ? `{${k}}` : all)) : s, vars);
 
 /** The sentence in the app's language. Unknown text comes back as it is. */
 export function tr(key: string, vars?: Vars): string {
   if (!key) return key;
-  if (current !== 'en' && Object.hasOwn(words, key)) return oneDot(fill(words[key], vars));
+  if (current !== 'en' && Object.hasOwn(words, key)) return fillOneDot(words[key], vars);
   const at = key.indexOf('||');
   if (at > 0) return tr(key.slice(0, at), vars);
   if (current === 'en') return fill(key, vars);

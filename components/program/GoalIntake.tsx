@@ -434,7 +434,7 @@ export function GoalIntake({
                   key={t}
                   index={i}
                   icon={t === 'none' ? 'compass' : 'calendar'}
-                  title={TIMELINE_LABELS[t]}
+                  title={tr(TIMELINE_LABELS[t])}
                   sub={timelineDetail(t, today)}
                   selected={a.timeline === t}
                   onPress={() => pickAndNext({ timeline: t })}
@@ -465,7 +465,7 @@ export function GoalIntake({
           <Question title={tr('Where do you train?')} sub={tr('Drona AI picks exercises you can do there.')}>
             <View style={st.list}>
               {PLACE_OPTIONS.map((o, i) => (
-                <OptionCard key={o.value} index={i} compact icon={o.icon} title={PLACE_LABELS[o.value]} selected={a.place === o.value} onPress={() => pickAndNext({ place: o.value })} />
+                <OptionCard key={o.value} index={i} compact icon={o.icon} title={tr(PLACE_LABELS[o.value])} selected={a.place === o.value} onPress={() => pickAndNext({ place: o.value })} />
               ))}
             </View>
           </Question>

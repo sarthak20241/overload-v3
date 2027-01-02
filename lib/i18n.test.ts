@@ -64,7 +64,9 @@ Deno.test('one English word with two meanings: "||" says which, and English neve
 });
 
 Deno.test('a German short date at the end of a sentence: one dot, and three dots stay', () => {
-  setLanguage('de', { 'From {d}.': 'Ab {d}.', 'Wait...': 'Warte...' });
+  setLanguage('de', { 'From {d}.': 'Ab {d}.', 'Wait...': 'Warte...', 'Delete {name}?': '{name} löschen?' });
   assertEquals([tr('From {d}.', { d: '9. Jan.' }), tr('Wait...')], ['Ab 9. Jan.', 'Warte...']);
+  // A person's own words are never changed.
+  assertEquals([tr('Delete {name}?', { name: 'Legs..' }), tr('From {d}.', { d: 'Push' })], ['Legs.. löschen?', 'Ab Push.']);
   setLanguage('en');
 });

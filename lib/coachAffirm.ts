@@ -24,7 +24,7 @@ export function isPureAffirmative(text: string): boolean {
   const clean = text.trim().toLowerCase().replace(/[.!?,]+$/, '');
   if (clean.length === 0 || clean.length > 30) return false;
   const patterns: RegExp[] = [
-    /^(ja|jo|klar|gern|gerne|passt|genau|okay|mach das|los|leg los|ja,? bitte|ja,? mach das|erstell(e|en)?( es| ihn| den plan)?)$/,
+    /^(ja|jo|klar|gern|gerne|passt|mach das|los|leg los|ja,? bitte|ja,? mach das|erstell(e|en)?( es| ihn| den plan)?)$/,
     /^yes$/,
     /^yeah$/,
     /^yep$/,
