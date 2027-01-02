@@ -16,6 +16,7 @@
 
 import { assert, assertEquals, assertFalse, assertMatch, assertRejects, assertStringIncludes } from "jsr:@std/assert@1";
 import {
+  askUnder,
   BUILD_RECIPE_ONE_TOOL,
   buildContext,
   buildLines,
@@ -50,6 +51,7 @@ import {
   oneRunMode,
   toolsForOne,
 } from "./foodOne.ts";
+import { ASKS } from "../../../scripts/food-one-eval/asks.ts";
 import { type CandidateFood, finishOrigins, type LabelFound, type ParsedItem } from "./parseMeal.ts";
 import type { SavedMealForParse } from "./savedMeals.ts";
 
@@ -616,6 +618,7 @@ Deno.test("a row the model itself calls another food gives way to its own fact, 
     const [line] = logged(out);
     assertEquals([line.food_name, line.kcal, line.confidence], ["Tomato soup", 240, "low"]);
     assertStringIncludes(line.assumption ?? "", 'Counted as the nearest food we have to "soup".');
+    assertMatch(line.assumption ?? "", ASKS);
   }
 });
 
@@ -813,6 +816,10 @@ Deno.test("each mode says when a doubt is worth a search, and the choice stays t
   assertStringIncludes(modeLine("auto", true), "A general dish (doubt kind) and a food you know need no search: take a row below that is that very food");
   assertStringIncludes(FOOD_ONE_SYSTEM, "Nobody prints the numbers of a general dish");
   assertStringIncludes(FOOD_ONE_SYSTEM, "when one is the very dish they typed, under its other name too");
+});
+
+Deno.test("the match eval still knows the card's words for a food we could not place", () => {
+  for (const doubt of ["brand", "word"] as const) assertMatch(askUnder({ doubt, said: "zorblax", name: "Zorblax" }) ?? "", ASKS);
 });
 
 Deno.test("a search is for a brand or a strange word: a general dish is a guess in one call", async () => {

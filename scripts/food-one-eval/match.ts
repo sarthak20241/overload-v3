@@ -16,6 +16,7 @@
 // versions see the same lists. No run bills a web search.
 import process from "node:process";
 import { readFileSync } from "node:fs";
+import { ASKS } from "./asks.ts";
 import type { FoodOneDeps, FoodOneInput, FoodOneOutcome, OwnFood } from "../../supabase/functions/ai-coach/foodOne.ts";
 import type { CandidateFood, LabelFound, ParsedItem } from "../../supabase/functions/ai-coach/parseMeal.ts";
 
@@ -206,8 +207,7 @@ async function run(c: Case): Promise<Ran> {
   });
   const items = out.kind === "log" ? out.result.parsed?.items ?? [] : [];
   const w = c.want;
-  // Words of askUnder in foodOne.ts ("a guess": versions before 2027-01-02, with AGENT=).
-  const asks = (i: ParsedItem) => /no label|what is|nearest food|a guess/i.test(i.assumption ?? "");
+  const asks = (i: ParsedItem) => ASKS.test(i.assumption ?? "");
   const names = (i: ParsedItem) => `${i.food_name} ${i.said_name ?? ""}`;
   const looked = out.stats.lookups;
   const bad = [

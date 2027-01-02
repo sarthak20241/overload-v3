@@ -714,7 +714,7 @@ function linesProblem(raw: unknown): string | null {
  *  (owner, 2027-01-02: they stood on a third of all lines, almonds too). What the
  *  model assumed (its `note`, the serving size) is in the trace, not on the card.
  *  Said plainly: we stand by our number, so never "a guess".
- *  scripts/food-one-eval/match.ts looks for these words: change both. */
+ *  scripts/food-one-eval/asks.ts has these words too: change both. */
 export function askUnder(line: Pick<FactLine, "doubt" | "said" | "name">): string | null {
   if (line.doubt === "none" || line.doubt === "kind") return null;
   const said = (line.said ?? line.name).replace(/"/g, "");
