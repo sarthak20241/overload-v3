@@ -17,7 +17,7 @@ import { FOOD_PHOTO_CAPABILITY, PHOTO_KEPT_CAPABILITY, type PhotoScale } from '.
 import { editedLook, editProblem, persistLoggedEntryEdit } from './loggedEntryEdit';
 import { COPIED_FROM, isFoodOrigin, ORIGIN_COLS, originColumns, parseRecipe, type CopiedFrom, type FoodOrigin, type RecipePart } from './foodOrigin';
 import { missingColumn, missingFunction, withoutColumns } from './missingColumn';
-import { namesPhrase, readFoodQuery } from './foodQuery';
+import { amountFirst, namesPhrase, readFoodQuery } from './foodQuery';
 import { phoneCountry } from './unitStore';
 import { sourceBeforeOrigin } from './recipeLine';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -776,7 +776,7 @@ export async function searchCatalog(supabase: Supa | null, query: string): Promi
     seen.add(name);
     out.push(f);
   }
-  return out;
+  return amountFirst(out, q);
 }
 
 /** The user's recently-logged foods, most recent first, deduped by name — the

@@ -232,3 +232,16 @@ export function portionFor(food: PortionFood, query: FoodQuery | null): Portion 
   if (has(MASS_UNITS, unit) || has(VOLUME_UNITS, unit)) return { quantity, label: unit, typed: true };
   return of(servingNamed(food.servings, unit));
 }
+
+/** Typed "1 cup yogurt": of the first few matches, the foods that can show a
+ *  cup go before the ones that can not. Only the first few, so a worse match
+ *  never jumps up for its cup; and only with a unit, as a bare number may be
+ *  part of the name ("5 star"). Near misses stay where they are. */
+export function amountFirst<T extends PortionFood & { close?: boolean }>(foods: T[], query: FoodQuery, among = 5): T[] {
+  if (!query.amount?.unit) return foods;
+  const end = foods.slice(0, among).findIndex((f) => f.close);
+  const n = end < 0 ? Math.min(among, foods.length) : end;
+  const top = foods.slice(0, n);
+  const fits = (f: T) => portionFor(f, query).typed;
+  return [...top.filter(fits), ...top.filter((f) => !fits(f)), ...foods.slice(n)];
+}

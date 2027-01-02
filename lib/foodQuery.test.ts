@@ -1,6 +1,6 @@
 // Run with: deno test --allow-all --unstable-sloppy-imports lib/foodQuery.test.ts
 import { assertEquals } from "jsr:@std/assert@1";
-import { namesPhrase, portionFor, readFoodQuery, type PortionFood } from "./foodQuery.ts";
+import { amountFirst, namesPhrase, portionFor, readFoodQuery, type PortionFood } from "./foodQuery.ts";
 
 const read = (t: string) => {
   const q = readFoodQuery(t);
@@ -119,4 +119,16 @@ Deno.test("odd text is never a crash and never a unit from the prototype", () =>
     const q = readFoodQuery(t);
     portionFor(food("x", []), q);
   }
+});
+
+Deno.test("foods that can show the typed amount lead the first few, and nothing else moves", () => {
+  const cup = (n: string) => food(n, [s("1 cup", 245, true)]);
+  const bare = (n: string) => food(n, [s("100 g", 100, true)]);
+  const order = (l: (PortionFood & { close?: boolean })[], text: string) => amountFirst(l, readFoodQuery(text)).map((f) => f.name).join(" ");
+  const l = [bare("A"), cup("B"), bare("C"), cup("D"), bare("E"), cup("F")];
+  assertEquals(order(l, "1 cup yogurt"), "B D A C E F"); // F is sixth: it stays
+  assertEquals(order(l, "100 g yogurt"), "A B C D E F"); // every food has grams
+  assertEquals(order(l, "yogurt"), "A B C D E F");
+  assertEquals(order(l, "5 star"), "A B C D E F"); // the number may be the name
+  assertEquals(order([bare("A"), { ...cup("B"), close: true }], "1 cup yogurt"), "A B"); // a near miss never leads
 });
