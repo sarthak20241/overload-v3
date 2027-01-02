@@ -74,7 +74,7 @@ export const RecapShareCard = forwardRef<View, Props>(function RecapShareCard(
     }
     if (setCount > 0) list.push({ label: tr('Sets'), value: String(setCount) });
     if (durationSeconds >= 60) list.push({ label: tr('Time'), value: String(Math.floor(durationSeconds / 60)), unit: tr('min') });
-    if (prCount > 0) list.push({ label: 'PRs', value: String(prCount) });
+    if (prCount > 0) list.push({ label: tr('PRs'), value: String(prCount) });
     if (list.length < 2 && exerciseCount > 0) list.push({ label: tr('Exercises'), value: String(exerciseCount) });
     return list;
   }, [totalVolumeKg, setCount, durationSeconds, prCount, exerciseCount, lift]);

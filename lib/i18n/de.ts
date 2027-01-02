@@ -2031,6 +2031,7 @@ export const de: Record<string, string> = {
   "PREFERENCES": "EINSTELLUNGEN",
   "PREVIOUS SESSION": "LETZTES TRAINING",
   "PRO": "PRO",
+  "PRs": "PRs",
   "PROTEIN": "PROTEIN",
   "Pace": "Tempo",
   "Pair {exerciseName} with another lift": "{exerciseName} mit einer anderen Übung kombinieren",
