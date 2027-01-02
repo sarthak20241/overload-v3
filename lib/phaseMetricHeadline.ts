@@ -194,7 +194,7 @@ export function planRowLine(
   readinessToday: number | null = null,
 ): { text: string; status: MetricStatus | null } {
   if (pillar === 'train') {
-    const bits = [parts.split ? spacedSlashes(parts.split) : null, parts.days ? tr('{days} days', { days: parts.days }) : null].filter(Boolean);
+    const bits = [parts.split ? spacedSlashes(parts.split) : null, parts.days ? (parts.days === 1 ? tr('1 day') : tr('{days} days', { days: parts.days })) : null].filter(Boolean);
     return { text: bits.join(' · ') || tr('Training plan'), status: null };
   }
   if (pillar === 'eat') {

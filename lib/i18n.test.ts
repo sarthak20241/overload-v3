@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-import { dec, languageField, lc, locale, pickLanguage, setLanguage, tr, trMuscle, shortDate } from './i18n.ts';
+import { dec, languageField, lc, locale, pickLanguage, setLanguage, tr, trMuscle, shortDate, weekLetters, type Lang } from './i18n.ts';
 import { de, SHOWN } from './i18n/de.ts';
 import { es } from './i18n/es.ts';
 import { fr } from './i18n/fr.ts';
@@ -124,4 +124,13 @@ Deno.test('words the app builds while it runs have a translation in every langua
   for (const [name, list] of Object.entries({ de, es, fr, it, pt, nl }) as [string, Record<string, string>][]) {
     assertEquals(built.filter((w) => !list[w]), [], name);
   }
+});
+
+Deno.test('seven weekday letters in every language, Sunday first', () => {
+  for (const [lang, want] of Object.entries({ de: 'SMDMDFS', es: 'DLMXJVS', fr: 'DLMMJVS', it: 'DLMMGVS', pt: 'DSTQQSS', nl: 'ZMDWDVZ' })) {
+    setLanguage(lang as Lang);
+    assertEquals(weekLetters().join(''), want, lang);
+  }
+  setLanguage('en');
+  assertEquals(weekLetters().join(''), 'SMTWTFS');
 });

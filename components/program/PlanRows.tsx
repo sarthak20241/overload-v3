@@ -52,7 +52,7 @@ export function pillarSummary(ph: ActiveProgramPhaseRow, pillar: Pillar, readine
     if (h) return { text: metricText(), status: h.status };
     const week = weekPatternFor(ph.training_block);
     const days = ph.training_block?.days_per_week ?? (week ? week.filter((d) => d !== REST).length : null);
-    return { text: [ph.training_block?.split_type, days ? tr('{days} days', { days }) : null].filter(Boolean).join(' · ') || tr('Training plan'), status: null };
+    return { text: [ph.training_block?.split_type, days ? (days === 1 ? tr('1 day') : tr('{days} days', { days })) : null].filter(Boolean).join(' · ') || tr('Training plan'), status: null };
   }
   if (pillar === 'eat') {
     const kcal = ph.diet_calorie_target != null ? `${ph.diet_calorie_target.toLocaleString(locale('en-US'))} kcal` : null;
