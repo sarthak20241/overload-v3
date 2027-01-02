@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { effortToSave, effortWord, guessEffort, type EffortExercise } from './workoutEffort.ts';
+import { effortFill, effortOfFill, effortToSave, effortWord, guessEffort, swipeAxis, type EffortExercise } from './workoutEffort.ts';
 
 const bench = (sets: Partial<EffortExercise['sets'][number]>[], extra: Partial<EffortExercise> = {}): EffortExercise => ({
   exercise: { muscle_group: 'Chest', metric_type: 'weight_reps' },
@@ -70,4 +70,20 @@ Deno.test('a walk after lifting does not make the day easier', () => {
 Deno.test('every score has a word; only 1 to 10 is saved', () => {
   assertEquals([1, 4, 7, 9].map(effortWord), ['Easy', 'Moderate', 'Hard', 'All out']);
   assertEquals([0, 1, 10, 11, 7.5, null, undefined].map(effortToSave), [null, 1, 10, null, null, null, null]);
+});
+
+Deno.test('a swipe on the effort card: sideways sets the effort, up and down scrolls the sheet', () => {
+  assertEquals(swipeAxis(2, 3), null);
+  assertEquals(swipeAxis(-9, 4), 'x');
+  assertEquals(swipeAxis(4, -9), 'y');
+  // A quick swipe: the first move is already long on both sides.
+  assertEquals(swipeAxis(40, 22), 'x');
+  assertEquals(swipeAxis(22, 40), 'y');
+});
+
+Deno.test('the score is the bar under the finger, and stays in 1 to 10 past both ends', () => {
+  const at = (x: number) => effortOfFill(effortFill(x, 300));
+  assertEquals([0, 15, 29, 31, 165, 299].map(at), [1, 1, 1, 2, 6, 10]);
+  assertEquals([at(-50), at(900)], [1, 10]);
+  assertEquals(effortOfFill(effortFill(40, 0)), 1);
 });

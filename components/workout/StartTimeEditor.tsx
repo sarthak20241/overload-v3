@@ -9,7 +9,8 @@
 import { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
-import { Colors, Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
+import { finishRow } from '@/components/workout/FinishSheetParts';
+import { Spacing, Radius, FontSize, FontWeight } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
 import { haptics } from '@/lib/haptics';
 import { locale, tr } from '@/lib/i18n';
@@ -54,19 +55,17 @@ export function StartTimeEditor({ value, onChange }: { value: Date; onChange: (d
       <TouchableOpacity
         onPress={() => { haptics.tick(); setOpen((o) => !o); }}
         activeOpacity={0.7}
-        style={[s.row, { backgroundColor: C.muted, borderColor: C.border }]}
+        style={finishRow.row}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
       >
-        <View style={[s.icon, { backgroundColor: C.elevated }]}>
-          <Icon name="calendar" size={15} color={C.mutedFg} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={[s.value, { color: C.foreground }]}>{dayLabel(value)} · {timeLabel(value)}</Text>
-        </View>
+        <Text style={[finishRow.label, { color: C.textMuted }]}>{tr('Started||workout')}</Text>
+        <Text style={[finishRow.value, { flex: 1, color: C.foreground }]}>{dayLabel(value)} · {timeLabel(value)}</Text>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color={C.textMuted} />
       </TouchableOpacity>
 
       {open && (
-        <View style={[s.editor, { borderColor: C.border, backgroundColor: C.muted }]}>
+        <View style={s.editor}>
           <Stepper label={tr('Day')} display={dayLabel(value)} C={C}
             onDec={() => shiftDay(-1)} onInc={() => shiftDay(1)} incDisabled={!canGoNextDay} />
           <View style={[s.divider, { backgroundColor: C.borderSubtle }]} />
@@ -98,10 +97,7 @@ function Stepper({ label, display, onDec, onInc, incDisabled, C }: {
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: Radius.lg, borderWidth: 1 },
-  icon: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  value: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
-  editor: { marginTop: 8, borderRadius: Radius.lg, borderWidth: 1, paddingHorizontal: 12 },
+  editor: { paddingHorizontal: Spacing.lg, paddingBottom: 6 },
   divider: { height: StyleSheet.hairlineWidth },
   stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
   stepperLabel: { fontSize: FontSize.sm, fontWeight: FontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.6 },
