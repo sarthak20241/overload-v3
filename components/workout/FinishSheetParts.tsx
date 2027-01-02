@@ -1,9 +1,51 @@
-/** The parts of the finish sheet (app/workout/[id].tsx): the numbers in one strip, and one card of rows. */
-import { Children, type ReactNode } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+/** The parts of the finish sheet (app/workout/[id].tsx): its scroll, the numbers in one strip, and one card of rows. */
+import { Children, useCallback, useRef, type ReactNode } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Icon } from '@/components/ui/Icon';
 import { FontSize, FontWeight, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/useTheme';
+
+/**
+ * The sheet's scroll. The keyboard makes it short, and iPhone then leaves the
+ * box being typed in below the edge (Android moves it up by itself). So on
+ * iPhone we bring that box back: when the scroll gets shorter, when the box
+ * grows by a line, and when another box is chosen.
+ */
+export function FinishScroll({ children }: { children: ReactNode }) {
+  const scroll = useRef<ScrollView>(null);
+  const offset = useRef(0);
+  const showBox = useCallback(() => {
+    if (Platform.OS !== 'ios') return;
+    const box = TextInput.State.currentlyFocusedInput();
+    if (!box) return;
+    scroll.current?.getNativeScrollRef()?.measureInWindow((_x, top, _w, height) => {
+      box.measureInWindow((_bx, boxTop, _bw, boxHeight) => {
+        const under = boxTop + boxHeight - (top + height);
+        const over = top - boxTop;
+        if (under > 0) scroll.current?.scrollTo({ y: offset.current + under, animated: true });
+        else if (over > 0 && boxHeight <= height) scroll.current?.scrollTo({ y: offset.current - over, animated: true });
+      });
+    });
+  }, []);
+  return (
+    <ScrollView
+      ref={scroll}
+      keyboardDismissMode="on-drag"
+      style={{ flexGrow: 0, flexShrink: 1 }}
+      contentContainerStyle={s.body}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      alwaysBounceVertical={false}
+      onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={16}
+      onLayout={showBox}
+      onContentSizeChange={showBox}
+      onFocus={showBox}
+    >
+      {children}
+    </ScrollView>
+  );
+}
 
 export function FinishStats({ items }: { items: { label: string; value: ReactNode; unit?: string }[] }) {
   const { C } = useTheme();
@@ -69,9 +111,12 @@ export const finishRow = StyleSheet.create({
   label: { width: 76, fontSize: FontSize.base, fontWeight: FontWeight.medium },
   value: { fontSize: FontSize.base, fontWeight: FontWeight.semibold },
   input: { flex: 1, minHeight: 50, paddingHorizontal: 0, paddingVertical: 14, fontSize: FontSize.base, fontWeight: FontWeight.semibold },
+  /** Added for a box of many lines: iPhone starts its text at the top, 2 points above the label's. */
+  lines: { paddingTop: Platform.OS === 'ios' ? 16 : 14 },
 });
 
 const s = StyleSheet.create({
+  body: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg, gap: Spacing.md },
   card: { borderRadius: Radius.xl, overflow: 'hidden' },
   stats: { flexDirection: 'row', paddingVertical: 14 },
   stat: { flex: 1, alignItems: 'center', paddingHorizontal: 6 },

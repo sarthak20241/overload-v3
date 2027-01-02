@@ -99,7 +99,7 @@ import { setVolumeKg } from '@/lib/sets';
 import { endRestAt, pairedAfter, totalRestSeconds } from '@/lib/restTime';
 import { effortToSave, guessEffort } from '@/lib/workoutEffort';
 import { EffortPicker } from '@/components/workout/EffortPicker';
-import { FinishCheckRow, FinishRow, FinishRows, FinishStats, finishRow } from '@/components/workout/FinishSheetParts';
+import { FinishCheckRow, FinishRow, FinishRows, FinishScroll, FinishStats, finishRow } from '@/components/workout/FinishSheetParts';
 import { handWeightHint, weightsHeld } from '@/supabase/functions/_shared/handWeights';
 import type { ExerciseDef, MetricAxis } from '@/lib/exercises';
 import { ExercisePickerSheet, type CustomExerciseDetails } from '@/components/routines/ExercisePickerSheet';
@@ -4353,14 +4353,7 @@ export default function ActiveWorkoutScreen() {
                 </TouchableOpacity>
               </View>
 
-              <ScrollView
-                keyboardDismissMode="on-drag"
-                style={{ flexGrow: 0, flexShrink: 1 }}
-                contentContainerStyle={styles.finishBody}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                alwaysBounceVertical={false}
-              >
+              <FinishScroll>
                 <FinishStats
                   items={[
                     { label: tr('Sets'), value: String(finishSetCount) },
@@ -4408,7 +4401,7 @@ export default function ActiveWorkoutScreen() {
                       multiline
                       maxLength={1000}
                       accessibilityLabel={tr('Notes, optional')}
-                      style={[finishRow.input, { color: C.foreground }]}
+                      style={[finishRow.input, finishRow.lines, { color: C.foreground }]}
                     />
                   </FinishRow>
                   {/* Editable, for a workout that was started late. */}
@@ -4438,7 +4431,7 @@ export default function ActiveWorkoutScreen() {
                     </Animated.View>
                   )}
                 </FinishRows>
-              </ScrollView>
+              </FinishScroll>
 
               <View style={[styles.formFooter, { borderTopColor: C.borderSubtle, paddingBottom: Math.max(insets.bottom, Spacing.xl) }]}>
                 <TouchableOpacity
@@ -4986,7 +4979,6 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: FontSize.lg, fontWeight: FontWeight.bold },
   closeBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   // Finish sheet
-  finishBody: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.lg, gap: Spacing.md },
   formFooter: {
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.md,
