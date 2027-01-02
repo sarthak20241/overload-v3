@@ -16,7 +16,7 @@
  * Pure: no I/O, runs on the phone. Covered by exerciseSearch.test.ts.
  */
 import { COMMON_EXERCISE_NAMES, muscleParentOf } from './exercises';
-import { isYoga } from '../supabase/functions/_shared/yogaPoses';
+import { isYoga } from '../supabase/functions/_shared/yogaPoses.ts';
 
 export interface SearchableExercise {
   name: string;

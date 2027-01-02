@@ -175,3 +175,10 @@ Deno.test('a row filed under Other counts for its muscle', () => {
   const own = { name: 'My press', muscle_group: 'Front Delts', category: 'Other' };
   assert(trainsGroup(own, 'Shoulders') && trainsGroup(own, 'Front Delts') && !trainsGroup(own, 'Chest'));
 });
+
+Deno.test('a search of only marks shows the whole list, and a very long one still ends', () => {
+  const list = [row('Bench Press~Chest~Barbell~Mid Chest~barbell,flat_bench'), row('Barbell Shrug~Back~Barbell~Traps~barbell')];
+  for (const q of ['--', ' ', '()', '"']) assertEquals(searchExercises(q, list), { results: list, closest: false });
+  const long = 'db ohp rdl bb kb arms legs pull up '.repeat(40);
+  assertEquals(searchExercises(long, list).results, []);
+});
