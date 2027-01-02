@@ -44,7 +44,7 @@ export const weekLetters = (): string[] =>
 
 /** A short date from a month's short name and the day: "Dec 20", "20. Dez", "20 déc". */
 export const shortDate = (month: string, day: number): string =>
-  current === 'en' ? `${month} ${day}` : current === 'de' ? `${day}. ${month}` : `${day} ${month}`;
+  current === 'en' ? `${month} ${day}` : current === 'de' ? `${day}. ${month}` : `${day} ${month.toLowerCase()}`;
 
 /** The language to start in: the phone's first language that is ready, else English. */
 export function pickLanguage(phone: readonly (string | null | undefined)[], ready: readonly Lang[]): Lang {

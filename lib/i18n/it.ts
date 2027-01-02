@@ -3393,7 +3393,7 @@ export const it: Record<string, string> = {
   "Your change to {x} could not be saved. Please try it again.": "La modifica a {x} non è stata salvata. Riprova.",
   "Your chats": "Le tue chat",
   "Your choice. Here is what you get.": "Scegli tu. Ecco cosa ottieni.",
-  "Your coach. Knows every rep, every PR.": "Il tuo coach. Conosce ogni ripetizione e ogni PR.",
+  "Your coach. Knows every rep, every PR.": "Il tuo coach. Conosce ogni rep e ogni PR.",
   "Your code": "Il tuo codice",
   "Your connection is slow, so this may not have saved. Tap again to be sure.": "La connessione è lenta, quindi forse non è stato salvato. Tocca di nuovo per sicurezza.",
   "Your daily goal stays exactly where it is now. Drona AI stops changing it, and the plan moves to your history.": "Il tuo obiettivo giornaliero resta esattamente com'è ora. Drona AI smette di modificarlo e il piano passa nel tuo storico.",

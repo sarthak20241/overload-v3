@@ -113,6 +113,6 @@ Deno.test('a German short date at the end of a sentence: one dot, and three dots
 Deno.test('a short date in the order of the language', () => {
   setLanguage('en'); assertEquals(shortDate('Dec', 20), 'Dec 20');
   setLanguage('de'); assertEquals(shortDate('Dez', 20), '20. Dez');
-  setLanguage('fr'); assertEquals(shortDate('déc', 20), '20 déc');
+  setLanguage('es'); assertEquals(shortDate('Dic', 20), '20 dic'); // small in a date, capital alone under a chart
   setLanguage('en');
 });
