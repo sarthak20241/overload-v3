@@ -84,11 +84,13 @@ Deno.test("a limit on how, not on what, rules nothing out", () => {
 });
 
 Deno.test("a no on a no asks for the lift, it does not rule it out", () => {
-  for (const t of ["never skip squats", "Don't skip deadlifts", "do not skip leg press", "no need to avoid squats", "I no longer avoid squats", "not skipping deadlifts", "stop avoiding squats", "I can't skip bench press", "no running late", "without skipping squats"]) {
+  for (const t of ["never skip squats", "Don't skip deadlifts", "do not skip leg press", "no need to avoid squats", "I no longer avoid squats", "not skipping deadlifts", "stop avoiding squats", "I can't skip bench press", "no running late", "without skipping squats",
+    "don't want to go without squats", "I don't want to skip squats", "I never train without deadlifts", "no need to go without leg press", "I would not like to avoid squats"]) {
     assertEquals(rulesFrom([t]).map((r) => r.said), [], t);
   }
   // One plain "no" still counts, also right after another sentence.
-  for (const [t, said] of [["skip deadlifts", "deadlifts"], ["No pain please, avoid squats", "squats"], ["I do not want to get hurt. Skip squats", "squats"], ["never do squats", "squats"]]) {
+  for (const [t, said] of [["skip deadlifts", "deadlifts"], ["No pain please, avoid squats", "squats"], ["I do not want to get hurt. Skip squats", "squats"], ["never do squats", "squats"],
+    ["Legs without squats", "squats"], ["I want to train without deadlifts", "deadlifts"], ["I don't like pain so avoid squats", "squats"], ["not sure why, skip squats", "squats"]]) {
     assertEquals(rulesFrom([t]).map((r) => r.said), [said], t);
   }
 });
@@ -98,6 +100,12 @@ Deno.test("it says which words it broke, as they were written", () => {
   assertEquals(breaks(ROWS[0], rules), "barbell pressing");
   assertEquals(breaks(ROWS.find((r) => r.name === "Deadlift")!, rules), "heavy deadlifts");
   assertEquals(breaks(ROWS.find((r) => r.name === "Leg Press")!, rules), null);
+});
+
+Deno.test("the words shown are cut at a word, whatever signs stand around them", () => {
+  for (const [t, said] of [["no back-squats yet", "back-squats"], ["no jumping (yet)", "jumping"], ["no squats, for-now", "squats"], ["no squats - please", "squats"], ["no jumping for now!", "jumping"], ["no \"jumping\" at all", "jumping"]]) {
+    assertEquals(rulesFrom([t]).map((r) => r.said), [said], t);
+  }
 });
 
 Deno.test("an invented exercise has no tags, so its name is read", () => {

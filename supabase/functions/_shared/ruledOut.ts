@@ -99,7 +99,7 @@ const LIFTS: [RegExp, (e: RuledExercise) => boolean][] = [
 ];
 
 /** After a lift, these make it a limit on how, or a piece of kit, not on the lift. */
-const HOW = /^(to(?! start)|below|past|over|above|beyond|under|with|without|before|after|until you|at|in|on(?! the spine)|than|like|prs?|max(es)?|records?|sets?|reps?|days?|only|bars?|stations?|racks?|machines?|belts?|box|failure|variations?|late)\b/;
+const HOW = /^(to(?! start)|below|past|over|above|beyond|under|with|without|before|after|until you|at(?! all\b)|in|on(?! the spine)|than|like|prs?|max(es)?|records?|sets?|reps?|days?|only|bars?|stations?|racks?|machines?|belts?|box|failure|variations?|late)\b/;
 
 /** A later item in the list may end like this; anything else is a new thought. */
 const SOFT_END = /^(yet|for now|at all|please|to start|on the spine|per your .*)$/;
@@ -112,10 +112,17 @@ const ADDED = /^(any|more|loaded|weighted|free|the|and|or|of|kind|all)\s+/;
 
 /** Where a "no" starts. "do not add sets" is not one; "do not do squats" is. */
 const NO = /\b(?:no|avoid(?:ing)?|without|skip(?:ping)?|never(?: (?:do|perform|include|program))?|(?:can ?not|can'?t|don'?t|do not|must not|should not|shouldn'?t) (?:do|perform|include|program)|stay away from|leave out)\s+/gi;
-/** "Never skip squats", "no need to avoid squats": a no on a no asks for the lift. */
-const TAKES_BACK = /\b(?:never|not|no longer|no need to|no reason to|without|stop(?:ped)?|can ?not|can't|don't|won't|shouldn't)\s+$/i;
+/** "Never skip squats", "I don't want to go without squats": a no on a no asks for the lift. */
+const TAKES_BACK = /\b(?:never|not|no longer|no need to|no reason to|without|stop(?:ped)?|can ?not|can't|don't|won't|wouldn't|shouldn't)(?:\s+(?:want|wish|like|need) to)?(?:\s+(?:go|train|be|live))?\s+$/i;
 /** And where its list ends. */
 const ENDS = /[.;:!?\n]|\s[-–]\s|\b(?:but|instead|keep|use|because|so|while|until|except|unless)\b/i;
+
+/** The person's own words for the lift: the item with the tail's words and the signs around it off. */
+function shownWords(item: string, tail: string): string {
+  const words = tail ? tail.split(' ').length : 0;
+  const cut = item.replace(new RegExp(`(?:[a-z0-9]+[^a-z0-9]*){${words}}$`, 'i'), '').replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, '');
+  return cut || item;
+}
 
 function readItem(raw: string, afterHeavy: boolean): { rule: Rule; tail: string; heavy: boolean } | null {
   const said = raw.replace(/\s+/g, ' ').trim();
@@ -142,7 +149,7 @@ function readItem(raw: string, afterHeavy: boolean): { rule: Rule; tail: string;
       tail,
       heavy,
       rule: {
-        said: tail ? said.slice(0, said.length - tail.length).trim() || said : said,
+        said: shownWords(said, tail),
         hits: (e) => is(e)
           && (!floor || !named(e, /romanian|stiff|rack/))
           // A heavy one is the bar: the machine or cable version stays.
@@ -162,7 +169,7 @@ export function rulesFrom(words: readonly (string | null | undefined)[]): Rule[]
     const clean = text.replace(/[’‘]/g, "'");
     const starts = [...clean.matchAll(NO)].map((m) => ({
       at: m.index!, from: m.index! + m[0].length,
-      back: /^(?:avoid|skip|stay|leave)/i.test(m[0]) && TAKES_BACK.test(clean.slice(0, m.index!)),
+      back: /^(?:avoid|skip|stay|leave|without)/i.test(m[0]) && TAKES_BACK.test(clean.slice(0, m.index!)),
     }));
     starts.forEach((start, i) => {
       if (start.back) return;

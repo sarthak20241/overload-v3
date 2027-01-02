@@ -184,6 +184,7 @@ export const RoutineDetailSheet = forwardRef<RoutineDetailSheetHandle, Props>(fu
   // This session's swaps (slot key -> exercise), and the slot whose swap list is open.
   const [swaps, setSwaps] = useState<SessionSwaps>({});
   const [swapping, setSwapping] = useState<string | null>(null);
+  // No phase passed: a swap here is for today's session, so today's limits count.
   const swapCatalog = useSwapCatalog(!!routine && !!allowSwap, !!swapping, openRoutine?.id, inUse && !!allowSwap);
   const canSwap = !!allowSwap && swapCatalog.available;
   // Rows decide still vs step number by exerciseClipId, which can change when the R2 manifest loads.

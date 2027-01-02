@@ -354,6 +354,7 @@ export default function ActiveWorkoutScreen() {
   // Swap the open exercise for a like-for-like one (lib/exerciseSwaps ranks
   // the list). Signed-in only: guests have no catalog with swap tags.
   const [showSwapSheet, setShowSwapSheet] = useState(false);
+  // No phase passed: today's limits count, also for a routine of another phase. It is trained today.
   const swapCatalog = useSwapCatalog(!isGuestSession, showSwapSheet, showSwapSheet);
   // Unilateral "L+R" (migration 0056/0059). The active set logs one side then the
   // other into ONE row. activeUnilateral persists across the exercise's sets (reset

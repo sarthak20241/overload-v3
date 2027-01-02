@@ -465,4 +465,11 @@ Deno.test("no stand-in: an invented jump is left out, but never the last exercis
   assertEquals(only.names, ["Skater Jumps"]);
   // It broke the limit and stayed: the trace has to show that.
   assertEquals(only.replaced, [{ day: 1, from: "Skater Jumps", to: null, said: "jumping", kept: true }]);
+  // Two of them and nothing to put there: the day gets shorter, never empty.
+  const both = await buildWith(`DAY | A | b\n${jump}\nNEW | Tuck Jumps | Cardio | Bodyweight | duration`, ["no jumping"]);
+  assertEquals(both.names, ["Tuck Jumps"]);
+  assertEquals(both.replaced, [
+    { day: 1, from: "Skater Jumps", to: null, said: "jumping" },
+    { day: 1, from: "Tuck Jumps", to: null, said: "jumping", kept: true },
+  ]);
 });
