@@ -295,13 +295,8 @@ export function timerSteps(moves: readonly WarmupMove[]): TimerStep[] {
   });
 }
 
-/**
- * True when the clip is turned around, to show the other side. A march changes legs at every
- * step, so it stays one countdown, and the second half shows the other leg. The clip is 4 s and
- * starts with the 5 s of getting ready: one second past the middle he stands still, so the turn is calm.
- */
-export const mirrored = (step: TimerStep, left: number): boolean =>
-  step.side === 'Other side' || (step.move.name === 'March in Place' && step.kind === 'go' && left <= step.seconds / 2 - 1);
+/** True when the clip is turned around, to show the other side. (March in Place needs no turn: its clip shows both legs.) */
+export const mirrored = (step: TimerStep): boolean => step.side === 'Other side';
 
 /** The one line under the clip: what to do now, then the move's three tips, each for a third of the hold. */
 export function tipAt(step: TimerStep, left: number): string {

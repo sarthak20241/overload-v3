@@ -165,9 +165,9 @@ Deno.test('the timer runs every move for its full time, and a one-sided move onc
   assertEquals(sides('Side Lunge'), [[25, 'First side'], [25, 'Other side']]); // its clip shows one side
   assertEquals(sides('Bodyweight Squat'), [[45, undefined]]);
   const dog = timerSteps(WARMUP_MOVES.filter((m) => m.name === 'Bird Dog'));
-  assertEquals(dog.map((x) => mirrored(x, 1)), [false, false, true, true]);
+  assertEquals(dog.map((x) => mirrored(x)), [false, false, true, true]);
   const march = timerSteps(WARMUP_MOVES.filter((m) => m.name === 'March in Place'));
-  assertEquals([mirrored(march[0], 1), mirrored(march[1], 30), mirrored(march[1], 29), mirrored(march[1], 0)], [false, false, true, true]);
+  assertEquals(march.map((x) => mirrored(x)), [false, false]); // its clip shows both legs, so it is never turned
 });
 
 // Each of these clips was looked at: it shows one side only. A new "each side" move fails here until its clip is looked at too.

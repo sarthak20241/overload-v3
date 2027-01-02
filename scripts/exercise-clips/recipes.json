@@ -144,12 +144,17 @@
   }
  },
  "0a960604-bd1a-4424-b24f-be331627fd61": {
-  "end": 14.95,
-  "env": {},
   "name": "Palms-Down Dumbbell Wrist Curl Over A Bench",
-  "src": "raw/034.mp4",
-  "start": 13.0,
-  "style": "dark"
+  "style": "gen",
+  "src": "gen/pairs/p-r-wrist-down_r-pull-in.mp4",
+  "side": "L",
+  "env": {
+   "T0": "80",
+   "T1": "140",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
+  }
  },
  "0ada8ee7-311f-462d-b06d-59d01a6a0dc2": {
   "name": "Close-Grip Dumbbell Press",
@@ -3513,10 +3518,16 @@
  },
  "c0305277-ab5a-4529-bff7-f15c97ea2272": {
   "name": "Trap Bar Deadlift",
-  "src": "gen/trap-bar-deadlift.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-pulldown-nk_trap-bar3.mp4",
+  "side": "R",
   "env": {
-   "XF": "0.3"
+   "T0": "2",
+   "T1": "94",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.5"
   }
  },
  "8865a02b-dfb5-44a2-b2f2-bbe34abffbca": {
@@ -4752,10 +4763,25 @@
  },
  "f20339e8-df4b-47dc-a11f-94a7a5d576e7": {
   "name": "Alternating Deltoid Raise",
-  "src": "gen/front-raise.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-r-delt-front_r-delt-side.mp4",
+  "side": "L",
   "env": {
-   "XF": "0.3"
+   "T0": "14",
+   "T1": "80",
+   "EASE": "0.35",
+   "CYCLES": "1",
+   "REPSEC": "3"
+  },
+  "then": {
+   "side": "R",
+   "env": {
+    "T0": "10",
+    "T1": "66",
+    "EASE": "0.35",
+    "CYCLES": "1",
+    "REPSEC": "3"
+   }
   }
  },
  "5f677276-2527-4e37-8762-b2d42799d8e5": {
@@ -4829,10 +4855,16 @@
  },
  "8b52f50f-edc4-4124-a043-5ea62b0258e4": {
   "name": "Wide-Grip Pulldown Behind The Neck",
-  "src": "gen/pulldown-behind-neck.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-nkj_nkj.mp4",
+  "side": "L",
   "env": {
-   "XF": "0.3"
+   "T0": "7",
+   "T1": "149",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "3.5"
   }
  },
  "b95d0b97-e36b-4add-b7ed-3b94d2e2423d": {
@@ -5215,7 +5247,14 @@
   "name": "Dumbbell Lying Rear Lateral Raise",
   "src": "gen/pairs/p20.mp4",
   "style": "gen",
-  "side": "L"
+  "side": "L",
+  "env": {
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "T0": "4",
+   "T1": "47",
+   "REPSEC": "3.2"
+  }
  },
  "7722ee10-5b60-40e4-9cf6-e40bf169ee00": {
   "name": "Kettlebell Seated Press",
@@ -5291,9 +5330,17 @@
  },
  "3f98631b-5957-480f-a677-f79a65db4770": {
   "name": "Stiff Leg Barbell Good Morning",
-  "src": "gen/pairs/p27.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-stiff-gm3_pulldown-top.mp4",
+  "side": "L",
+  "env": {
+   "T0": "8",
+   "T1": "222",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
+  }
  },
  "b6f67592-5d2b-4613-843a-7d5202c13ee6": {
   "name": "Pin Presses",
@@ -5344,7 +5391,14 @@
   "name": "Barbell Side Bend",
   "src": "gen/pairs/p31.mp4",
   "style": "gen",
-  "side": "R"
+  "side": "R",
+  "env": {
+   "EASE": "0.4",
+   "CYCLES": "3",
+   "T0": "17",
+   "T1": "62",
+   "REPSEC": "3.6"
+  }
  },
  "31610072-5c60-499a-9d57-7ee93c8bd2df": {
   "name": "Standing Dumbbell Straight-Arm Front Delt Raise Above Head",
@@ -5474,9 +5528,16 @@
  },
  "a47cd742-4947-4c18-8515-5aecb68134ae": {
   "name": "Seated Flat Bench Leg Pull-In",
-  "src": "gen/pairs/p45.mp4",
   "style": "gen",
-  "side": "R"
+  "src": "gen/pairs/p-r-wrist-down_r-pull-in.mp4",
+  "side": "R",
+  "env": {
+   "T0": "4",
+   "T1": "64",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "REPSEC": "3.2"
+  }
  },
  "ac2d703e-2fa4-441b-b795-c8abe7f5abb2": {
   "name": "Cable Iron Cross",
@@ -5808,24 +5869,29 @@
  },
  "0136bfbe-e4f0-555b-b70a-cc447996759e": {
   "name": "World's Greatest Stretch",
-  "src": "gen/pairs/y8.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-w2-wgsf_w2-wgs2.mp4",
   "side": "L",
   "env": {
-   "T0": "8",
-   "T1": "124"
+   "T0": "20",
+   "T1": "114",
+   "EASE": "0.35",
+   "CYCLES": "3",
+   "EVEN": "1",
+   "REPSEC": "4"
   }
  },
  "f751f75a-8803-51d4-8c22-ea77a133da1f": {
   "name": "March in Place",
-  "src": "gen/pairs/y8.mp4",
   "style": "gen",
-  "side": "R",
-  "env": {
-   "T0": "8",
-   "T1": "98",
-   "EASE": "0.7"
-  }
+  "src": "gen/pairs/p-march-lr_none.mp4",
+  "side": "L",
+  "live": [
+   "6",
+   "58",
+   "cycle",
+   "2.1667"
+  ]
  },
  "6e28e918-484c-54e3-b56c-f7623f616f5d": {
   "name": "Seated Twist",
@@ -5885,18 +5951,15 @@
  },
  "317ff527-5be0-501e-9fb3-cb84c368d875": {
   "name": "Inchworm",
-  "src": "gen/pairs/y11.mp4",
   "style": "gen",
+  "src": "gen/pairs/p-inchworm-stand_none.mp4",
   "side": "L",
   "live": [
-   "2",
-   "232",
+   "0",
+   "95",
    "pingpong",
-   "5"
-  ],
-  "env": {
-   "EASE": "0.7"
-  }
+   "8"
+  ]
  },
  "db91b3e9-ea22-55c5-857e-9fef4fb06691": {
   "name": "Arm Circles",
@@ -6846,10 +6909,11 @@
   "src": "gen/pairs/o-weighted-push-up_kettlebell-swing.mp4",
   "side": "R",
   "env": {
+   "EASE": "0.4",
+   "CYCLES": "4",
    "T0": "28",
    "T1": "96",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "2"
   }
  },
  "b22b8500-2c22-5969-8747-a35d2ac6f0cf": {
@@ -6858,10 +6922,11 @@
   "src": "gen/pairs/o-dumbbell-thruster_barbell-floor-press.mp4",
   "side": "L",
   "env": {
+   "EASE": "0.4",
+   "CYCLES": "3",
    "T0": "6",
    "T1": "98",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "2.6"
   }
  },
  "651eaf3e-0652-5560-ae22-4d496d615bf6": {
@@ -6918,10 +6983,11 @@
   "src": "gen/pairs/o-landmine-squat_lateral-band-walk.mp4",
   "side": "R",
   "env": {
+   "EASE": "0.4",
+   "CYCLES": "4",
    "T0": "118",
    "T1": "144",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "2"
   }
  },
  "f160bad2-3683-596d-b03a-1165281f4db4": {
@@ -7110,10 +7176,12 @@
   "src": "gen/pairs/p-suitcase-deadlift_hollow-hold.mp4",
   "side": "R",
   "env": {
+   "EASE": "0.5",
+   "CYCLES": "1",
    "T0": "50",
    "T1": "108",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "4",
+   "HOLD": "8"
   }
  },
  "a0589484-4365-5d28-a99f-c503ecbd8610": {
@@ -7182,10 +7250,13 @@
   "src": "gen/pairs/p-wall-sit_cable-front-raise.mp4",
   "side": "L",
   "env": {
+   "EASE": "0.5",
+   "CYCLES": "1",
    "T0": "14",
    "T1": "230",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "4",
+   "HOLD": "8",
+   "BREATH": "0.015"
   }
  },
  "33e8bc49-75d8-521d-8a4c-4bfc6ee2a63d": {
@@ -7314,10 +7385,11 @@
   "src": "gen/pairs/p-one-arm-kb-swing2_cable-deadlift.mp4",
   "side": "L",
   "env": {
+   "EASE": "0.4",
+   "CYCLES": "4",
    "T0": "37",
    "T1": "83",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "2"
   }
  },
  "629c9f58-94c9-492a-ac12-7b4dcc7afcd2": {
@@ -7626,10 +7698,12 @@
   "src": "gen/pairs/p-chest-squeeze_chest-squeeze.mp4",
   "side": "L",
   "env": {
+   "EASE": "0.5",
+   "CYCLES": "1",
    "T0": "78",
    "T1": "190",
-   "EASE": "0.4",
-   "CYCLES": "3"
+   "REPSEC": "4",
+   "HOLD": "8"
   }
  },
  "30ae4d63-0c27-4b63-be8b-1a8f3d3beb2d": {

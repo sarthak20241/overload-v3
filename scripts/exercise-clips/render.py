@@ -11,6 +11,7 @@
 #   Flow video shows two exercises side by side, each going one way from its start to its end picture. One half is
 #   cut out and played forward and back, so the loop has no seam. How to make one: GENERATED-CLIPS.md).
 #   "live": [T0,T1,"pingpong"|"cycle"|"once",seconds] beside "side" = cutlive.py: the floor light changes, one closed circle, or forward only (throws, jumps).
+# Two parts: "then":{"src","side","env"} on a pair recipe = the second part, played after the first (front raise, then side raise).
 # Dark recipe: {"style":"dark","src":"raw/<n>.mp4","start":s,"end":s,"env":{"CY"|"SIDE"|"BAND":...}}
 #   (darkloop.py loops inside one steady shot; CY/SIDE/BAND move the square crop off reel icons/text).
 # A run with no ids skips every clip whose renders/<size>/<id>.mp4 already exists, so after a recipe
@@ -32,7 +33,22 @@ T=os.path.dirname(os.path.abspath(__file__)); D=os.environ.get('CLIPS_HOME',os.p
 PY=os.environ.get('PY','python3'); size,crf=sys.argv[1],sys.argv[2]; only=set(sys.argv[3:])
 rec=json.load(open(f'{T}/recipes.json')); out=f'{D}/renders/{size}'; os.makedirs(out,exist_ok=True)
 def job(item):
-    i,r=item; final=f'{out}/{i}.mp4'; src=f"{D}/sources/{r['src']}"
+    i,r=item
+    if r.get('then'):   # two parts of one exercise, one after the other (each part starts and ends in the same pose)
+        if os.path.exists(f'{out}/{i}.mp4') and not only: return None
+        parts=[{**r,'then':None},{**r,**r['then'],'then':None}]; names=[f'{out}/.{i}.part{n}.mp4' for n in (0,1)]
+        try:
+            for n,q in enumerate(parts):
+                if e:=make(f'.{i}.part{n}',q): return (i,e[1])
+            p=subprocess.run(['ffmpeg','-v','error','-y','-nostdin','-i',names[0],'-i',names[1],'-filter_complex','[0:v][1:v]concat=n=2:v=1[v]','-map','[v]','-an','-c:v','libx264','-preset','slow','-crf',crf,'-pix_fmt','yuv420p','-movflags','+faststart',f'{out}/.{i}.tmp.mp4'],capture_output=True,text=True)
+            if p.returncode: return (i,p.stderr[-300:])
+            os.replace(f'{out}/.{i}.tmp.mp4',f'{out}/{i}.mp4'); return None
+        finally:
+            for f in (*names,f'{out}/.{i}.tmp.mp4'):
+                if os.path.exists(f): os.remove(f)
+    return make(i,r)
+def make(i,r):
+    final=f'{out}/{i}.mp4'; src=f"{D}/sources/{r['src']}"
     if os.path.exists(final) and not only: return None
     dst=f'{out}/.{i}.tmp.mp4'
     env=dict(os.environ,CRF=crf,**r.get('env',{}))
